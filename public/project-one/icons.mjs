@@ -1,0 +1,50 @@
+/* 24-unit strokes share the open corners and directional cuts of the SysOne mark. */
+export const glyphs = {
+  home: 'M3 10.5 12 3l9 7.5M5 10v10h5v-6h4v6h5V10',
+  store: 'M3.5 8h17l-1 12h-15zM8 9V7a4 4 0 0 1 8 0v2',
+  library: 'M3 4h4v16H3zM10 4h4v16h-4zM16 6l3-1 4 14-3 1z',
+  games:
+    'M7 7h10c2.2 0 3.2 2 3.8 5l.9 4.4c.4 2.2-1.9 3.4-3.4 2l-3.5-3.1H9.2l-3.5 3.1c-1.5 1.4-3.8.2-3.4-2l.9-4.4C3.8 9 4.8 7 7 7zM7 10v4m-2-2h4m7-1h.02m2 2h.02',
+  apps: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  search: 'M17.2 17.2 21 21M19 10.5a8 8 0 1 1-16 0 8 8 0 0 1 16 0z',
+  studio: 'M3 6h6m4 0h8M3 12h12m4 0h2M3 18h3m4 0h11M9 3.5v5m6 1v5m-9 1v5',
+  stack: 'm3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5',
+  settings: 'M3 5h18M3 12h18M3 19h18M8 3v4m8 3v4m-5 3v4',
+  profile: 'M16.5 8a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0zM3.5 21a8.5 8.5 0 0 1 17 0',
+  arrow: 'M5 12h14m-6-6 6 6-6 6',
+  diagonal: 'M5.5 18.5 18.5 5.5M7 5.5h11.5V17',
+  left: 'm14.5 5-7 7 7 7',
+  right: 'm9.5 5 7 7-7 7',
+  down: 'm5 9 7 7 7-7',
+  up: 'm5 15 7-7 7 7',
+  heart:
+    'M12 20 4.8 13.1C.5 9 3 3.4 7.5 4.2c2 .2 3.2 1.4 4.5 2.9 1.3-1.5 2.5-2.7 4.5-2.9 4.5-.8 7 4.8 2.7 8.9z',
+  pc: 'M3 4h18v13H3zM8 21h8m-4-4v4',
+  browser: 'M2.5 4.5h19v15h-19zM3 8.5h18m-15-2h.1m2.2 0h.1',
+  mobile: 'M8 2.5h8a1 1 0 0 1 1 1v17a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1zM11 18.5h2',
+  close: 'm6 6 12 12M18 6 6 18',
+  play: 'm6.5 3.5 14 8.5-14 8.5z',
+  system: 'M3 4h18v13H3zM8 21h8',
+  sound: 'M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',
+  mute: 'M3 9h4l5-4v14l-5-4H3zM16 9l5 6m0-6-5 6',
+  check: 'm4 12 5 5L20 6',
+  info: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 11v6m0-10v.2',
+  plus: 'M12 4v16M4 12h16',
+  file: 'M5 3h9l5 5v13H5zM14 3v6h5',
+  upload: 'M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5',
+  history: 'M3 10a9 9 0 1 1 1 7M3 4v6h6m3-3v6l4 2',
+  eye: 'M2 12c4-6 7-8 10-8s6 2 10 8c-4 6-7 8-10 8S6 18 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+  grid: 'M3 4h18v16H3zM3 10h18M15 10v10',
+  collection: 'M3 6h7l2 2h9v12H3z',
+  exit: 'M11 4H4v16h7m-1-8h11m-5-5 5 5-5 5',
+  target: 'M12 3v3m9 6h-3m-6 9v-3m-9-6h3m12 0a6 6 0 1 1-12 0 6 6 0 0 1 12 0z',
+  clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 6v6l4 2',
+};
+export function iconMarkup(name) {
+  const d = glyphs[name] || glyphs.grid;
+  return (
+    '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
+    d +
+    '"/></svg>'
+  );
+}

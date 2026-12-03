@@ -11,6 +11,7 @@ interface CloudflareEnv {
   SYSONE_CONFIG?: KVNamespace;
 
   SYSONE_ADMIN_SECRET?: string;
+  SYSONE_DESIGN_OWNER_ID?: string;
 
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
