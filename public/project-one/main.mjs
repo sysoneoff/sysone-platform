@@ -1034,6 +1034,10 @@ async function sync(initial = false) {
   try {
     const r = await db.readEdition();
     if (state.editing) return;
+    if(initial && !db.standalone && location.pathname==='/project-one/index.html' && (location.hash!=='#studio'||!r.owner) && !location.hash.startsWith('#owner=')) {
+      const active=await fetch('/api/v1/health',{cache:'no-store'}).catch(()=>null);
+      if(active?.ok && active.headers.get('content-type')?.includes('application/json')) {location.replace('/project-one/platform/index.html');return;}
+    }
     edition = clone(validate(r.design, { inline: db.standalone }));
     state.design = edition;
     state.revision = r.revision;

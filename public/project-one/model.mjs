@@ -69,6 +69,8 @@ const product = (id, name, kind, eyebrow, description, category, people, platfor
   release: '',
   visible: true,
 });
+export const experienceRoutes = ['home','store','library','search','settings','notifications','center','signin','guest','open','support','wallet','music','achievements','family','friends','cloud','plans','welcome','back'];
+export const cueNames = ['focus','confirm','back','open','close','notice','error','success','invite','message','download','installed','purchase','achievement','family','save','warning','mute','profile','start'];
 export const DEFAULT = {
   schema: 1,
   brand: {
@@ -213,6 +215,7 @@ export function eachMedia(d, fn) {
   for (const page of d.pages)
     for (const b of page.blocks) if (b.type === 'image') fields(b, ['value'], 'image');
   fields(d.icons, Object.keys(d.icons), 'image');
+  if(d.experience?.sounds) fields(d.experience.sounds, Object.keys(d.experience.sounds), 'audio');
   return d;
 }
 export function validate(d, { inline = false } = {}) {
@@ -231,11 +234,15 @@ export function validate(d, { inline = false } = {}) {
   const ids = (xs) => xs.map((o) => o.id);
   const ref = (v, t, empty = true) => (empty && v === '') || validRef(v, t, inline);
   if (
-    !keys(d, Object.keys(DEFAULT)) ||
+    !keys(d, [...Object.keys(DEFAULT),'experience']) ||
     Object.keys(DEFAULT).some((k) => !has(d, k)) ||
     d.schema !== 1
   )
     fail('Dizayn formati mos kelmadi.');
+  if(d.experience!==undefined){
+    const x=d.experience;
+    if(!keys(x,['tiles','labels','sounds','bootMs']) || !list(x.tiles,12) || !x.tiles.length || !unique(x.tiles) || x.tiles.some(k=>!['store','library','search','settings','support','music','notifications','wallet','achievements','friends','family','cloud','plans'].includes(k)) || !num(x.bootMs,250,6000) || !keys(x.sounds,cueNames) || Object.values(x.sounds).some(v=>!ref(v,'audio',false)) || !keys(x.labels,['uz','uz-Cyrl','ru','en']) || Object.values(x.labels).some(dict=>!keys(dict,experienceRoutes)||Object.values(dict).some(v=>!str(v,60,1)))) fail('Interfeys sozlamalari yaroqsiz.');
+  }
   const { brand: b, theme: t, layout: l, boot: s } = d;
   if (
     !keys(b, Object.keys(DEFAULT.brand)) ||
@@ -286,7 +293,7 @@ export function validate(d, { inline = false } = {}) {
     fail('Bosh ekran tugmalarini tekshiring.');
   if (
     !keys(s, Object.keys(DEFAULT.boot)) ||
-    !one(s.mode, ['sample', 'arc', 'symbol', 'custom', 'off']) ||
+    !one(s.mode, ['sample', 'arc', 'symbol', 'instant', 'custom', 'off']) ||
     !ref(s.video, 'video') ||
     (s.mode === 'custom' && !s.video) ||
     !ref(s.audio, 'audio') ||
@@ -296,9 +303,8 @@ export function validate(d, { inline = false } = {}) {
     fail('Intro qiymati yaroqsiz.');
   if (
     !list(d.products, 60) ||
-    !d.products.length ||
     !unique(ids(d.products)) ||
-    !d.products.some((p) => p.visible)
+    (!d.experience && !d.products.some((p) => p.visible))
   )
     fail('Kamida bitta ko‘rinadigan mahsulot kerak.');
   for (const p of d.products)

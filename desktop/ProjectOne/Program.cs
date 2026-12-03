@@ -50,7 +50,8 @@ namespace SysOne.ProjectOne
         {
             try
             {
-                start = ResolveStart();
+                var packagedStaging = File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "staging.local"));
+                start = (arguments.Length == 1 && arguments[0] == "--local-staging") || (arguments.Length == 0 && packagedStaging) ? await StartStaging() : ResolveStart();
                 string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SysOne", "ProjectOne", "WebView");
                 var loader = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes", "win-x64", "native");
                 CoreWebView2Environment.SetLoaderDllFolderPath(loader);
@@ -97,7 +98,7 @@ namespace SysOne.ProjectOne
 
         private Uri ResolveStart()
         {
-            if (arguments.Length == 0) return new Uri("https://sysone.top/project-one/platform/index.html");
+            if (arguments.Length == 0 || (arguments.Length==1 && arguments[0]=="--online")) return new Uri("https://sysone.top/project-one/platform/index.html");
             if (arguments.Length == 1 && arguments[0] == "--design-preview")
             {
                 isLocalBundle = true;
@@ -166,7 +167,7 @@ namespace SysOne.ProjectOne
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { verifyTimer.Dispose(); view.Dispose(); liveIcon?.Dispose(); }
+            if (disposing) { StopStaging(); verifyTimer.Dispose(); view.Dispose(); liveIcon?.Dispose(); }
             base.Dispose(disposing);
         }
     }

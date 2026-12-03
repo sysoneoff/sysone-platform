@@ -14,7 +14,7 @@ export async function serve(options={}){
  for(const purpose of ['factor','cloud']){
   const p=path.join(dir,purpose+'.key');try{await writeFile(p,randomBytes(32).toString('hex'),{mode:0o600,flag:'wx'});}catch(e){if(e.code!=='EEXIST')throw e;}
  }
- const cfg={...configuration(process.env),factorKey:(await readFile(path.join(dir,'factor.key'),'utf8')).trim(),cloudKey:(await readFile(path.join(dir,'cloud.key'),'utf8')).trim(),...options.config};
+ const cfg={...configuration(process.env),factorKey:(await readFile(path.join(dir,'factor.key'),'utf8')).trim(),cloudKey:(await readFile(path.join(dir,'cloud.key'),'utf8')).trim(),...options.config,localStaging:true,oauth:[]};
  try{cfg.packageKey??=JSON.parse(await readFile(path.join(dir,'product-key.json'),'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
  if(options.mailDir||process.env.SYSONE_LOCAL_MAIL_DIR){
   const mail=path.resolve(options.mailDir||process.env.SYSONE_LOCAL_MAIL_DIR);await mkdir(mail,{recursive:true,mode:0o700});

@@ -42,7 +42,7 @@ namespace SysOne.ProjectOne
             }
         }
         async Task<Envelope> AuthorizeProduct(string id) {
-            if(!PackageFormat.Id(id) || isLocalBundle) throw new InvalidDataException("Onlayn litsenziyani tasdiqlash kerak.");
+            if(!PackageFormat.Id(id) || isLocalBundle || (start.IsLoopback && !privateStaging)) throw new InvalidDataException("Onlayn litsenziyani tasdiqlash kerak.");
             var envelope=PackageFormat.Parse<Envelope>(await PrivateGet("/api/v1/packages/"+id,2000000));
             if(string.IsNullOrWhiteSpace(envelope.account))throw new InvalidDataException("Akkaunt tasdiqlanmadi.");
             return envelope;

@@ -7,7 +7,7 @@ import {community} from './community.mjs';
 import {storage} from './storage.mjs';
 const routes=[identity,catalog,commerce,billing,community,storage];
 export function configuration(env){
- const config={ownerId:env.SYSONE_DESIGN_OWNER_ID,factorKey:env.SYSONE_FACTOR_KEY,cloudKey:env.SYSONE_CLOUD_KEY,click:sandboxClick(env),packageKey:env.SYSONE_PACKAGE_KEY?JSON.parse(env.SYSONE_PACKAGE_KEY):null};
+ const config={oauth:[...(env.GOOGLE_CLIENT_ID&&env.GOOGLE_CLIENT_SECRET?['google']:[]),...(env.TELEGRAM_CLIENT_ID&&env.TELEGRAM_CLIENT_SECRET?['telegram']:[])],ownerId:env.SYSONE_DESIGN_OWNER_ID,factorKey:env.SYSONE_FACTOR_KEY,cloudKey:env.SYSONE_CLOUD_KEY,click:sandboxClick(env),packageKey:env.SYSONE_PACKAGE_KEY?JSON.parse(env.SYSONE_PACKAGE_KEY):null};
  if(env.SYSONE_MAIL_TOKEN&&env.SYSONE_MAIL_FROM)config.sendMail=async(email,code)=>{
   const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.SYSONE_MAIL_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({from:env.SYSONE_MAIL_FROM,to:[email],subject:'SysOne • Kirishni tasdiqlang',text:'SysOne kirish kodi (10 daqiqa): '+code}),redirect:'error',signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error('delivery failed');
  };return config;

@@ -22,11 +22,11 @@ export async function identity(c){
   await db.batch(statements);return json({authenticated:true},200,{'set-cookie':cookie(request,raw,ttl)});
  }
  if(method==='GET'&&path==='me'){
-  if(!user)return {profile:null,scopes:[],mail:!!config.sendMail};
+  if(!user)return {profile:null,scopes:[],mail:!!config.sendMail,oauth:config.oauth||[],localStaging:!!config.localStaging};
   const grants=await db.all('SELECT scope FROM so_grants WHERE user_id=?',user.id);
   const step=await db.first('SELECT until_time FROM so_stepups WHERE session_id=? AND until_time>unixepoch()',user.session);
   const child=await db.first('SELECT guardian FROM so_children WHERE user_id=?',user.id);
-  return {profile:{id:user.id,name:user.name,email:user.email,role:user.role,child:!!child},scopes:user.role==='OWNER'||user.id===config.ownerId?['owner',...scopes]:grants.map(g=>g.scope),elevated:!!step,mail:!!config.sendMail};
+  return {profile:{id:user.id,name:user.name,email:user.email,role:user.role,child:!!child},scopes:user.role==='OWNER'||user.id===config.ownerId?['owner',...scopes]:grants.map(g=>g.scope),elevated:!!step,mail:!!config.sendMail,oauth:config.oauth||[],localStaging:!!config.localStaging};
  }
  if(method==='POST'&&path==='auth/logout'){asUser(c);await db.batch([sql('DELETE FROM sessions WHERE id=?',user.session)]);return json({signedOut:true},200,{'set-cookie':cookie(request,'',0)});}
  if(method==='POST'&&path==='auth/step-up'){

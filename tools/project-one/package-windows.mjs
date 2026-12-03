@@ -35,6 +35,15 @@ copy(
 for (const f of ['local.mjs', 'service.mjs', 'export-lib.mjs'])
   copy(path.join(root, 'tools/project-one', f), path.join(dest, 'tools/project-one', f));
 copy(path.join(root, 'desktop/ProjectOne/Owner-Studio.cmd'), path.join(dest, 'Owner-Studio.cmd'));
+copy(path.join(root,'tools/platform'),path.join(dest,'tools/platform'));
+for(const f of ['schema.sql','migrations/project_one_platform.sql']) copy(path.join(root,'database',f),path.join(dest,'database',f));
+if(process.env.SYSONE_NODE_WINDOWS && process.env.SYSONE_NODE_LICENSE) {
+  copy(process.env.SYSONE_NODE_WINDOWS,path.join(dest,'runtime','node.exe'));
+  copy(process.env.SYSONE_NODE_LICENSE,path.join(dest,'licenses','Node-LICENSE.txt'));
+  writeFileSync(path.join(dest,'staging.local'),'Isolated local staging. Start with --online to use the hosted platform.\n');
+}
+if(process.env.SYSONE_PACKAGE_PUBLIC_KEY_FILE) copy(process.env.SYSONE_PACKAGE_PUBLIC_KEY_FILE,path.join(dest,'product-key.json'));
+
 mkdirSync(path.join(dest, 'shell'));
 writeFileSync(
   path.join(dest, 'shell/index.html'),

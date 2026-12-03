@@ -3,7 +3,9 @@
   "version": "2.0.0",
   "private": true,
   "packageManager": "npm@10.9.2",
-  "engines": { "node": ">=20.0.0" },
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -25,6 +27,7 @@
     "@types/node": "22.10.2",
     "@types/react": "19.0.2",
     "@types/react-dom": "19.0.2",
+    "playwright-core": "1.65.2",
     "typescript": "5.7.2",
     "wrangler": "4.123.0"
   }

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
 export default function HomePage() {
-  redirect("/project-one/index.html");
+  redirect("/project-one/platform/index.html");
 }
