@@ -21,7 +21,7 @@ namespace SysOne.ProjectOne
         }
     }
 
-    internal sealed class Launcher : Form
+    internal sealed partial class Launcher : Form
     {
         private readonly WebView2 view = new WebView2 { Dock = DockStyle.Fill };
         private readonly string[] arguments;
@@ -34,6 +34,8 @@ namespace SysOne.ProjectOne
         internal Launcher(string[] args)
         {
             arguments = args;
+            verifyTimer.Tick += CheckRuntime;
+            FormClosing += (_, e) => { if (productPanel != null) CloseProduct(); };
             Text = "SysOne · Project One";
             BackColor = Color.FromArgb(5, 9, 15);
             MinimumSize = new Size(740, 480);
@@ -82,7 +84,7 @@ namespace SysOne.ProjectOne
                 core.NavigationCompleted += (_, e) =>
                 {
                     if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
-                        MessageBox.Show("SysOne manzili ochilmadi. Mahalliy nashr uchun launcherni parametrsiz qayta oching.", Text);
+                        MessageBox.Show("SysOne manzili ochilmadi. Tarmoq va platforma nashrini tekshiring. Mahalliy dizayn uchun --design-preview parametridan foydalaning.", Text);
                 };
                 core.Navigate(start.AbsoluteUri);
             }
@@ -95,7 +97,8 @@ namespace SysOne.ProjectOne
 
         private Uri ResolveStart()
         {
-            if (arguments.Length == 0)
+            if (arguments.Length == 0) return new Uri("https://sysone.top/project-one/platform/index.html");
+            if (arguments.Length == 1 && arguments[0] == "--design-preview")
             {
                 isLocalBundle = true;
                 return new Uri("https://project-one.local/index.html");
@@ -105,7 +108,7 @@ namespace SysOne.ProjectOne
                 Uri uri;
                 if (Uri.TryCreate(arguments[1], UriKind.Absolute, out uri) && uri.Scheme == "http" && uri.Host == "127.0.0.1" && uri.AbsolutePath.StartsWith("/project-one/") && string.IsNullOrEmpty(uri.UserInfo)) return uri;
             }
-            if (arguments.Length == 1 && arguments[0] == "--staging") return new Uri("https://staging.sysone.top/project-one/index.html");
+            if (arguments.Length == 1 && arguments[0] == "--staging") return new Uri("https://staging.sysone.top/project-one/platform/index.html");
             throw new ArgumentException("Manzil qabul qilinmadi.");
         }
 
@@ -115,13 +118,24 @@ namespace SysOne.ProjectOne
             return Uri.TryCreate(value, UriKind.Absolute, out uri) && uri.Scheme == start.Scheme && uri.Host == start.Host && uri.Port == start.Port;
         }
 
-        private void Receive(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        private async void Receive(object sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
             if (!SameOrigin(e.Source) || e.WebMessageAsJson.Length > 65536) return;
             try
             {
                 var data = new JavaScriptSerializer().Deserialize<Dictionary<string,string>>(e.WebMessageAsJson);
                 if (data == null || !data.ContainsKey("kind")) return;
+                if (data["kind"] == "product")
+                {
+                    string action, product;
+                    if (!new Uri(e.Source).AbsolutePath.StartsWith("/project-one/platform/", StringComparison.Ordinal) ||
+                        !data.TryGetValue("action", out action) || !data.TryGetValue("product", out product) ||
+                        !(action=="install" || action=="open" || action=="uninstall" || action=="rollback")) return;
+                    try { await ProductAction(action, product);
+                          view.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new { kind="product-result", product, action, ok=true })); }
+                    catch (Exception error) { view.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new { kind="product-result", product, action, ok=false, error=error.Message })); }
+                    return;
+                }
                 if (data["kind"] == "window-mode")
                 {
                     fullScreen = !fullScreen;
@@ -152,7 +166,7 @@ namespace SysOne.ProjectOne
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { view.Dispose(); liveIcon?.Dispose(); }
+            if (disposing) { verifyTimer.Dispose(); view.Dispose(); liveIcon?.Dispose(); }
             base.Dispose(disposing);
         }
     }

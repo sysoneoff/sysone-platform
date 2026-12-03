@@ -1,0 +1,135 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace SysOne.ProjectOne
+{
+    internal sealed partial class Launcher
+    {
+        Panel productPanel;
+        FlowLayoutPanel productBar;
+        INativeProduct native;
+        WebView2 productView;
+        string userFolder, activeProduct, activeAccount;
+        bool productBusy;
+        readonly Timer verifyTimer=new Timer { Interval=60000 };
+        const string LayerName="SYSONE • Control Center";
+        async Task<byte[]> PrivateGet(string path,int limit)
+        {
+            var uri=new Uri(start,path);
+            var cookies=await view.CoreWebView2.CookieManager.GetCookiesAsync(uri.AbsoluteUri);
+            using(var handler=new HttpClientHandler { AllowAutoRedirect=false, UseCookies=false })
+            using(var client=new HttpClient(handler){Timeout=TimeSpan.FromSeconds(20)})
+            using(var request=new HttpRequestMessage(HttpMethod.Get,uri)) {
+                foreach(var cookie in cookies) if(cookie.Name=="sysone_session") {request.Headers.TryAddWithoutValidation("Cookie","sysone_session="+cookie.Value);break;}
+                using(var res=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead)) {
+                    res.EnsureSuccessStatusCode();
+                    using(var stream=await res.Content.ReadAsStreamAsync()) using(var buffer=new MemoryStream()){
+                        var block=new byte[16384]; int read;
+                        while((read=await stream.ReadAsync(block,0,block.Length))>0){if(buffer.Length+read>limit) throw new InvalidDataException("Javob hajmi limitdan oshdi.");buffer.Write(block,0,read);}
+                        return buffer.ToArray();
+                    }
+                }
+            }
+        }
+        async Task<Envelope> AuthorizeProduct(string id) {
+            if(!PackageFormat.Id(id) || isLocalBundle) throw new InvalidDataException("Onlayn litsenziyani tasdiqlash kerak.");
+            var envelope=PackageFormat.Parse<Envelope>(await PrivateGet("/api/v1/packages/"+id,2000000));
+            if(string.IsNullOrWhiteSpace(envelope.account))throw new InvalidDataException("Akkaunt tasdiqlanmadi.");
+            return envelope;
+        }
+        string DataFolder(string account) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SysOne","ProjectOne","Accounts",PackageFormat.Digest(Encoding.UTF8.GetBytes(account))); }
+        async Task ProductAction(string action,string id) {
+            if(productBusy || productPanel!=null)throw new InvalidOperationException("Boshqa amal davom etmoqda.");
+            productBusy=true;
+            try {
+                var envelope=await AuthorizeProduct(id);
+                var folder=DataFolder(envelope.account);
+                var trust=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"product-key.json");
+                if(!File.Exists(trust))throw new InvalidDataException("Ushbu Launcher nashrida paket imzolovchi kaliti sozlanmagan.");
+                var store=new PackageStore(Path.Combine(folder,"Library"),PackageFormat.Parse<PublicKey>(File.ReadAllBytes(trust)));
+                if(action=="install"){await store.Install(id,envelope,h=>PrivateGet("/api/v1/packages/"+id+"/objects/"+h,1048576));return;}
+                if(action=="uninstall"){store.Uninstall(id);return;}
+                if(action=="rollback"){store.Rollback(id);return;}
+                string files;var m=store.Open(id,out files);
+                userFolder=folder;activeAccount=envelope.account;activeProduct=id;
+                productPanel=new Panel { Dock=DockStyle.Fill, BackColor=Color.FromArgb(13,26,43) };
+                Controls.Add(productPanel);productPanel.BringToFront();
+                if(m.runtime=="native.canvas/1"){
+                    var saved=Path.Combine(folder,"Saves",id+".json");
+                    native=new NativeCanvas(File.ReadAllBytes(Path.Combine(files,m.entry)),File.Exists(saved)?File.ReadAllBytes(saved):null);
+                    productPanel.Controls.Add(native.Surface);native.Surface.Focus();
+                } else {
+                    productView=new WebView2 { Dock=DockStyle.Fill };productPanel.Controls.Add(productView);
+                    var profile=Path.Combine(folder,"WebProducts",id);
+                    var env=await CoreWebView2Environment.CreateAsync(null,profile);
+                    await productView.EnsureCoreWebView2Async(env);
+                    var core=productView.CoreWebView2;
+                    var origin="https://product.sysone.invalid";
+                    core.Settings.AreHostObjectsAllowed=false;core.Settings.AreDevToolsEnabled=false;core.Settings.IsWebMessageEnabled=false;
+                    core.Settings.AreDefaultContextMenusEnabled=false;core.Settings.AreBrowserAcceleratorKeysEnabled=false;
+                    core.SetVirtualHostNameToFolderMapping("product.sysone.invalid",files,CoreWebView2HostResourceAccessKind.DenyCors);
+                    Func<string,bool> local=value=>Uri.TryCreate(value,UriKind.Absolute,out var u) && u.GetLeftPart(UriPartial.Authority)==origin;
+                    core.NavigationStarting+=(_,e)=>{if(!local(e.Uri))e.Cancel=true;};
+                    core.FrameNavigationStarting+=(_,e)=>{if(!local(e.Uri))e.Cancel=true;};
+                    core.NewWindowRequested+=(_,e)=>{e.Handled=true;};
+                    core.DownloadStarting+=(_,e)=>{e.Cancel=true;};
+                    core.PermissionRequested+=(_,e)=>{e.State=CoreWebView2PermissionState.Deny;};
+                    core.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);
+                    core.WebResourceRequested+=(_,e)=>{if(!local(e.Request.Uri))e.Response=env.CreateWebResourceResponse(null,403,"Denied","");};
+                    productView.KeyDown+=(_,e)=>{if(e.Control && e.KeyCode==Keys.K){e.Handled=true;BeginInvoke((Action)ToggleProductBar);}};
+                    core.ProcessFailed+=(_,e)=>{BeginInvoke((Action)(()=>{CloseProduct();MessageBox.Show("Mahsulot jarayoni to‘xtadi.","SysOne");}));};
+                    core.Navigate(origin+"/"+m.entry);productView.Focus();
+                }
+                BuildProductBar();verifyTimer.Start();
+            } catch {if(productPanel!=null)CloseProduct();throw;} finally {productBusy=false;}
+        }
+        void BuildProductBar() {
+            productBar=new FlowLayoutPanel { Dock=DockStyle.Bottom, Height=62, Padding=new Padding(10),BackColor=Color.FromArgb(24,40,62), AccessibleName=LayerName, Visible=false };
+            Action<string,Action> add=(name,fn)=>{var button=new Button{Text=name,AutoSize=true,Height=36,BackColor=Color.WhiteSmoke};button.Click+=(_,e)=>{try{fn();}catch(Exception ex){MessageBox.Show(ex.Message,"SysOne");}};productBar.Controls.Add(button);};
+            add("Qaytish",ToggleProductBar);
+            if(native!=null){
+                add("Saqlash",SaveNative);
+                add("Ekran rasmini saqlash",()=>{var folder=Path.Combine(userFolder,"Captures");Directory.CreateDirectory(folder);using(var bmp=native.Capture())bmp.Save(Path.Combine(folder,Guid.NewGuid().ToString("N")+".png"),ImageFormat.Png);});
+            }
+            add("Mahsulotni yopish",CloseProduct);
+            productPanel.Controls.Add(productBar);productBar.BringToFront();
+            var menu=new Button { Text="☰",AccessibleName="Control Center (Ctrl+K)",Size=new Size(44,36),Anchor=AnchorStyles.Top|AnchorStyles.Right,Location=new Point(productPanel.ClientSize.Width-54,10),BackColor=Color.WhiteSmoke };
+            menu.Click+=(_,e)=>ToggleProductBar();productPanel.Controls.Add(menu);menu.BringToFront();
+        }
+        void ToggleProductBar() {
+            if(productBar==null)return;
+            productBar.Visible=!productBar.Visible;native?.Suspend(productBar.Visible);
+            if(productBar.Visible)productBar.Controls[0].Focus();else if(native!=null)native.Surface.Focus();else productView?.Focus();
+        }
+        void SaveNative() {
+            if(native==null)return;var dir=Path.Combine(userFolder,"Saves");Directory.CreateDirectory(dir);string file=Path.Combine(dir,activeProduct+".json"), pending=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+            File.WriteAllBytes(pending,native.Save());if(File.Exists(file))File.Replace(pending,file,file+".bak");else File.Move(pending,file);
+        }
+        void CloseProduct() {
+            verifyTimer.Stop();try{SaveNative();}finally{
+                native=null;productView=null;productBar=null;
+                if(productPanel!=null){Controls.Remove(productPanel);productPanel.Dispose();productPanel=null;}
+                activeProduct=null;activeAccount=null;view.Focus();
+            }
+        }
+        async void CheckRuntime(object sender,EventArgs args) {
+            var id=activeProduct; if(id==null)return;
+            try{var permit=await AuthorizeProduct(id);if(activeProduct==id && permit.account!=activeAccount)CloseProduct();}
+            catch {if(activeProduct==id)CloseProduct();}
+        }
+        protected override bool ProcessCmdKey(ref Message msg,Keys keys) {
+            if(productPanel!=null && keys==(Keys.Control|Keys.K)){ToggleProductBar();return true;}
+            return base.ProcessCmdKey(ref msg,keys);
+        }
+    }
+}
