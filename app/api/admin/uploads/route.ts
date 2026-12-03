@@ -1,4 +1,5 @@
-import { isAdminAuthenticated, isSafeAdminMutation } from "@/lib/server/admin-auth";
+import { ownerAccess } from "@/lib/server/owner-access";
+import { isSafeAdminMutation } from "@/lib/server/admin-auth";
 import { getSysOneEnv, requireBinding } from "@/lib/server/cloudflare";
 import { writeAdminAudit } from "@/lib/server/admin-products";
 
@@ -19,7 +20,7 @@ function publicMediaUrl(key: string) {
 }
 
 export async function POST(request: Request) {
-  if (!(await isAdminAuthenticated())) return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  if (!(await ownerAccess("catalog.write"))) return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
   if (!isSafeAdminMutation(request)) return Response.json({ ok: false, error: "forbidden" }, { status: 403 });
 
   try {

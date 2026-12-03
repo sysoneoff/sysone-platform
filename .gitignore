@@ -10,3 +10,8 @@ node_modules
 .DS_Store
 tsconfig.tsbuildinfo
 password.txt
+
+/tests/runtime/bin/
+/tests/runtime/obj/
+/desktop/ProjectOne/bin/
+/desktop/ProjectOne/obj/

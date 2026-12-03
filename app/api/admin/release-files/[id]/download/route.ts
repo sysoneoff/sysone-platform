@@ -1,4 +1,4 @@
-import { isAdminAuthenticated } from "@/lib/server/admin-auth";
+import { ownerAccess } from "@/lib/server/owner-access";
 import { getSysOneEnv, requireBinding } from "@/lib/server/cloudflare";
 import { getAdminReleaseFileById } from "@/lib/server/admin-releases";
 
@@ -11,7 +11,7 @@ function safeDownloadName(key: string) {
 }
 
 export async function GET(_request: Request, context: RouteContext) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await ownerAccess("catalog.write"))) {
     return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
 

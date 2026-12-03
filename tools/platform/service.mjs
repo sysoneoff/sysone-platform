@@ -1,0 +1,49 @@
+import {hash,json,fail,readBody,reqToken,session} from './common.mjs';
+import {identity} from './identity.mjs';
+import {catalog} from './catalog.mjs';
+import {commerce} from './commerce.mjs';
+import {billing,sandboxClick} from './billing.mjs';
+import {community} from './community.mjs';
+import {storage} from './storage.mjs';
+const routes=[identity,catalog,commerce,billing,community,storage];
+export function configuration(env){
+ const config={ownerId:env.SYSONE_DESIGN_OWNER_ID,factorKey:env.SYSONE_FACTOR_KEY,cloudKey:env.SYSONE_CLOUD_KEY,click:sandboxClick(env),packageKey:env.SYSONE_PACKAGE_KEY?JSON.parse(env.SYSONE_PACKAGE_KEY):null};
+ if(env.SYSONE_MAIL_TOKEN&&env.SYSONE_MAIL_FROM)config.sendMail=async(email,code)=>{
+  const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.SYSONE_MAIL_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({from:env.SYSONE_MAIL_FROM,to:[email],subject:'SysOne • Kirishni tasdiqlang',text:'SysOne kirish kodi (10 daqiqa): '+code}),redirect:'error',signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error('delivery failed');
+ };return config;
+}
+export async function platform(request,path,db,objects,config,peer='local'){
+ try{
+  const url=new URL(request.url),method=request.method;
+  if(path==='health'&&method==='GET'){await db.first('SELECT 1 FROM so_editions LIMIT 1');return json({service:'sysone',database:'ready',schema:1});}
+  const callback=path==='billing/click'&&method==='POST';
+  const upload=method==='PUT'&&/^owner\/objects\/[0-9a-f]{64}$/.test(path);
+  let b={};
+  if(method!=='GET'){
+   if(!['POST','PUT'].includes(method)||method==='PUT'&&!upload)fail(405,'method_not_allowed');
+   if(!callback){
+    if(request.headers.get('origin')!==url.origin || ['cross-site','same-site'].includes(request.headers.get('sec-fetch-site')))fail(403,'invalid_origin');
+   }
+   if(!upload){
+    const raw=await readBody(request,path==='cloud/commit'?400000:path==='owner/package'?1500000:65536);
+    if(callback){
+     if(!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))fail(415,'form_required');
+     const fields=new URLSearchParams(raw.toString());for(const k of fields.keys())if(fields.getAll(k).length!==1)fail(400,'duplicate_field');b=Object.fromEntries(fields);
+    }else{
+     if(!request.headers.get('content-type')?.startsWith('application/json'))fail(415,'json_required');
+     try{b=JSON.parse(raw);}catch{fail(400,'invalid_json');}if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'invalid_json');
+    }
+   }
+  }
+  const user=callback?null:await session(db,reqToken(request)),ctx={request,url,path,method,b,db,objects,config,user,peer:hash(peer),device:/WebView2|wv\)/i.test(request.headers.get('user-agent')||'')?'Windows Launcher':'Web'};
+  for(const route of routes){const result=await route(ctx);if(result!==undefined)return result instanceof Response?result:json(result);}
+  fail(404,'route_missing');
+ }catch(e){
+  const msg=[e?.message,e?.cause?.message].join(' ');
+  if(e.status)return json({error:e.code||'request_failed'},e.status);
+  if(msg.includes('insufficient_sb'))return json({error:'insufficient_sb'},409);
+  if(/constraint|so_guard|immutable_|FOREIGN KEY|UNIQUE/i.test(msg))return json({error:'operation_conflict'},409);
+  if(config?.onError)config.onError(e);
+  return json({error:'service_unavailable'},503);
+ }
+}

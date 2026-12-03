@@ -1,5 +1,5 @@
+import { ownerAccess } from "@/lib/server/owner-access";
 import {
-  isAdminAuthenticated,
   isSafeAdminMutation,
 } from "@/lib/server/admin-auth";
 import { adminUserExists } from "@/lib/server/admin-users";
@@ -33,7 +33,7 @@ export async function DELETE(
   request: Request,
   context: RouteContext,
 ) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await ownerAccess("owner"))) {
     return unauthorized();
   }
 

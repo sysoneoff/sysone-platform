@@ -1,4 +1,5 @@
-import { isAdminAuthenticated, isSafeAdminMutation } from "@/lib/server/admin-auth";
+import { ownerAccess } from "@/lib/server/owner-access";
+import { isSafeAdminMutation } from "@/lib/server/admin-auth";
 import { createAdminProduct, listAdminProducts, writeAdminAudit } from "@/lib/server/admin-products";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +9,7 @@ function unauthorized() {
 }
 
 export async function GET() {
-  if (!(await isAdminAuthenticated())) return unauthorized();
+  if (!(await ownerAccess("catalog.write"))) return unauthorized();
   try {
     return Response.json({ ok: true, products: await listAdminProducts() }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
@@ -18,7 +19,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!(await isAdminAuthenticated())) return unauthorized();
+  if (!(await ownerAccess("catalog.write"))) return unauthorized();
   if (!isSafeAdminMutation(request)) return Response.json({ ok: false, error: "forbidden" }, { status: 403 });
 
   try {

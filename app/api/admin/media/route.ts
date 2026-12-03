@@ -1,4 +1,5 @@
-import { isAdminAuthenticated, isSafeAdminMutation } from "@/lib/server/admin-auth";
+import { ownerAccess } from "@/lib/server/owner-access";
+import { isSafeAdminMutation } from "@/lib/server/admin-auth";
 import { getSysOneEnv, requireBinding } from "@/lib/server/cloudflare";
 import { writeAdminAudit } from "@/lib/server/admin-products";
 
@@ -18,7 +19,7 @@ function publicMediaUrl(key: string) {
 }
 
 export async function GET() {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await ownerAccess("catalog.write"))) {
     return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
 
@@ -50,7 +51,7 @@ export async function GET() {
 }
 
 export async function DELETE(request: Request) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await ownerAccess("catalog.write"))) {
     return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
 

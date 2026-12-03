@@ -1,4 +1,5 @@
-import { isAdminAuthenticated, isSafeAdminMutation } from "@/lib/server/admin-auth";
+import { ownerAccess } from "@/lib/server/owner-access";
+import { isSafeAdminMutation } from "@/lib/server/admin-auth";
 import {
   createAdminEntitlement,
   listAdminEntitlements,
@@ -16,7 +17,7 @@ function unauthorized() {
 }
 
 export async function GET() {
-  if (!(await isAdminAuthenticated())) return unauthorized();
+  if (!(await ownerAccess("finance.manage"))) return unauthorized();
 
   try {
     const entitlements = await listAdminEntitlements();
@@ -36,7 +37,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!(await isAdminAuthenticated())) return unauthorized();
+  if (!(await ownerAccess("finance.manage"))) return unauthorized();
 
   if (!isSafeAdminMutation(request)) {
     return Response.json(

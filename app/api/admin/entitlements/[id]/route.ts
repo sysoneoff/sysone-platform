@@ -1,4 +1,5 @@
-import { isAdminAuthenticated, isSafeAdminMutation } from "@/lib/server/admin-auth";
+import { ownerAccess } from "@/lib/server/owner-access";
+import { isSafeAdminMutation } from "@/lib/server/admin-auth";
 import {
   getAdminEntitlementById,
   updateAdminEntitlement,
@@ -20,7 +21,7 @@ function unauthorized() {
 }
 
 export async function GET(_request: Request, context: RouteContext) {
-  if (!(await isAdminAuthenticated())) return unauthorized();
+  if (!(await ownerAccess("finance.manage"))) return unauthorized();
 
   const { id } = await context.params;
   const entitlement = await getAdminEntitlementById(id);
@@ -34,7 +35,7 @@ export async function GET(_request: Request, context: RouteContext) {
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
-  if (!(await isAdminAuthenticated())) return unauthorized();
+  if (!(await ownerAccess("finance.manage"))) return unauthorized();
 
   if (!isSafeAdminMutation(request)) {
     return Response.json(

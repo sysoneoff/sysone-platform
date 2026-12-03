@@ -1,4 +1,5 @@
-import { isAdminAuthenticated, isSafeAdminMutation } from "@/lib/server/admin-auth";
+import { ownerAccess } from "@/lib/server/owner-access";
+import { isSafeAdminMutation } from "@/lib/server/admin-auth";
 import { getSysOneEnv, requireBinding } from "@/lib/server/cloudflare";
 import { addAdminReleaseFile, getAdminReleaseById } from "@/lib/server/admin-releases";
 import { writeAdminAudit } from "@/lib/server/admin-products";
@@ -30,7 +31,7 @@ function extensionOf(name: string) {
 }
 
 export async function POST(request: Request, context: RouteContext) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await ownerAccess("catalog.write"))) {
     return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
   if (!isSafeAdminMutation(request)) {

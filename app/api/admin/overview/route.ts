@@ -1,4 +1,4 @@
-import { isAdminAuthenticated } from "@/lib/server/admin-auth";
+import { ownerAccess } from "@/lib/server/owner-access";
 import { getAdminOverview } from "@/lib/server/admin-overview";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +21,7 @@ function unauthorized() {
 }
 
 export async function GET() {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await ownerAccess("platform.audit"))) {
     return unauthorized();
   }
 

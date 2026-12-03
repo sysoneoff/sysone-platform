@@ -1,0 +1,62 @@
+import {createPublicKey,verify} from 'node:crypto';
+import {asUser,access,checkAccess,audit,guard,fail,uuid,id,scopes,choice,str,number,hash,sql,owned,family,readBody} from './common.mjs';
+const digestPattern=/^[a-f0-9]{64}$/;
+export function validatePackage(envelope,config){
+ if(!config.packageKey)fail(503,'publisher_key_unavailable');
+ if(typeof envelope?.manifest!=='string'||envelope.manifest.length>1400000||typeof envelope.signature!=='string'||envelope.signature.length>2048)fail(400,'invalid_manifest');
+ const raw=Buffer.from(envelope.manifest,'base64'),jwk={kty:'RSA',n:Buffer.from(config.packageKey.modulus,'base64').toString('base64url'),e:Buffer.from(config.packageKey.exponent,'base64').toString('base64url')};
+ const publicKey=createPublicKey({key:jwk,format:'jwk'});if(publicKey.asymmetricKeyDetails.modulusLength<2048||!verify('sha256',raw,publicKey,Buffer.from(envelope.signature,'base64')))fail(400,'signature_invalid');
+ let m;try{m=JSON.parse(raw);}catch{fail(400,'invalid_manifest');}
+ id(m.product);choice(m.runtime,['web/1','native.canvas/1']);if(m.schema!==1||!/^[a-z0-9][\w.-]{0,63}$/i.test(m.version)||!Array.isArray(m.files)||m.files.length<1||m.files.length>4096)fail(400,'invalid_manifest');
+ const paths=new Set(),chunks=new Map();let total=0;
+ for(const f of m.files){
+  if(typeof f.path!=='string'||f.path.length>180||f.path.split('/').some(s=>!/^[\w][\w.-]{0,63}$/.test(s)||s.endsWith('.')||/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s))||paths.has(f.path.toLowerCase())||!digestPattern.test(f.sha256)||!Array.isArray(f.chunks)||f.chunks.length>2048)fail(400,'invalid_file');
+  paths.add(f.path.toLowerCase());number(f.bytes,0,2147483648);let length=0;
+  for(const ch of f.chunks){if(!digestPattern.test(ch.sha256))fail(400,'invalid_chunk');number(ch.bytes,1,1048576);if(chunks.has(ch.sha256)&&chunks.get(ch.sha256)!==ch.bytes)fail(400,'invalid_chunk');chunks.set(ch.sha256,ch.bytes);length+=ch.bytes;}
+  if(length!==f.bytes)fail(400,'invalid_size');total+=length;
+ }
+ if(total>8589934592||!m.files.some(f=>f.path===m.entry)||!m.entry.endsWith(m.runtime==='web/1'?'.html':'.json'))fail(400,'invalid_entry');
+ return {m,chunks,digest:hash(raw)};
+}
+export async function catalog(c){
+ const {path,method,db,b,config,objects}=c,u=c.user?.id;
+ if(path==='owner/grants'){
+  await checkAccess(c,'owner');if(method==='POST'){
+   const target=id(b.user),scope=choice(b.scope,scopes);await db.batch([access(c,'owner'),guard("EXISTS(SELECT 1 FROM users WHERE id=? AND role<>'OWNER') AND NOT EXISTS(SELECT 1 FROM so_children WHERE user_id=?)",target,target),
+    b.grant===true?sql('INSERT OR IGNORE INTO so_grants VALUES(?,?,?)',target,scope,u):sql('DELETE FROM so_grants WHERE user_id=? AND scope=?',target,scope),audit(u,b.grant?'grant.add':'grant.revoke',target+'/'+scope)]);
+  }return {items:await db.all('SELECT user_id,scope FROM so_grants ORDER BY user_id,scope')};
+ }
+ if(path==='owner/audit'&&method==='GET'){await checkAccess(c,'platform.audit');return {items:await db.all('SELECT actor,action,subject,created FROM so_ops ORDER BY rowid DESC LIMIT 100')};}
+ if(path==='owner/catalog'){
+  await checkAccess(c,'catalog.write');if(method==='GET')return {items:await db.all('SELECT * FROM so_editions ORDER BY rowid DESC LIMIT 100')};
+  const p=id(b.product),rev=number(b.base,0,2147483646)+1,state=choice(b.state,['draft','live','hidden']),kind=choice(b.kind,['GAME','SOFTWARE','THEME']),price=number(b.price,0,100000000),name=str(b.name,1,120),about=str(b.about||'',0,4000),digest=b.package||null;
+  if(digest&&!digestPattern.test(digest))fail(400,'invalid_package');if(state==='live'&&!digest)fail(409,'signed_package_required');
+  const ops=[access(c,'catalog.write'),guard('COALESCE((SELECT MAX(revision) FROM so_editions WHERE product=?),0)=?',p,rev-1),sql('INSERT INTO products(id,slug,name,kind,description) VALUES(?,?,?,?,?) ON CONFLICT(id) DO NOTHING',p,p,name,kind,about)];
+  if(digest)ops.push(guard('EXISTS(SELECT 1 FROM so_packages WHERE product=? AND digest=?)',p,digest));
+  ops.push(sql('INSERT INTO so_editions(product,revision,name,about,kind,price,state,package_digest,author) VALUES(?,?,?,?,?,?,?,?,?)',p,rev,name,about,kind,price,state,digest,u),audit(u,'catalog.'+state,p+'/'+rev));await db.batch(ops);return {product:p,revision:rev,state};
+ }
+ const upload=/^owner\/objects\/([0-9a-f]{64})$/.exec(path);
+ if(upload&&method==='PUT'){
+  await checkAccess(c,'catalog.write');const bytes=await readBody(c.request,1048576);if(!bytes.length||hash(bytes)!==upload[1])fail(400,'checksum_mismatch');await objects.put('signed/chunks/'+upload[1],bytes);return {stored:upload[1]};
+ }
+ if(path==='owner/package'&&method==='POST'){
+  await checkAccess(c,'catalog.write');const {m,chunks,digest}=validatePackage(b,config);
+  if(!await db.first('SELECT id FROM products WHERE id=?',m.product))fail(409,'create_draft_first');
+  for(const [h,size] of chunks){if(await objects.size('signed/chunks/'+h)!==size)fail(409,'chunk_missing');}
+  // Write the immutable manifest first, then index chunks in bounded D1 batches.
+  // An edition can point at a package only after the final registry insert.
+  const manifestKey='signed/index/'+digest;await objects.put(manifestKey,Buffer.from(JSON.stringify([...chunks.keys()])));
+  await db.batch([access(c,'catalog.write'),sql('INSERT OR IGNORE INTO so_packages VALUES(?,?,?,?,?)',digest,m.product,JSON.stringify({manifest:b.manifest,signature:b.signature}),m.version,m.runtime),audit(u,'package.register',digest)]);return {product:m.product,digest,version:m.version};
+ }
+ const pkg=/^packages\/([\w-]+)(?:\/objects\/([0-9a-f]{64}))?$/.exec(path);
+ if(pkg&&method==='GET'){
+  const user=asUser(c),p=id(pkg[1]);await db.batch([owned(user,p),family(user,p,'launch',0)]);
+  const row=await db.first("SELECT k.* FROM so_editions e JOIN so_packages k ON k.digest=e.package_digest WHERE e.product=? AND e.state='live' ORDER BY e.revision DESC LIMIT 1",p);if(!row)fail(404,'package_missing');
+  if(!pkg[2])return {...JSON.parse(row.envelope),account:user};
+  const manifest=JSON.parse(Buffer.from(JSON.parse(row.envelope).manifest,'base64').toString('utf8'));
+  if(!manifest.files.some(f=>f.chunks.some(ch=>ch.sha256===pkg[2])))fail(404,'chunk_missing');
+  const object=await objects.get('signed/chunks/'+pkg[2]);if(!object)fail(404,'chunk_missing');return new Response(object,{headers:{'content-type':'application/octet-stream','cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+ }
+ if(path==='owner/quota'&&method==='POST'){await checkAccess(c,'finance.manage');const target=id(b.user),bytes=number(b.bytes,0,1073741824);await db.batch([access(c,'finance.manage'),sql('INSERT INTO so_quota VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET bytes=excluded.bytes',target,bytes),audit(u,'cloud.quota',target)]);return {bytes};}
+ if(path==='owner/badge'&&method==='POST'){await checkAccess(c,'catalog.write');const badge=id(b.id);await db.batch([access(c,'catalog.write'),sql('INSERT INTO so_badges VALUES(?,?,?,?,?)',badge,str(b.label,1,120),choice(b.event,['product.acquired','membership.started']),number(b.threshold,1,100000),number(b.xp,0,100000)),audit(u,'badge.create',badge)]);return {id:badge};}
+}

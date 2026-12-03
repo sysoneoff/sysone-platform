@@ -1,4 +1,5 @@
-import { isAdminAuthenticated, isSafeAdminMutation } from "@/lib/server/admin-auth";
+import { ownerAccess } from "@/lib/server/owner-access";
+import { isSafeAdminMutation } from "@/lib/server/admin-auth";
 import { deleteAdminRelease, getAdminReleaseById, updateAdminRelease } from "@/lib/server/admin-releases";
 import { writeAdminAudit } from "@/lib/server/admin-products";
 
@@ -10,7 +11,7 @@ function unauthorized() {
 }
 
 export async function GET(_request: Request, context: RouteContext) {
-  if (!(await isAdminAuthenticated())) return unauthorized();
+  if (!(await ownerAccess("catalog.write"))) return unauthorized();
   const { id } = await context.params;
   const release = await getAdminReleaseById(id);
   return release
@@ -19,7 +20,7 @@ export async function GET(_request: Request, context: RouteContext) {
 }
 
 export async function PUT(request: Request, context: RouteContext) {
-  if (!(await isAdminAuthenticated())) return unauthorized();
+  if (!(await ownerAccess("catalog.write"))) return unauthorized();
   if (!isSafeAdminMutation(request)) return Response.json({ ok: false, error: "forbidden" }, { status: 403 });
   const { id } = await context.params;
 
@@ -45,7 +46,7 @@ export async function PUT(request: Request, context: RouteContext) {
 }
 
 export async function DELETE(request: Request, context: RouteContext) {
-  if (!(await isAdminAuthenticated())) return unauthorized();
+  if (!(await ownerAccess("catalog.write"))) return unauthorized();
   if (!isSafeAdminMutation(request)) return Response.json({ ok: false, error: "forbidden" }, { status: 403 });
   const { id } = await context.params;
 

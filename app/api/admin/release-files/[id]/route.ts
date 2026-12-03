@@ -1,4 +1,5 @@
-import { isAdminAuthenticated, isSafeAdminMutation } from "@/lib/server/admin-auth";
+import { ownerAccess } from "@/lib/server/owner-access";
+import { isSafeAdminMutation } from "@/lib/server/admin-auth";
 import { deleteAdminReleaseFile, getAdminReleaseFileById } from "@/lib/server/admin-releases";
 import { writeAdminAudit } from "@/lib/server/admin-products";
 
@@ -6,7 +7,7 @@ export const dynamic = "force-dynamic";
 type RouteContext = { params: Promise<{ id: string }> };
 
 export async function DELETE(request: Request, context: RouteContext) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await ownerAccess("catalog.write"))) {
     return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
   if (!isSafeAdminMutation(request)) {

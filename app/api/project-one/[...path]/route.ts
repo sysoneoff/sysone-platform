@@ -1,4 +1,5 @@
 import { getSysOneEnv, requireBinding } from '@/lib/server/cloudflare';
+import { ownerAccess } from '@/lib/server/owner-access';
 import { getCurrentUser } from '@/lib/server/user-auth';
 import {
   service,
@@ -65,7 +66,7 @@ async function requestHandler(request: Request, context: Context) {
   return service(request, path.join('/'), store, async () => {
     const user = await getCurrentUser();
     return {
-      owner: Boolean(user && (user.role === 'OWNER' || user.id === env.SYSONE_DESIGN_OWNER_ID)),
+      owner: await ownerAccess('design.publish'),
       id: user?.id ?? '',
       profile: user ? { id: user.id, name: user.name } : null,
     };

@@ -1,5 +1,5 @@
+import { ownerAccess } from "@/lib/server/owner-access";
 import {
-  isAdminAuthenticated,
   isSafeAdminMutation,
 } from "@/lib/server/admin-auth";
 import {
@@ -34,7 +34,7 @@ export async function GET(
   _request: Request,
   context: RouteContext,
 ) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await ownerAccess("finance.manage"))) {
     return unauthorized();
   }
 
@@ -85,7 +85,7 @@ export async function PATCH(
   request: Request,
   context: RouteContext,
 ) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await ownerAccess("finance.manage"))) {
     return unauthorized();
   }
 

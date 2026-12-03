@@ -1,4 +1,5 @@
-import { isAdminAuthenticated, isSafeAdminMutation } from "@/lib/server/admin-auth";
+import { ownerAccess } from "@/lib/server/owner-access";
+import { isSafeAdminMutation } from "@/lib/server/admin-auth";
 import { createAdminRelease, listAdminReleases } from "@/lib/server/admin-releases";
 import { listAdminProducts, writeAdminAudit } from "@/lib/server/admin-products";
 
@@ -9,7 +10,7 @@ function unauthorized() {
 }
 
 export async function GET() {
-  if (!(await isAdminAuthenticated())) return unauthorized();
+  if (!(await ownerAccess("catalog.write"))) return unauthorized();
   try {
     const [releases, products] = await Promise.all([listAdminReleases(), listAdminProducts()]);
     return Response.json({ ok: true, releases, products }, { headers: { "Cache-Control": "no-store" } });
@@ -20,7 +21,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!(await isAdminAuthenticated())) return unauthorized();
+  if (!(await ownerAccess("catalog.write"))) return unauthorized();
   if (!isSafeAdminMutation(request)) return Response.json({ ok: false, error: "forbidden" }, { status: 403 });
 
   try {
