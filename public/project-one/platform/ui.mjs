@@ -1,32 +1,379 @@
-import {glyphs} from '../icons.mjs';
-export const $=s=>document.querySelector(s);
-export const state={me:null,pref:{},locale:'uz',route:'',lib:[],index:0,edition:null,revision:0,sequence:0,online:false};
-const terms={
- uz:['Bosh ekran','Do‘kon','Kutubxona','Qidiruv','Sozlamalar','Faollik','Boshqaruv markazi','Hisobga kirish','Mehmon','Ochish','Yordam','Hamyon','Musiqa','Yutuqlar','Oila','Xabarlar','Saqlanmalar','A’zolik','Profilni tanlang','Qaytish'],
- 'uz-Cyrl':['Бош экран','Дўкон','Кутубхона','Қидирув','Созламалар','Фаоллик','Бошқарув маркази','Ҳисобга кириш','Меҳмон','Очиш','Ёрдам','Ҳамён','Мусиқа','Ютуқлар','Оила','Хабарлар','Сақланмалар','Аъзолик','Профилни танланг','Қайтиш'],
- ru:['Главная','Магазин','Библиотека','Поиск','Настройки','События','Центр управления','Войти','Гость','Открыть','Помощь','Кошелёк','Музыка','Достижения','Семья','Сообщения','Сохранения','Подписка','Выберите профиль','Назад'],
- en:['Home','Store','Library','Search','Settings','Activity','Control Center','Sign in','Guest','Open','Help','Wallet','Music','Achievements','Family','Messages','Saves','Membership','Choose a profile','Back']};
-const names=['home','store','library','search','settings','notifications','center','signin','guest','open','support','wallet','music','achievements','family','friends','cloud','plans','welcome','back'];
-export const tr=k=>state.edition?.experience?.labels?.[state.locale]?.[k]||terms[state.locale]?.[names.indexOf(k)]||terms.uz[names.indexOf(k)]||k;
-export const routeIcon={home:'home',store:'store',library:'library',search:'search',settings:'settings',center:'studio',signin:'profile',welcome:'profile',notifications:'history',support:'info',wallet:'stack',music:'sound',achievements:'target',family:'profile',friends:'profile',cloud:'collection',plans:'grid',owner:'studio',devices:'pc',activity:'history'};
-export function glyph(name){const custom=state.edition?.icons?.[name];if(custom?.startsWith('media:')){const img=document.createElement('img');img.className='glyph';img.alt='';img.src='/api/project-one/media/'+custom.slice(6);return img;}const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('class','glyph');svg.setAttribute('aria-hidden','true');p.setAttribute('d',glyphs[name]||glyphs.grid);svg.append(p);return svg;}
-const reasons={login_required:'Avval hisobga kiring.',scope_or_mfa_required:'Ushbu amal uchun vakolat va tasdiqlovchi kod kerak.',operation_conflict:'Amalga ruxsat berilmadi yoki ma’lumot o‘zgargan. Holatni yangilang.',insufficient_sb:'SB yetarli emas.',mail_unavailable:'Email orqali kirish hozir sozlanmagan.',mail_delivery_failed:'Tasdiqlash xatini yetkazib bo‘lmadi.',code_expired:'Kod yaroqsiz yoki muddati tugagan.',invalid_factor:'Tasdiqlovchi kod yaroqsiz yoki avval ishlatilgan.',factor_not_enrolled:'Akkaunt uchun ikkinchi faktor hali sozlanmagan.',quote_changed:'Mahsulot narxi o‘zgardi. Do‘konni qayta oching.',try_later:'So‘rovlar limiti tugadi. Keyinroq urinib ko‘ring.',merchant_sandbox_unavailable:'To‘lov provayderi ulanmagan.',signed_package_required:'Nashr qilish uchun imzolangan paket tanlang.',checksum_mismatch:'Fayl nazorat summasi mos kelmadi.'};
-export async function api(path,body,options={}){const r=await fetch('/api/v1/'+path,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(14000),...(body===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),...options});const data=await r.json();if(!r.ok)throw Error(reasons[data.error]||data.error||'Serverga ulanib bo‘lmadi.');return data;}
-export function notify(message){const target=$('#notice');target.textContent=message;if($('#sheet').open){let n=$('#dialogStatus');if(!n){n=el('p',{id:'dialogStatus',role:'status'});$('#sheetBody').append(n);}n.textContent=message;}clearTimeout(notify.timer);notify.timer=setTimeout(()=>target.textContent='',4200);}
-export function run(fn){return async e=>{const target=e?.currentTarget,disable=target?.tagName==='BUTTON'&&!target.classList.contains('tile');if(disable)target.disabled=true;try{await fn(e);}catch(error){notify(error.message||'Amal bajarilmadi.');}finally{if(disable)target.disabled=false;}};}
-export function el(tag,attrs={},...children){const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(v===undefined||v===null||v===false)continue;if(k==='ariaLabel')n.setAttribute('aria-label',v);else if(k==='class')n.className=v;else if(k==='on')n.addEventListener('click',run(v));else if(k==='text')n.textContent=v;else if(k in n&&!k.startsWith('aria')&&k!=='role'&&k!=='form')n[k]=v;else n.setAttribute(k,String(v));}for(const child of children.flat(Infinity))if(child!=null&&child!==false)n.append(child);return n;}
-export const btn=(label,action,attrs={})=>el('button',{type:'button',on:action,...attrs},label);
-export const item=(name,sub='',actions=[])=>el('div',{class:'item'},el('div',{},el('strong',{},name),sub&&el('small',{},sub)),actions.length&&el('div',{class:'actions'},actions)||null);
-export const empty=(title,description='')=>el('section',{class:'empty'},el('h2',{},title),description&&el('p',{},description));
-export const list=(...items)=>el('div',{class:'list'},items);
-export function sheet(title,...content){const d=$('#sheet');$('#sheetTitle').textContent=title;$('#sheetBody').replaceChildren(...content.flat().filter(x=>x!=null));if(!d.open)d.showModal();const first=$('#sheetBody input:not([type=checkbox]),#sheetBody button');first?.focus({preventScroll:true});}
-export const close=()=>{if($('#sheet').open)$('#sheet').close();};
-export function form(fields,label,apply){const f=el('form',{class:'controls'}),inputs={};for(const [name,title,type='text',value='',choices] of fields){
- let n=type==='select'?el('select',{},choices.map(([k,v])=>el('option',{value:k},v))):type==='textarea'?el('textarea',{}):el('input',{type});if(type==='checkbox')n.checked=!!value;else n.value=value;n.name=name;if(type!=='checkbox'&&type!=='file'&&type!=='hidden')n.required=true;
- f.append(el('label',{class:type==='checkbox'?'check':''},type==='checkbox'?[n,title]:[title,n]));inputs[name]=n;}
- const submit=el('button',{type:'submit',class:'primary'},label);f.append(submit);f.addEventListener('submit',run(async e=>{e.preventDefault();if(submit.disabled)return;submit.disabled=true;try{const value=Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.type==='checkbox'?i.checked:i.type==='number'?i.valueAsNumber:i.type==='file'?i.files[0]:i.value]));await apply(value);}finally{submit.disabled=false;}}));return f;}
-export const fmt=n=>new Intl.NumberFormat(state.locale==='uz-Cyrl'?'uz':state.locale).format(n);
-export const uid=()=>crypto.randomUUID();
-export async function refresh(){const me=await api('me');state.me=me;state.online=true;if(me.profile){const [lib,pref]=await Promise.all([api('library'),api('settings')]);state.lib=lib.items;state.pref=pref;state.locale=pref.locale;}else{state.lib=[];state.pref={};state.locale=localStorage.getItem('so-language')||'uz';}document.documentElement.lang=state.locale;document.body.classList.toggle('reduced',!!state.pref.motion);document.body.classList.toggle('contrast',!!state.pref.contrast);}
-export function fileDownload(name,blob){const url=URL.createObjectURL(blob),a=el('a',{href:url,download:name});a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
-
+import { glyphs } from '../icons.mjs';
+export const $ = (s) => document.querySelector(s);
+export const state = {
+  me: null,
+  pref: {},
+  locale: 'uz',
+  route: '',
+  lib: [],
+  index: 0,
+  edition: null,
+  revision: 0,
+  sequence: 0,
+  online: false,
+};
+const terms = {
+  uz: [
+    'Bosh ekran',
+    'Do‘kon',
+    'Kutubxona',
+    'Qidiruv',
+    'Sozlamalar',
+    'Faollik',
+    'Boshqaruv markazi',
+    'Hisobga kirish',
+    'Mehmon',
+    'Ochish',
+    'Yordam',
+    'Hamyon',
+    'Musiqa',
+    'Yutuqlar',
+    'Oila',
+    'Xabarlar',
+    'Saqlanmalar',
+    'A’zolik',
+    'Profilni tanlang',
+    'Qaytish',
+  ],
+  'uz-Cyrl': [
+    'Бош экран',
+    'Дўкон',
+    'Кутубхона',
+    'Қидирув',
+    'Созламалар',
+    'Фаоллик',
+    'Бошқарув маркази',
+    'Ҳисобга кириш',
+    'Меҳмон',
+    'Очиш',
+    'Ёрдам',
+    'Ҳамён',
+    'Мусиқа',
+    'Ютуқлар',
+    'Оила',
+    'Хабарлар',
+    'Сақланмалар',
+    'Аъзолик',
+    'Профилни танланг',
+    'Қайтиш',
+  ],
+  ru: [
+    'Главная',
+    'Магазин',
+    'Библиотека',
+    'Поиск',
+    'Настройки',
+    'События',
+    'Центр управления',
+    'Войти',
+    'Гость',
+    'Открыть',
+    'Помощь',
+    'Кошелёк',
+    'Музыка',
+    'Достижения',
+    'Семья',
+    'Сообщения',
+    'Сохранения',
+    'Подписка',
+    'Выберите профиль',
+    'Назад',
+  ],
+  en: [
+    'Home',
+    'Store',
+    'Library',
+    'Search',
+    'Settings',
+    'Activity',
+    'Control Center',
+    'Sign in',
+    'Guest',
+    'Open',
+    'Help',
+    'Wallet',
+    'Music',
+    'Achievements',
+    'Family',
+    'Messages',
+    'Saves',
+    'Membership',
+    'Choose a profile',
+    'Back',
+  ],
+};
+const names = [
+  'home',
+  'store',
+  'library',
+  'search',
+  'settings',
+  'notifications',
+  'center',
+  'signin',
+  'guest',
+  'open',
+  'support',
+  'wallet',
+  'music',
+  'achievements',
+  'family',
+  'friends',
+  'cloud',
+  'plans',
+  'welcome',
+  'back',
+];
+export const tr = (k) =>
+  state.edition?.experience?.labels?.[state.locale]?.[k] ||
+  terms[state.locale]?.[names.indexOf(k)] ||
+  terms.uz[names.indexOf(k)] ||
+  k;
+export const routeIcon = {
+  home: 'home',
+  store: 'store',
+  library: 'library',
+  search: 'search',
+  settings: 'settings',
+  center: 'studio',
+  signin: 'profile',
+  welcome: 'profile',
+  notifications: 'history',
+  support: 'info',
+  wallet: 'stack',
+  music: 'sound',
+  achievements: 'target',
+  family: 'profile',
+  friends: 'profile',
+  cloud: 'collection',
+  plans: 'grid',
+  owner: 'studio',
+  devices: 'pc',
+  activity: 'history',
+};
+export function glyph(name) {
+  const custom = state.edition?.icons?.[name];
+  if (custom?.startsWith('media:')) {
+    const img = document.createElement('img');
+    img.className = 'glyph';
+    img.alt = '';
+    img.src = '/api/project-one/media/' + custom.slice(6);
+    return img;
+  }
+  const ns = 'http://www.w3.org/2000/svg',
+    svg = document.createElementNS(ns, 'svg'),
+    p = document.createElementNS(ns, 'path');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'glyph');
+  svg.setAttribute('aria-hidden', 'true');
+  p.setAttribute('d', glyphs[name] || glyphs.grid);
+  svg.append(p);
+  return svg;
+}
+const reasons = {
+  login_required: 'Avval hisobga kiring.',
+  scope_or_mfa_required: 'Ushbu amal uchun vakolat va tasdiqlovchi kod kerak.',
+  operation_conflict:
+    'Amalga ruxsat berilmadi yoki ma’lumot o‘zgargan. Holatni yangilang.',
+  insufficient_sb: 'SB yetarli emas.',
+  mail_unavailable: 'Email orqali kirish hozir sozlanmagan.',
+  mail_delivery_failed: 'Tasdiqlash xatini yetkazib bo‘lmadi.',
+  code_expired: 'Kod yaroqsiz yoki muddati tugagan.',
+  invalid_factor: 'Tasdiqlovchi kod yaroqsiz yoki avval ishlatilgan.',
+  factor_not_enrolled: 'Akkaunt uchun ikkinchi faktor hali sozlanmagan.',
+  quote_changed: 'Mahsulot narxi o‘zgardi. Do‘konni qayta oching.',
+  try_later: 'So‘rovlar limiti tugadi. Keyinroq urinib ko‘ring.',
+  merchant_sandbox_unavailable: 'To‘lov provayderi ulanmagan.',
+  signed_package_required: 'Nashr qilish uchun imzolangan paket tanlang.',
+  checksum_mismatch: 'Fayl nazorat summasi mos kelmadi.',
+};
+export async function api(path, body, options = {}) {
+  const r = await fetch('/api/v1/' + path, {
+    credentials: 'same-origin',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(14000),
+    ...(body === undefined
+      ? {}
+      : {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+    ...options,
+  });
+  const data = await r.json();
+  if (!r.ok)
+    throw Error(
+      reasons[data.error] || data.error || 'Serverga ulanib bo‘lmadi.',
+    );
+  return data;
+}
+export function notify(message) {
+  const target = $('#notice');
+  target.textContent = message;
+  if ($('#sheet').open) {
+    let n = $('#dialogStatus');
+    if (!n) {
+      n = el('p', { id: 'dialogStatus', role: 'status' });
+      $('#sheetBody').append(n);
+    }
+    n.textContent = message;
+  }
+  clearTimeout(notify.timer);
+  notify.timer = setTimeout(() => (target.textContent = ''), 4200);
+}
+export function run(fn) {
+  return async (e) => {
+    const target = e?.currentTarget,
+      disable =
+        target?.tagName === 'BUTTON' && !target.classList.contains('tile');
+    if (disable) target.disabled = true;
+    try {
+      await fn(e);
+    } catch (error) {
+      notify(error.message || 'Amal bajarilmadi.');
+    } finally {
+      if (disable) target.disabled = false;
+    }
+  };
+}
+export function el(tag, attrs = {}, ...children) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === 'ariaLabel') n.setAttribute('aria-label', v);
+    else if (k === 'class') n.className = v;
+    else if (k === 'on') n.addEventListener('click', run(v));
+    else if (k === 'text') n.textContent = v;
+    else if (k in n && !k.startsWith('aria') && k !== 'role' && k !== 'form')
+      n[k] = v;
+    else n.setAttribute(k, String(v));
+  }
+  for (const child of children.flat(Infinity))
+    if (child != null && child !== false) n.append(child);
+  return n;
+}
+export const btn = (label, action, attrs = {}) =>
+  el('button', { type: 'button', on: action, ...attrs }, label);
+export const item = (name, sub = '', actions = []) =>
+  el(
+    'div',
+    { class: 'item' },
+    el('div', {}, el('strong', {}, name), sub && el('small', {}, sub)),
+    (actions.length && el('div', { class: 'actions' }, actions)) || null,
+  );
+export const empty = (title, description = '') =>
+  el(
+    'section',
+    { class: 'empty' },
+    el('h2', {}, title),
+    description && el('p', {}, description),
+  );
+export const list = (...items) => el('div', { class: 'list' }, items);
+export function sheet(title, ...content) {
+  const d = $('#sheet');
+  $('#sheetTitle').textContent = title;
+  $('#sheetBody').replaceChildren(...content.flat().filter((x) => x != null));
+  if (!d.open) d.showModal();
+  const first = $('#sheetBody input:not([type=checkbox]),#sheetBody button');
+  first?.focus({ preventScroll: true });
+}
+export const close = () => {
+  if ($('#sheet').open) $('#sheet').close();
+};
+export function form(fields, label, apply) {
+  const f = el('form', { class: 'controls' }),
+    inputs = {};
+  for (const [name, title, type = 'text', value = '', choices] of fields) {
+    let n =
+      type === 'select'
+        ? el(
+            'select',
+            {},
+            choices.map(([k, v]) => el('option', { value: k }, v)),
+          )
+        : type === 'textarea'
+          ? el('textarea', {})
+          : el('input', { type });
+    if (type === 'checkbox') n.checked = !!value;
+    else n.value = value;
+    n.name = name;
+    if (type !== 'checkbox' && type !== 'file' && type !== 'hidden')
+      n.required = true;
+    f.append(
+      el(
+        'label',
+        { class: type === 'checkbox' ? 'check' : '' },
+        type === 'checkbox' ? [n, title] : [title, n],
+      ),
+    );
+    inputs[name] = n;
+  }
+  const submit = el('button', { type: 'submit', class: 'primary' }, label);
+  f.append(submit);
+  f.addEventListener(
+    'submit',
+    run(async (e) => {
+      e.preventDefault();
+      if (submit.disabled) return;
+      submit.disabled = true;
+      try {
+        const value = Object.fromEntries(
+          Object.entries(inputs).map(([k, i]) => [
+            k,
+            i.type === 'checkbox'
+              ? i.checked
+              : i.type === 'number'
+                ? i.valueAsNumber
+                : i.type === 'file'
+                  ? i.files[0]
+                  : i.value,
+          ]),
+        );
+        await apply(value);
+      } finally {
+        submit.disabled = false;
+      }
+    }),
+  );
+  return f;
+}
+export const fmt = (n) =>
+  new Intl.NumberFormat(
+    state.locale === 'uz-Cyrl' ? 'uz' : state.locale,
+  ).format(n);
+export const uid = () => crypto.randomUUID();
+export async function refresh() {
+  const me = await api('me');
+  state.me = me;
+  state.online = true;
+  if (me.profile) {
+    const [lib, pref, activity, wallet] = await Promise.all([
+      api('library'),
+      api('settings'),
+      api('notifications'),
+      api('wallet'),
+    ]);
+    state.facts = {
+      unread: activity.unread,
+      balance: wallet.paid + wallet.bonus,
+    };
+    state.lib = lib.items;
+    state.pref = pref;
+    state.locale = pref.locale;
+  } else {
+    state.lib = [];
+    state.pref = {};
+    state.facts = {};
+    state.locale = localStorage.getItem('so-language') || 'uz';
+  }
+  document.documentElement.lang = state.locale;
+  document.body.classList.toggle('reduced', !!state.pref.motion);
+  document.body.classList.toggle('contrast', !!state.pref.contrast);
+}
+export function fileDownload(name, blob) {
+  const url = URL.createObjectURL(blob),
+    a = el('a', { href: url, download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}

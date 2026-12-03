@@ -9,12 +9,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '24.22.3'
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
       - name: Test edition service
-        run: node --test tests/project-one/service.test.mjs
+        run: npm run platform:test
       - name: Compile launcher and installer
         shell: pwsh
         run: |
@@ -22,22 +22,28 @@ jobs:
           if (Test-Path "$NSIS\makensis.exe") { $env:Path += ";$NSIS" }
           ./desktop/ProjectOne/build.ps1
           if (!(Test-Path desktop/dist/SysOneSetup.exe)) { throw "NSIS installer missing" }
-      - name: Check installed shell opens
+      - name: Check physical package and codec core
+        run: dotnet run --project tests/runtime/PackageTests.csproj -c Release
+      - name: Exercise native and web products inside WebView2
+        shell: pwsh
+        run: |
+          dotnet build tests/windows/WindowsConformance.csproj -c Release -o desktop/conformance
+          node tests/windows/fixture.mjs "$PWD/desktop/conformance/SysOne.WindowsConformance.exe" "$PWD/desktop/dist/evidence"
+          if ($LASTEXITCODE -ne 0) { throw "Windows surface test failed" }
+      - name: Install and open isolated staging shell
         shell: pwsh
         run: |
           $setup = Start-Process desktop/dist/SysOneSetup.exe -ArgumentList /S -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "Installer failed" }
-          $app = Start-Process "$env:LOCALAPPDATA/Programs/SysOne/ProjectOne/SysOne.exe" -PassThru
+          $app = Start-Process "$env:LOCALAPPDATA/Programs/SysOne/ProjectOne-Staging/SysOne.exe" -PassThru
           try {
-            $limit = (Get-Date).AddSeconds(40)
-            do {
-              Start-Sleep -Milliseconds 400
-              $app.Refresh()
-              if ($app.HasExited) { throw "Launcher exited" }
-            } until (($app.MainWindowTitle -ceq "SYSONE · PROJECT ONE") -or ((Get-Date) -gt $limit))
-            if ($app.MainWindowTitle -cne "SYSONE · PROJECT ONE") { throw "Shell did not load" }
+            $limit = (Get-Date).AddSeconds(45)
+            do { Start-Sleep -Milliseconds 400; $app.Refresh(); if ($app.HasExited) { throw "Launcher exited" } } until (($app.MainWindowTitle -ceq "SysOne · Project One") -or ((Get-Date) -gt $limit))
+            if ($app.MainWindowTitle -cne "SysOne · Project One") { throw "Shell failed" }
           } finally { if (!$app.HasExited) { $app.CloseMainWindow() | Out-Null } }
       - uses: actions/upload-artifact@v4
         with:
           name: SysOne-Project-One-Windows
-          path: desktop/dist/SysOneSetup.exe
+          path: |
+            desktop/dist/SysOneSetup.exe
+            desktop/dist/evidence

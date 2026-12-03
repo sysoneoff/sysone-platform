@@ -50,3 +50,12 @@ CREATE INDEX IF NOT EXISTS so_messages_in ON so_messages(recipient,created);
 CREATE INDEX IF NOT EXISTS so_messages_out ON so_messages(author,created);
 CREATE INDEX IF NOT EXISTS so_notify_in ON notifications(user_id,created_at);
 
+CREATE TABLE IF NOT EXISTS so_runtime_tickets(digest TEXT PRIMARY KEY,session TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,product TEXT NOT NULL REFERENCES products(id),package TEXT NOT NULL REFERENCES so_packages(digest),expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS so_passwords(user_id TEXT PRIMARY KEY REFERENCES users(id),salt TEXT NOT NULL,digest TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS so_email_proofs(session TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS so_parties(id TEXT PRIMARY KEY,leader TEXT NOT NULL REFERENCES users(id),name TEXT NOT NULL,capacity INTEGER NOT NULL CHECK(capacity BETWEEN 2 AND 12));
+CREATE TABLE IF NOT EXISTS so_party_members(party TEXT NOT NULL REFERENCES so_parties(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id),voice_until INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(party,user_id));
+CREATE TABLE IF NOT EXISTS so_party_invites(id TEXT PRIMARY KEY,party TEXT NOT NULL REFERENCES so_parties(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id),expires INTEGER NOT NULL,UNIQUE(party,user_id));
+CREATE TABLE IF NOT EXISTS so_party_chat(id INTEGER PRIMARY KEY AUTOINCREMENT,party TEXT NOT NULL REFERENCES so_parties(id) ON DELETE CASCADE,author TEXT NOT NULL REFERENCES users(id),request TEXT NOT NULL,body TEXT NOT NULL,UNIQUE(author,request));
+CREATE TABLE IF NOT EXISTS so_party_signals(seq INTEGER PRIMARY KEY AUTOINCREMENT,party TEXT NOT NULL REFERENCES so_parties(id) ON DELETE CASCADE,sender TEXT NOT NULL REFERENCES users(id),recipient TEXT NOT NULL REFERENCES users(id),kind TEXT NOT NULL,payload TEXT NOT NULL,expires INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS so_party_signal_target ON so_party_signals(party,recipient,seq);

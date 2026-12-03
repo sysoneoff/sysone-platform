@@ -15,3 +15,7 @@ password.txt
 /tests/runtime/obj/
 /desktop/ProjectOne/bin/
 /desktop/ProjectOne/obj/
+/tests/windows/bin/
+/tests/windows/obj/
+
+/wrangler.platform.staging.generated.json

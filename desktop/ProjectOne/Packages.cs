@@ -11,31 +11,63 @@ using System.Threading.Tasks;
 
 namespace SysOne.ProjectOne
 {
-    [DataContract] public sealed class PackageManifest
+    [DataContract]
+    public sealed class PackageManifest
     {
-        [DataMember] public int schema;
-        [DataMember] public string product, version, runtime, entry;
-        [DataMember] public PackageFile[] files;
+        [DataMember]
+        public int schema;
+
+        [DataMember]
+        public string product,
+            version,
+            runtime,
+            entry;
+
+        [DataMember]
+        public PackageFile[] files;
     }
-    [DataContract] public sealed class PackageFile
+
+    [DataContract]
+    public sealed class PackageFile
     {
-        [DataMember] public string path, sha256;
-        [DataMember] public long bytes;
-        [DataMember] public Chunk[] chunks;
+        [DataMember]
+        public string path,
+            sha256;
+
+        [DataMember]
+        public long bytes;
+
+        [DataMember]
+        public Chunk[] chunks;
     }
-    [DataContract] public sealed class Chunk
+
+    [DataContract]
+    public sealed class Chunk
     {
-        [DataMember] public string sha256;
-        [DataMember] public int bytes;
+        [DataMember]
+        public string sha256;
+
+        [DataMember]
+        public int bytes;
     }
-    [DataContract] public sealed class Envelope
+
+    [DataContract]
+    public sealed class Envelope
     {
-        [DataMember] public string manifest, signature, account;
+        [DataMember]
+        public string manifest,
+            signature,
+            account;
     }
-    [DataContract] public sealed class PublicKey
+
+    [DataContract]
+    public sealed class PublicKey
     {
-        [DataMember] public string modulus, exponent;
+        [DataMember]
+        public string modulus,
+            exponent;
     }
+
     public static class PackageFormat
     {
         public static T Parse<T>(byte[] bytes)
@@ -43,117 +75,333 @@ namespace SysOne.ProjectOne
             using (var stream = new MemoryStream(bytes))
                 return (T)new DataContractJsonSerializer(typeof(T)).ReadObject(stream);
         }
+
         public static byte[] Serialize<T>(T value)
         {
-            using (var stream = new MemoryStream()) {
-                new DataContractJsonSerializer(typeof(T)).WriteObject(stream,value);
+            using (var stream = new MemoryStream())
+            {
+                new DataContractJsonSerializer(typeof(T)).WriteObject(stream, value);
                 return stream.ToArray();
             }
         }
-        public static string Hex(byte[] bytes) { return BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant(); }
-        public static string Digest(byte[] bytes) { using (var hash = SHA256.Create()) return Hex(hash.ComputeHash(bytes)); }
-        public static bool Id(string value) { return value != null && Regex.IsMatch(value, @"\A[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}\z"); }
-        static bool Hash(string value) { return value != null && Regex.IsMatch(value, @"\A[0-9a-f]{64}\z"); }
+
+        public static string Hex(byte[] bytes)
+        {
+            return BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
+        }
+
+        public static string Digest(byte[] bytes)
+        {
+            using (var hash = SHA256.Create())
+                return Hex(hash.ComputeHash(bytes));
+        }
+
+        public static bool Id(string value)
+        {
+            return value != null && Regex.IsMatch(value, @"\A[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}\z");
+        }
+
+        static bool Hash(string value)
+        {
+            return value != null && Regex.IsMatch(value, @"\A[0-9a-f]{64}\z");
+        }
+
         public static PackageManifest Verify(Envelope envelope, string product, PublicKey key)
         {
-            if (!Id(product) || envelope == null || envelope.manifest == null || envelope.manifest.Length > 1400000)
-                throw new InvalidDataException("Manifest hajmi yoki mahsulot identifikatori yaroqsiz.");
+            if (
+                !Id(product)
+                || envelope == null
+                || envelope.manifest == null
+                || envelope.manifest.Length > 1400000
+            )
+                throw new InvalidDataException(
+                    "Manifest hajmi yoki mahsulot identifikatori yaroqsiz."
+                );
             byte[] raw = Convert.FromBase64String(envelope.manifest);
-            using (var rsa = RSA.Create()) {
-                rsa.ImportParameters(new RSAParameters { Modulus=Convert.FromBase64String(key.modulus), Exponent=Convert.FromBase64String(key.exponent) });
-                if (rsa.KeySize < 2048 || !rsa.VerifyData(raw,Convert.FromBase64String(envelope.signature),HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1))
+            using (var rsa = RSA.Create())
+            {
+                rsa.ImportParameters(
+                    new RSAParameters
+                    {
+                        Modulus = Convert.FromBase64String(key.modulus),
+                        Exponent = Convert.FromBase64String(key.exponent),
+                    }
+                );
+                if (
+                    rsa.KeySize < 2048
+                    || !rsa.VerifyData(
+                        raw,
+                        Convert.FromBase64String(envelope.signature),
+                        HashAlgorithmName.SHA256,
+                        RSASignaturePadding.Pkcs1
+                    )
+                )
                     throw new InvalidDataException("Paket imzosi tasdiqlanmadi.");
             }
-            var m=Parse<PackageManifest>(raw);
-            if (m.schema != 1 || m.product != product || m.version == null || !Regex.IsMatch(m.version,@"\A[0-9A-Za-z][0-9A-Za-z._-]{0,63}\z") ||
-                !(m.runtime=="web/1" || m.runtime=="native.canvas/1") || m.files==null || m.files.Length<1 || m.files.Length>4096)
+            var m = Parse<PackageManifest>(raw);
+            if (
+                m.schema != 1
+                || m.product != product
+                || m.version == null
+                || !Regex.IsMatch(m.version, @"\A[0-9A-Za-z][0-9A-Za-z._-]{0,63}\z")
+                || !(m.runtime == "web/1" || m.runtime == "native.canvas/1")
+                || m.files == null
+                || m.files.Length < 1
+                || m.files.Length > 4096
+            )
                 throw new InvalidDataException("Paket SDK bilan mos kelmaydi.");
-            var paths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            long total=0;
-            foreach(var f in m.files) {
-                if(f==null || f.path==null || f.path.Length>180 || f.path.Split('/').Any(part => !Regex.IsMatch(part,@"\A[a-zA-Z0-9_][a-zA-Z0-9._-]{0,63}\z") || part.EndsWith(".") || Regex.IsMatch(part.Split('.')[0],@"\A(CON|AUX|NUL|PRN|COM[0-9]|LPT[0-9])\z",RegexOptions.IgnoreCase)) ||
-                   !paths.Add(f.path) || !Hash(f.sha256) || f.bytes<0 || f.bytes>2147483648L || f.chunks==null || f.chunks.Length>2048 ||
-                   f.chunks.Any(ch=>ch==null || !Hash(ch.sha256) || ch.bytes<1 || ch.bytes>1048576) || f.chunks.Sum(ch=>(long)ch.bytes)!=f.bytes)
+            var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            long total = 0;
+            foreach (var f in m.files)
+            {
+                if (
+                    f == null
+                    || f.path == null
+                    || f.path.Length > 180
+                    || f.path.Split('/')
+                        .Any(part =>
+                            !Regex.IsMatch(part, @"\A[a-zA-Z0-9_][a-zA-Z0-9._-]{0,63}\z")
+                            || part.EndsWith(".")
+                            || Regex.IsMatch(
+                                part.Split('.')[0],
+                                @"\A(CON|AUX|NUL|PRN|COM[0-9]|LPT[0-9])\z",
+                                RegexOptions.IgnoreCase
+                            )
+                        )
+                    || !paths.Add(f.path)
+                    || !Hash(f.sha256)
+                    || f.bytes < 0
+                    || f.bytes > 2147483648L
+                    || f.chunks == null
+                    || f.chunks.Length > 2048
+                    || f.chunks.Any(ch =>
+                        ch == null || !Hash(ch.sha256) || ch.bytes < 1 || ch.bytes > 1048576
+                    )
+                    || f.chunks.Sum(ch => (long)ch.bytes) != f.bytes
+                )
                     throw new InvalidDataException("Paket fayl jadvali yaroqsiz.");
-                total+=f.bytes;
+                total += f.bytes;
             }
-            if(total>8589934592L || !m.files.Any(f=>f.path==m.entry) || !m.entry.EndsWith(m.runtime=="web/1"?".html":".json",StringComparison.OrdinalIgnoreCase))
+            if (
+                total > 8589934592L
+                || !m.files.Any(f => f.path == m.entry)
+                || !m.entry.EndsWith(
+                    m.runtime == "web/1" ? ".html" : ".json",
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
                 throw new InvalidDataException("Kirish fayli yoki umumiy hajm yaroqsiz.");
             return m;
         }
     }
+
     public sealed class PackageStore
     {
         readonly string root;
         readonly PublicKey key;
-        public PackageStore(string root, PublicKey key) { this.root=Path.GetFullPath(root); this.key=key; Directory.CreateDirectory(root); }
-        string Folder(string product) {
-            if(!PackageFormat.Id(product)) throw new InvalidDataException("Mahsulot ID yaroqsiz.");
-            return Path.Combine(root,product);
+
+        public PackageStore(string root, PublicKey key)
+        {
+            this.root = Path.GetFullPath(root);
+            this.key = key;
+            Directory.CreateDirectory(root);
         }
-        static void CheckFile(string file, PackageFile expected) {
-            using(var stream=File.OpenRead(file)) using(var hash=SHA256.Create())
-                if(stream.Length!=expected.bytes || PackageFormat.Hex(hash.ComputeHash(stream))!=expected.sha256)
+
+        string Folder(string product)
+        {
+            if (!PackageFormat.Id(product))
+                throw new InvalidDataException("Mahsulot ID yaroqsiz.");
+            return Path.Combine(root, product);
+        }
+
+        static void CheckFile(string file, PackageFile expected)
+        {
+            using (var stream = File.OpenRead(file))
+            using (var hash = SHA256.Create())
+                if (
+                    stream.Length != expected.bytes
+                    || PackageFormat.Hex(hash.ComputeHash(stream)) != expected.sha256
+                )
                     throw new InvalidDataException("Fayl nazorat summasi mos kelmadi.");
         }
-        static FileStream Lock(string path) { return new FileStream(Path.Combine(path,"operation.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None); }
-        static void Activate(string folder,string digest) {
-            var pointer=Path.Combine(folder,"active"); string next=Path.Combine(folder,Guid.NewGuid().ToString("N")+".next");
-            File.WriteAllText(next,digest); if(File.Exists(pointer)) File.Replace(next,pointer,Path.Combine(folder,"previous")); else File.Move(next,pointer);
+
+        static FileStream Lock(string path)
+        {
+            return new FileStream(
+                Path.Combine(path, "operation.lock"),
+                FileMode.OpenOrCreate,
+                FileAccess.ReadWrite,
+                FileShare.None
+            );
         }
-        public async Task Install(string product, Envelope envelope, Func<string,Task<byte[]>> download) {
-            var manifest=PackageFormat.Verify(envelope,product,key);
-            var digest=PackageFormat.Digest(Convert.FromBase64String(envelope.manifest));
-            var folder=Folder(product); Directory.CreateDirectory(folder);
-            using(Lock(folder)) {
-                var ready=Path.Combine(folder,digest); var chunks=Path.Combine(folder,"chunks"); Directory.CreateDirectory(chunks);
-                if(!Directory.Exists(ready)) {
-                    var stage=Path.Combine(folder,"install-"+Guid.NewGuid().ToString("N")); Directory.CreateDirectory(stage);
-                    try {
-                        foreach(var file in manifest.files) {
-                            var name=Path.Combine(stage,"payload",file.path.Replace('/',Path.DirectorySeparatorChar)); Directory.CreateDirectory(Path.GetDirectoryName(name));
-                            using(var output=File.Create(name)) foreach(var part in file.chunks) {
-                                var cached=Path.Combine(chunks,part.sha256); byte[] bytes=null;
-                                if(File.Exists(cached) && new FileInfo(cached).Length==part.bytes) bytes=File.ReadAllBytes(cached);
-                                if(bytes==null || PackageFormat.Digest(bytes)!=part.sha256) {
-                                    bytes=await download(part.sha256);
-                                    if(bytes==null || bytes.Length!=part.bytes || PackageFormat.Digest(bytes)!=part.sha256) throw new InvalidDataException("Yuklangan bo‘lak buzilgan.");
-                                    File.WriteAllBytes(cached,bytes);
+
+        static void Activate(string folder, string digest)
+        {
+            var pointer = Path.Combine(folder, "active");
+            string next = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".next");
+            File.WriteAllText(next, digest);
+            if (File.Exists(pointer))
+                File.Replace(next, pointer, Path.Combine(folder, "previous"));
+            else
+                File.Move(next, pointer);
+        }
+
+        public async Task Install(
+            string product,
+            Envelope envelope,
+            Func<string, Task<byte[]>> download
+        )
+        {
+            var manifest = PackageFormat.Verify(envelope, product, key);
+            var digest = PackageFormat.Digest(Convert.FromBase64String(envelope.manifest));
+            var folder = Folder(product);
+            Directory.CreateDirectory(folder);
+            using (Lock(folder))
+            {
+                var ready = Path.Combine(folder, digest);
+                var chunks = Path.Combine(folder, "chunks");
+                Directory.CreateDirectory(chunks);
+                if (!Directory.Exists(ready))
+                {
+                    var stage = Path.Combine(folder, "install-" + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(stage);
+                    try
+                    {
+                        foreach (var file in manifest.files)
+                        {
+                            var name = Path.Combine(
+                                stage,
+                                "payload",
+                                file.path.Replace('/', Path.DirectorySeparatorChar)
+                            );
+                            Directory.CreateDirectory(Path.GetDirectoryName(name));
+                            using (var output = File.Create(name))
+                                foreach (var part in file.chunks)
+                                {
+                                    var cached = Path.Combine(chunks, part.sha256);
+                                    byte[] bytes = null;
+                                    if (
+                                        File.Exists(cached)
+                                        && new FileInfo(cached).Length == part.bytes
+                                    )
+                                        bytes = File.ReadAllBytes(cached);
+                                    if (bytes == null || PackageFormat.Digest(bytes) != part.sha256)
+                                    {
+                                        bytes = await download(part.sha256);
+                                        if (
+                                            bytes == null
+                                            || bytes.Length != part.bytes
+                                            || PackageFormat.Digest(bytes) != part.sha256
+                                        )
+                                            throw new InvalidDataException(
+                                                "Yuklangan bo‘lak buzilgan."
+                                            );
+                                        File.WriteAllBytes(cached, bytes);
+                                    }
+                                    output.Write(bytes, 0, bytes.Length);
                                 }
-                                output.Write(bytes,0,bytes.Length);
-                            }
-                            CheckFile(name,file);
+                            CheckFile(name, file);
                         }
-                        File.WriteAllBytes(Path.Combine(stage,"envelope.json"),PackageFormat.Serialize(envelope)); Directory.Move(stage,ready);
-                    } finally { if(Directory.Exists(stage)) Directory.Delete(stage,true); }
+                        File.WriteAllBytes(
+                            Path.Combine(stage, "envelope.json"),
+                            PackageFormat.Serialize(envelope)
+                        );
+                        Directory.Move(stage, ready);
+                    }
+                    finally
+                    {
+                        if (Directory.Exists(stage))
+                            Directory.Delete(stage, true);
+                    }
                 }
-                VerifyInstalled(ready,product);
-                var pointer=Path.Combine(folder,"active");
-                if(!File.Exists(pointer) || File.ReadAllText(pointer)!=digest) Activate(folder,digest);
+                VerifyInstalled(ready, product);
+                var pointer = Path.Combine(folder, "active");
+                if (!File.Exists(pointer) || File.ReadAllText(pointer) != digest)
+                    Activate(folder, digest);
             }
         }
-        PackageManifest VerifyInstalled(string folder,string product) {
-            var envelope=PackageFormat.Parse<Envelope>(File.ReadAllBytes(Path.Combine(folder,"envelope.json")));
-            var m=PackageFormat.Verify(envelope,product,key);
-            if(Path.GetFileName(folder)!=PackageFormat.Digest(Convert.FromBase64String(envelope.manifest))) throw new InvalidDataException("Manifest identifikatori mos emas.");
-            foreach(var file in m.files) CheckFile(Path.Combine(folder,"payload",file.path),file);
+
+        PackageManifest VerifyInstalled(string folder, string product)
+        {
+            var envelope = PackageFormat.Parse<Envelope>(
+                File.ReadAllBytes(Path.Combine(folder, "envelope.json"))
+            );
+            var m = PackageFormat.Verify(envelope, product, key);
+            if (
+                Path.GetFileName(folder)
+                != PackageFormat.Digest(Convert.FromBase64String(envelope.manifest))
+            )
+                throw new InvalidDataException("Manifest identifikatori mos emas.");
+            foreach (var file in m.files)
+                CheckFile(Path.Combine(folder, "payload", file.path), file);
             return m;
         }
-        string VersionFolder(string product,string pointer) {
-            string folder=Folder(product), digest=File.ReadAllText(Path.Combine(folder,pointer));
-            if(!Regex.IsMatch(digest,@"\A[0-9a-f]{64}\z")) throw new InvalidDataException("Mahalliy versiya yaroqsiz."); return Path.Combine(folder,digest);
+
+        string VersionFolder(string product, string pointer)
+        {
+            string folder = Folder(product),
+                digest = File.ReadAllText(Path.Combine(folder, pointer));
+            if (!Regex.IsMatch(digest, @"\A[0-9a-f]{64}\z"))
+                throw new InvalidDataException("Mahalliy versiya yaroqsiz.");
+            return Path.Combine(folder, digest);
         }
-        public PackageManifest Open(string product,out string files) {
-            var path=VersionFolder(product,"active"); var m=VerifyInstalled(path,product); files=Path.Combine(path,"payload"); return m;
+
+        public PackageManifest Open(string product, out string files)
+        {
+            var path = VersionFolder(product, "active");
+            var m = VerifyInstalled(path, product);
+            files = Path.Combine(path, "payload");
+            return m;
         }
-        public void Rollback(string product) {
-            var folder=Folder(product); using(Lock(folder)) { var old=VersionFolder(product,"previous"); VerifyInstalled(old,product); Activate(folder,Path.GetFileName(old)); }
+
+        public void Rollback(string product)
+        {
+            var folder = Folder(product);
+            using (Lock(folder))
+            {
+                var old = VersionFolder(product, "previous");
+                VerifyInstalled(old, product);
+                Activate(folder, Path.GetFileName(old));
+            }
         }
-        public void Uninstall(string product) {
-            var folder=Folder(product); if(!Directory.Exists(folder)) return;
-            using(Lock(folder)) {
-                foreach(var name in new[]{"active","previous"}) File.Delete(Path.Combine(folder,name));
-                foreach(var sub in Directory.GetDirectories(folder)) Directory.Delete(sub,true);
+
+        public async Task CopyInstalledTo(PackageStore target)
+        {
+            foreach (var folder in Directory.GetDirectories(root))
+            {
+                var product = Path.GetFileName(folder);
+                if (!PackageFormat.Id(product) || !File.Exists(Path.Combine(folder, "active")))
+                    continue;
+                using (Lock(folder))
+                {
+                    foreach (var pointer in new[] { "previous", "active" })
+                    {
+                        if (!File.Exists(Path.Combine(folder, pointer)))
+                            continue;
+                        var version = VersionFolder(product, pointer);
+                        var m = VerifyInstalled(version, product);
+                        var envelope = PackageFormat.Parse<Envelope>(
+                            File.ReadAllBytes(Path.Combine(version, "envelope.json"))
+                        );
+                        await target.Install(product, envelope, h =>
+                            Task.FromResult(File.ReadAllBytes(Path.Combine(folder, "chunks", h)))
+                        );
+                    }
+                }
+            }
+        }
+
+        public void Uninstall(string product)
+        {
+            var folder = Folder(product);
+            if (!Directory.Exists(folder))
+                return;
+            using (Lock(folder))
+            {
+                foreach (var name in new[] { "active", "previous" })
+                    File.Delete(Path.Combine(folder, name));
+                foreach (var sub in Directory.GetDirectories(folder))
+                    Directory.Delete(sub, true);
             }
         }
     }

@@ -29,13 +29,20 @@ namespace SysOne.ProjectOne
         private Icon liveIcon;
         private bool fullScreen = true;
         private bool isLocalBundle;
-        [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr icon);
+
+        [DllImport("user32.dll")]
+        private static extern bool DestroyIcon(IntPtr icon);
 
         internal Launcher(string[] args)
         {
             arguments = args;
             verifyTimer.Tick += CheckRuntime;
-            FormClosing += (_, e) => { if (productPanel != null) CloseProduct(); };
+            captureTimer.Tick += RecordFrame;
+            FormClosing += (_, e) =>
+            {
+                if (productPanel != null)
+                    CloseProduct();
+            };
             Text = "SysOne · Project One";
             BackColor = Color.FromArgb(5, 9, 15);
             MinimumSize = new Size(740, 480);
@@ -50,10 +57,28 @@ namespace SysOne.ProjectOne
         {
             try
             {
-                var packagedStaging = File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "staging.local"));
-                start = (arguments.Length == 1 && arguments[0] == "--local-staging") || (arguments.Length == 0 && packagedStaging) ? await StartStaging() : ResolveStart();
-                string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SysOne", "ProjectOne", "WebView");
-                var loader = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes", "win-x64", "native");
+                var packagedStaging = File.Exists(
+                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "staging.local")
+                );
+                start =
+                    (arguments.Length == 1 && arguments[0] == "--local-staging")
+                    || (arguments.Length == 0 && packagedStaging)
+                        ? await StartStaging()
+                        : ResolveStart();
+                string profile = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "SysOne",
+                    "ProjectOne",
+                    privateStaging ? "WebView-Staging"
+                        : start.IsLoopback ? "WebView-Workshop"
+                        : "WebView"
+                );
+                var loader = Path.Combine(
+                    AppDomain.CurrentDomain.BaseDirectory,
+                    "runtimes",
+                    "win-x64",
+                    "native"
+                );
                 CoreWebView2Environment.SetLoaderDllFolderPath(loader);
                 var environment = await CoreWebView2Environment.CreateAsync(null, profile);
                 await view.EnsureCoreWebView2Async(environment);
@@ -62,43 +87,82 @@ namespace SysOne.ProjectOne
                 {
                     string data = Environment.GetEnvironmentVariable("SYSONE_STUDIO_DATA");
                     if (string.IsNullOrWhiteSpace(data))
-                        data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".sysone", "project-one");
+                        data = Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                            ".sysone",
+                            "project-one"
+                        );
                     string saved = Path.Combine(data, "viewer");
-                    string folder = File.Exists(Path.Combine(saved, "index.html")) ? saved : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "shell");
-                    if (!File.Exists(Path.Combine(folder, "index.html"))) throw new FileNotFoundException("shell\\index.html topilmadi.");
-                    core.SetVirtualHostNameToFolderMapping(start.Host, folder, CoreWebView2HostResourceAccessKind.DenyCors);
+                    string folder = File.Exists(Path.Combine(saved, "index.html"))
+                        ? saved
+                        : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "shell");
+                    if (!File.Exists(Path.Combine(folder, "index.html")))
+                        throw new FileNotFoundException("shell\\index.html topilmadi.");
+                    core.SetVirtualHostNameToFolderMapping(
+                        start.Host,
+                        folder,
+                        CoreWebView2HostResourceAccessKind.DenyCors
+                    );
                 }
                 core.Settings.AreDefaultContextMenusEnabled = false;
                 core.Settings.IsStatusBarEnabled = false;
                 core.Settings.AreHostObjectsAllowed = false;
                 core.Settings.IsWebMessageEnabled = true;
-                core.NavigationStarting += (_, e) => { if (!SameOrigin(e.Uri)) e.Cancel = true; };
-                core.NewWindowRequested += (_, e) => { e.Handled = true; };
+                core.NavigationStarting += (_, e) =>
+                {
+                    if (!SameOrigin(e.Uri))
+                        e.Cancel = true;
+                };
+                core.NewWindowRequested += (_, e) =>
+                {
+                    e.Handled = true;
+                };
                 core.DownloadStarting += (_, e) =>
                 {
                     // Owner Studio exports only a JSON design document from its own origin.
-                    if (!e.DownloadOperation.Uri.StartsWith("blob:" + start.GetLeftPart(UriPartial.Authority) + "/", StringComparison.OrdinalIgnoreCase))
+                    if (
+                        !e.DownloadOperation.Uri.StartsWith(
+                            "blob:" + start.GetLeftPart(UriPartial.Authority) + "/",
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
                         e.Cancel = true;
                 };
-                core.DocumentTitleChanged += (_, e) => { Text = core.DocumentTitle; };
+                core.DocumentTitleChanged += (_, e) =>
+                {
+                    Text = core.DocumentTitle;
+                };
                 core.WebMessageReceived += Receive;
                 core.NavigationCompleted += (_, e) =>
                 {
-                    if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
-                        MessageBox.Show("SysOne manzili ochilmadi. Tarmoq va platforma nashrini tekshiring. Mahalliy dizayn uchun --design-preview parametridan foydalaning.", Text);
+                    if (
+                        !e.IsSuccess
+                        && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled
+                    )
+                        MessageBox.Show(
+                            "SysOne manzili ochilmadi. Tarmoq va platforma nashrini tekshiring. Mahalliy dizayn uchun --design-preview parametridan foydalaning.",
+                            Text
+                        );
                 };
                 core.Navigate(start.AbsoluteUri);
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Launcher ishga tushmadi. Microsoft Edge WebView2 Runtime va paketdagi fayllarni tekshiring.\n\n" + ex.Message, "SysOne", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(
+                    "Launcher ishga tushmadi. Microsoft Edge WebView2 Runtime va paketdagi fayllarni tekshiring.\n\n"
+                        + ex.Message,
+                    "SysOne",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information
+                );
                 Close();
             }
         }
 
         private Uri ResolveStart()
         {
-            if (arguments.Length == 0 || (arguments.Length==1 && arguments[0]=="--online")) return new Uri("https://sysone.top/project-one/platform/index.html");
+            if (arguments.Length == 0 || (arguments.Length == 1 && arguments[0] == "--online"))
+                return new Uri("https://sysone.top/project-one/platform/index.html");
             if (arguments.Length == 1 && arguments[0] == "--design-preview")
             {
                 isLocalBundle = true;
@@ -107,34 +171,105 @@ namespace SysOne.ProjectOne
             if (arguments.Length == 2 && arguments[0] == "--studio")
             {
                 Uri uri;
-                if (Uri.TryCreate(arguments[1], UriKind.Absolute, out uri) && uri.Scheme == "http" && uri.Host == "127.0.0.1" && uri.AbsolutePath.StartsWith("/project-one/") && string.IsNullOrEmpty(uri.UserInfo)) return uri;
+                if (
+                    Uri.TryCreate(arguments[1], UriKind.Absolute, out uri)
+                    && uri.Scheme == "http"
+                    && uri.Host == "127.0.0.1"
+                    && uri.AbsolutePath.StartsWith("/project-one/")
+                    && string.IsNullOrEmpty(uri.UserInfo)
+                )
+                    return uri;
             }
-            if (arguments.Length == 1 && arguments[0] == "--staging") return new Uri("https://staging.sysone.top/project-one/platform/index.html");
+            if (arguments.Length == 1 && arguments[0] == "--staging")
+                return new Uri("https://staging.sysone.top/project-one/platform/index.html");
             throw new ArgumentException("Manzil qabul qilinmadi.");
         }
 
         private bool SameOrigin(string value)
         {
             Uri uri;
-            return Uri.TryCreate(value, UriKind.Absolute, out uri) && uri.Scheme == start.Scheme && uri.Host == start.Host && uri.Port == start.Port;
+            return Uri.TryCreate(value, UriKind.Absolute, out uri)
+                && uri.Scheme == start.Scheme
+                && uri.Host == start.Host
+                && uri.Port == start.Port;
         }
 
         private async void Receive(object sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
-            if (!SameOrigin(e.Source) || e.WebMessageAsJson.Length > 65536) return;
+            if (!SameOrigin(e.Source) || e.WebMessageAsJson.Length > 65536)
+                return;
             try
             {
-                var data = new JavaScriptSerializer().Deserialize<Dictionary<string,string>>(e.WebMessageAsJson);
-                if (data == null || !data.ContainsKey("kind")) return;
+                var data = new JavaScriptSerializer().Deserialize<Dictionary<string, string>>(
+                    e.WebMessageAsJson
+                );
+                if (data == null || !data.ContainsKey("kind"))
+                    return;
+                if (
+                    data["kind"] == "storage"
+                    && new Uri(e.Source).AbsolutePath.StartsWith("/project-one/platform/")
+                    && (!start.IsLoopback || privateStaging)
+                )
+                {
+                    try
+                    {
+                        await ChangeStorage();
+                    }
+                    catch (Exception error)
+                    {
+                        MessageBox.Show(error.Message, "SysOne");
+                    }
+                    return;
+                }
                 if (data["kind"] == "product")
                 {
-                    string action, product;
-                    if (!new Uri(e.Source).AbsolutePath.StartsWith("/project-one/platform/", StringComparison.Ordinal) ||
-                        !data.TryGetValue("action", out action) || !data.TryGetValue("product", out product) ||
-                        !(action=="install" || action=="open" || action=="uninstall" || action=="rollback")) return;
-                    try { await ProductAction(action, product);
-                          view.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new { kind="product-result", product, action, ok=true })); }
-                    catch (Exception error) { view.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new { kind="product-result", product, action, ok=false, error=error.Message })); }
+                    string action,
+                        product;
+                    if (
+                        !new Uri(e.Source).AbsolutePath.StartsWith(
+                            "/project-one/platform/",
+                            StringComparison.Ordinal
+                        )
+                        || !data.TryGetValue("action", out action)
+                        || !data.TryGetValue("product", out product)
+                        || !(
+                            action == "install"
+                            || action == "open"
+                            || action == "uninstall"
+                            || action == "rollback"
+                        )
+                    )
+                        return;
+                    try
+                    {
+                        await ProductAction(action, product);
+                        view.CoreWebView2.PostWebMessageAsJson(
+                            new JavaScriptSerializer().Serialize(
+                                new
+                                {
+                                    kind = "product-result",
+                                    product,
+                                    action,
+                                    ok = true,
+                                }
+                            )
+                        );
+                    }
+                    catch (Exception error)
+                    {
+                        view.CoreWebView2.PostWebMessageAsJson(
+                            new JavaScriptSerializer().Serialize(
+                                new
+                                {
+                                    kind = "product-result",
+                                    product,
+                                    action,
+                                    ok = false,
+                                    error = error.Message,
+                                }
+                            )
+                        );
+                    }
                     return;
                 }
                 if (data["kind"] == "window-mode")
@@ -142,32 +277,63 @@ namespace SysOne.ProjectOne
                     fullScreen = !fullScreen;
                     WindowState = FormWindowState.Normal;
                     FormBorderStyle = fullScreen ? FormBorderStyle.None : FormBorderStyle.Sizable;
-                    if (fullScreen) WindowState = FormWindowState.Maximized;
-                    else Size = new Size(1100,700);
+                    if (fullScreen)
+                        WindowState = FormWindowState.Maximized;
+                    else
+                        Size = new Size(1100, 700);
                     return;
                 }
-                if (data["kind"] == "close-window") { Close(); return; }
+                if (data["kind"] == "close-window")
+                {
+                    Close();
+                    return;
+                }
                 string png;
-                if (data["kind"] != "brand-icon" || !data.TryGetValue("png", out png) || !png.StartsWith("data:image/png;base64,")) return;
+                if (
+                    data["kind"] != "brand-icon"
+                    || !data.TryGetValue("png", out png)
+                    || !png.StartsWith("data:image/png;base64,")
+                )
+                    return;
                 var pixels = Convert.FromBase64String(png.Substring(22));
                 using (var stream = new MemoryStream(pixels))
                 using (var bmp = new Bitmap(stream))
                 {
-                    if (bmp.Width != 64 || bmp.Height != 64) return;
+                    if (bmp.Width != 64 || bmp.Height != 64)
+                        return;
                     var hIcon = bmp.GetHicon();
                     Icon newIcon;
-                    try { newIcon = (Icon)Icon.FromHandle(hIcon).Clone(); } finally { DestroyIcon(hIcon); }
+                    try
+                    {
+                        newIcon = (Icon)Icon.FromHandle(hIcon).Clone();
+                    }
+                    finally
+                    {
+                        DestroyIcon(hIcon);
+                    }
                     var old = liveIcon;
                     Icon = liveIcon = newIcon;
                     old?.Dispose();
                 }
             }
-            catch (Exception ex) when (ex is ArgumentException || ex is FormatException || ex is InvalidOperationException || ex is ExternalException) { }
+            catch (Exception ex)
+                when (ex is ArgumentException
+                    || ex is FormatException
+                    || ex is InvalidOperationException
+                    || ex is ExternalException
+                ) { }
         }
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { StopStaging(); verifyTimer.Dispose(); view.Dispose(); liveIcon?.Dispose(); }
+            if (disposing)
+            {
+                StopStaging();
+                captureTimer.Dispose();
+                verifyTimer.Dispose();
+                view.Dispose();
+                liveIcon?.Dispose();
+            }
             base.Dispose(disposing);
         }
     }
