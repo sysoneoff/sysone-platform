@@ -18,7 +18,7 @@ import { boot, loadDesign, asset, showWallpaper, updateNativeIcon } from './desi
 import { screen, detail, stopMusic } from './screens.mjs';
 import { owner } from './owner.mjs';
 import { cue } from './sound.mjs';
-import { carouselOffset, startScene, homeProducts, wheelPixels, isConsoleRoute, railLift, libraryStatus, SHELL_MOTION, shellBoxTransform } from './scene.mjs';
+import { carouselOffset, startScene, homeProducts, wheelPixels, isConsoleRoute, libraryStatus, SHELL_MOTION, shellBoxTransform, navigationMotion } from './scene.mjs';
 const homeRoutes = new Set(['home','apps','games']);
 let inventory = { account: null, ids: [] }, inventoryRequest = 0;
 function requestInventory() {
@@ -209,6 +209,7 @@ function home(main, filter = 'home', previousKey = null) {
   const tiles = items.map((x,i) => {
     const tile = btn([glyph(x.icon), el('span',{},x.title)], () => i === state.index ? activate() : select(i,true), {class:'tile',ariaLabel:x.title});
     tile.dataset.tone = String(i % 4);
+    if (!x.product) tile.classList.add('systemTile');
     tile.dataset.railKey = (x.product ? 'product:' : 'system:') + x.k;
     const cover = x.product && asset(state.edition?.products.find(p => p.id === x.k)?.cover);
     if (cover) {
@@ -284,23 +285,14 @@ function renderLibrary(main) {
         art.classList.add('hasCover');
         art.style.backgroundImage = 'linear-gradient(0deg,#06101c90,transparent 65%),url("' + cover + '")';
       }
-      grid.append(btn([art,el('strong',{},p.name),el('small',{class:'libraryStatus', 'data-status':status},badge)],()=>detail(p,go),{class:'libraryCard',ariaLabel:p.name + ' · ' + badge}));
+      grid.append(btn([art,el('strong',{},p.name),el('small',{class:'libraryStatus', 'data-status':status},badge)],()=>detail(p,go),{class:'libraryCard',ariaLabel:p.name + ' · ' + badge,'data-product-key':p.product}));
     }
     panel.append(grid);
   }
   main.append(panel);
 }
-function animateRail(before, row) {
-  if (!before || !row || typeof row.animate !== 'function' ||
-      matchMedia('(prefers-reduced-motion: reduce)').matches ||
-      document.body.classList.contains('reduced') || localStorage.getItem('so-motion') === '1') return;
-  const delta = railLift(before,row.getBoundingClientRect());
-  if (Math.abs(delta)<1) return;
-  row.animate([{transform:'translateY('+delta+'px)'},{transform:'translateY(0)'}],
-    SHELL_MOTION);
-}
 function welcome(main) {
-  const start = btn(el('img',{src:$('#brandLogo').src,alt:brand()}),()=>{
+  const start = btn(el('img',{src:'../assets/brand/white.svg',alt:brand()}),()=>{
     cue('confirm');
     go('profiles');
   },{class:'continueOrb',ariaLabel:'Davom etish'});
@@ -325,12 +317,57 @@ function profiles(main) {
     buttons[Math.max(0,Math.min(buttons.length-1,index+dir))]?.focus({preventScroll:true});
   };
 }
+let lastHomeKey = null;
+let transitioning = false, pendingNavigation = null, inventoryDirty = false;
+function redrawConsole() {
+  if (!isConsoleRoute(state.route)) return;
+  const main = $('#page'), key = selectedRailKey(), scroll = main.scrollTop;
+  const focused = document.activeElement?.dataset.productKey;
+  state.move = state.resize = null;
+  main.replaceChildren();
+  if (state.route === 'library') renderLibrary(main);
+  else home(main,state.route,key);
+  main.scrollTop = scroll;
+  if (focused) [...main.querySelectorAll('.libraryCard')].find(n=>n.dataset.productKey===focused)?.focus({preventScroll:true});
+}
 export async function go(name, params = {}) {
   if (retired.has(name)) name = 'home';
-  const crossingLibrary = isConsoleRoute(state.route) && isConsoleRoute(name) && (state.route === 'library') !== (name === 'library');
-  const before = crossingLibrary ? $('#page .consoleRow')?.getBoundingClientRect() : null;
-  const previousKey = crossingLibrary ? selectedRailKey() : null;
-  if (isConsoleRoute(name) && state.route !== name && !crossingLibrary) state.index = 0;
+  if (transitioning) {
+    if (pendingNavigation) pendingNavigation.resolve();
+    return new Promise(resolve=>{pendingNavigation={name,params,resolve};});
+  }
+  const main = $('#page');
+  const plan = typeof main.animate === 'function' ? navigationMotion(state.route,name,main.clientWidth,shellReduced()) : null;
+  if (!plan) return navigate(name,params);
+  transitioning = true;
+  main.inert = true;
+  state.move = state.resize = null;
+  let animation;
+  try {
+    close();
+    animation = main.animate(plan.exit,plan.exitOptions);
+    await animation.finished.catch(()=>{});
+    await navigate(name,params);
+    animation.cancel();
+    animation = main.animate(plan.enter,plan.enterOptions);
+    await animation.finished.catch(()=>{});
+  } finally {
+    animation?.cancel();
+    main.inert = false;
+    transitioning = false;
+    if (inventoryDirty) {inventoryDirty=false;redrawConsole();}
+    if (state.route==='profiles') main.querySelector('.roundProfile')?.focus({preventScroll:true});
+    else if (state.route==='welcome') main.querySelector('.continueOrb')?.focus({preventScroll:true});
+    const next=pendingNavigation;
+    pendingNavigation=null;
+    if (next) {try {if(next.name!==state.route) await go(next.name,next.params);} finally {next.resolve();}}
+  }
+}
+async function navigate(name, params = {}) {
+  const from = state.route;
+  if (homeRoutes.has(from) && name === 'library') lastHomeKey = selectedRailKey();
+  const previousKey = from === 'library' && homeRoutes.has(name) ? lastHomeKey : null;
+  if (isConsoleRoute(name) && from !== name) state.index = 0;
   if (!isConsoleRoute(name)) showWallpaper();
   close();
   const load = ++state.sequence;
@@ -345,9 +382,8 @@ export async function go(name, params = {}) {
   main.scrollTop = 0;
   if (isConsoleRoute(name)) {
     requestInventory();
-    home(main, name === 'library' ? 'home' : name, previousKey);
     if (name === 'library') renderLibrary(main);
-    animateRail(before,main.querySelector('.consoleRow'));
+    else home(main,name,previousKey);
     return;
   }
   if (name === 'welcome') {
@@ -413,7 +449,7 @@ document.addEventListener('keydown', (e) => {
     else center();
     return;
   }
-  if ($('#sheet').open || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))
+  if (transitioning || $('#sheet').open || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))
     return;
   if (state.route === 'library' && e.target.closest?.('.libraryPanel') && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) {
     const cards = [...document.querySelectorAll('.libraryCard')];
@@ -421,13 +457,13 @@ document.addEventListener('keydown', (e) => {
     if (i >= 0) {
       const cols = Math.max(1,Math.round(cards[0].parentElement.clientWidth / (cards[0].offsetWidth + 12)));
       const step = {ArrowLeft:-1,ArrowRight:1,ArrowUp:-cols,ArrowDown:cols}[e.key];
-      if (e.key==='ArrowUp' && i<cols) $('.tile.active')?.focus({preventScroll:true});
+      if (e.key==='ArrowUp' && i<cols) $('#navigation [aria-current="page"]')?.focus({preventScroll:true});
       else cards[Math.max(0,Math.min(cards.length-1,i+step))]?.focus();
       e.preventDefault();
     }
     return;
   }
-  if (state.route==='library' && e.key==='ArrowDown' && e.target.closest?.('.consoleRow')) {
+  if (state.route==='library' && e.key==='ArrowDown' && e.target.closest?.('#navigation')) {
     const first = $('.libraryCard') || $('.libraryPanel button');
     if (first) { e.preventDefault(); first.focus(); }
     return;
@@ -442,7 +478,7 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('resize', () => state.resize?.());
 let wheelTotal = 0, wheelTime = 0, wheelStep = -Infinity, wheelRoute = '';
 $('#page').addEventListener('wheel', e => {
-  if (!isConsoleRoute(state.route) || (state.route === 'library' && !e.target.closest?.('.consoleRow')) || !state.move || $('#sheet').open ||
+  if (transitioning || !homeRoutes.has(state.route) || !state.move || $('#sheet').open ||
       document.querySelector('#productRuntime') || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
   const delta = wheelPixels(e.deltaX,e.deltaY,e.deltaMode,$('#page').clientHeight);
   if (!delta) return;
@@ -467,12 +503,8 @@ window.chrome?.webview?.addEventListener('message', (e) => {
     const changed = inventory.account !== d.account || JSON.stringify(inventory.ids) !== JSON.stringify(ids);
     inventory = {account:d.account, ids};
     if (changed && isConsoleRoute(state.route)) {
-      const main = $('#page'), key = selectedRailKey(), scroll = main.scrollTop;
-      state.move = state.resize = null;
-      main.replaceChildren();
-      home(main,state.route === 'library' ? 'home' : state.route,key);
-      if (state.route === 'library') renderLibrary(main);
-      main.scrollTop = scroll;
+      if (transitioning) inventoryDirty = true;
+      else redrawConsole();
     }
     return;
   }
@@ -494,7 +526,7 @@ function pad() {
       gp.buttons[9]?.pressed,
     ];
     vals.forEach((on, i) => {
-      if (!on || lastButtons[i]) return;
+      if (!on || lastButtons[i] || transitioning) return;
       const inSheet = $('#sheet').open;
       if (i < 2) {
         if (state.move && !inSheet && !document.activeElement?.closest('.libraryPanel')) state.move(i ? 1 : -1);

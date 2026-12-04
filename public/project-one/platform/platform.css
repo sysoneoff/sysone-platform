@@ -898,3 +898,37 @@ body[data-route="home"][data-shell-size="expanded"] footer {padding-inline:var(-
   body[data-route="home"][data-shell-size="expanded"] #navigation {padding-inline:18px}
   body[data-route="home"][data-shell-size="expanded"] #navigation button {font-size:.9em;padding:.58em .95em}
 }
+
+/* Sequential console transitions and frosted glass system tiles. */
+.consoleLibrary {padding:clamp(16px,3vh,40px) 0 0;justify-content:flex-start}
+.consoleLibrary .libraryPanel {border:0;padding-top:0;animation:none}
+.libraryGrid {grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:clamp(10px,1.3vw,20px)}
+.libraryArt {aspect-ratio:2/3}
+.consoleRow .tile.systemTile {
+  background:linear-gradient(145deg,#ffffff1c,#9dc5f00b);
+  border:1px solid #d5e7ff42;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  box-shadow:inset 0 1px 0 #ffffff19,0 5px 18px #0004;
+}
+.consoleRow .tile.systemTile::before,.consoleRow .tile.systemTile::after {display:none}
+.consoleRow .tile.systemTile.active {background:linear-gradient(145deg,#e7f3ff30,#9dc5f015);border:2px solid #f1f7ff;box-shadow:0 0 0 1px #e7f4ff55,0 8px 24px #0007}
+.consoleRow .tile.systemTile .glyph {color:#fff}
+@media(max-width:650px){.libraryGrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,112px),1fr))}}
+/* One aligned white logo: boot overlay dissolves into the stationary welcome button. */
+html {--entry-orb:clamp(70px,9vh,110px);--entry-logo:calc(var(--entry-orb) - 34px)}
+#boot {display:grid;place-items:center;background:#000;transition:opacity 480ms ease}
+#boot img {width:var(--entry-logo);height:var(--entry-logo);aspect-ratio:1;object-fit:contain;opacity:0;filter:none}
+#boot.bootLight img {animation:bootIlluminate var(--boot-light-ms,1200ms) ease-in-out both}
+#boot.bootStill img {animation:none;opacity:1;filter:none}
+@keyframes bootIlluminate {0%{opacity:0;filter:brightness(.7)}100%{opacity:1;filter:brightness(1)}}
+#boot.bootExit {opacity:0}
+#boot[hidden] {display:none}
+main.welcomePage {padding:0;overflow:hidden;scrollbar-gutter:auto}
+.entryScreen {animation:none}
+.entryScreen:not(.profilesScreen) {display:block;position:relative}
+.entryScreen:not(.profilesScreen) .continueOrb {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:var(--entry-orb);height:var(--entry-orb);padding:0}
+.continueOrb img {width:var(--entry-logo);height:var(--entry-logo)}
+.entryScreen:not(.profilesScreen) .entryPrompt {position:absolute;left:0;right:0;bottom:calc(50% + var(--entry-orb)/2 + 24px);padding-inline:14px}
+.entryScreen:not(.profilesScreen) .entryHint {position:absolute;left:0;right:0;top:calc(50% + var(--entry-orb)/2 + 20px)}
+@media(prefers-reduced-motion:reduce){#boot img {opacity:1}}
+.reduced #boot img {opacity:1}

@@ -90,7 +90,7 @@ export function bootPlan(record, reduced, seen) {
   const settings = edition.design.boot;
   const play = !reduced && settings.mode !== 'off' && settings.frequency !== 'manual' &&
     (!seen || settings.frequency === 'always');
-  return { settings, play, duration: play ? Math.max(1650, edition.design.experience?.bootMs || 1650) : 0 };
+  return { settings, play, duration: play ? Math.max(1650, edition.design.experience?.bootMs || 1650) : 0, visual: 'white-fade' };
 }
 let sceneRef = '';
 export function showWallpaper(ref = '') {
@@ -112,50 +112,38 @@ export function showWallpaper(ref = '') {
   scene.classList.add('current');
 }
 export async function boot(initializer) {
-  const box = $('#boot'), img = box.querySelector('img');
+  const box = $('#boot'), img = box.querySelector('img'), workspace = $('.workspace');
   let prior;
   try {
     prior = JSON.parse(localStorage.getItem('so-brand-edition'));
     if (prior?.revision > 0) validate(prior.design);
   } catch { prior = null; }
-  const reduced = reducedMotion();
-  const {settings, play, duration} = bootPlan(prior, reduced, sessionStorage.getItem('so-boot-v2'));
+  const {settings,play,duration} = bootPlan(prior,reducedMotion(),sessionStorage.getItem('so-boot-v2'));
+  workspace.inert = true;
   const animate = async () => {
-    if (!play) return;
+    if (!play) {box.classList.add('bootStill');return;}
     if (settings.sound && localStorage.getItem('so-mute') !== '1') {
-      const audio = new Audio(settings.mode === 'instant' ? './assets/startup.ogg' : asset(settings.audio));
+      const audio = new Audio(asset(settings.audio) || './assets/startup.ogg');
       audio.volume = 0.35;
-      audio.play().catch(() => {});
+      audio.play().catch(()=>{});
     }
-    if (['custom', 'arc', 'sample'].includes(settings.mode)) {
-      const src = asset(settings.mode === 'custom' ? settings.video : 'asset:' + settings.mode);
-      const video = el('video', { muted: true, autoplay: true, playsInline: true, src });
-      video.addEventListener('error', () => video.remove());
-      box.prepend(video);
-      await sleep(duration);
-      video.remove();
-    } else if (settings.mode !== 'symbol') {
-      img.src = './assets/instant.gif';
-      try {
-        await Promise.race([img.decode(), sleep(4000).then(() => { throw Error('boot_image_timeout'); })]);
-        // The approved GIF is 12 frames at 100 ms; hold the still after one pass.
-        await sleep(1200);
-      } catch {}
-      img.src = './assets/rest.png';
-      await sleep(duration - 1200);
-    } else await sleep(duration);
+    try {await Promise.race([img.decode(),sleep(1200)]);} catch {}
+    box.style.setProperty('--boot-light-ms',Math.min(1200,duration-300)+'ms');
+    box.classList.add('bootLight');
+    await sleep(duration);
   };
   try {
-    await Promise.all([initializer(), animate()]);
+    await Promise.all([initializer(),animate()]);
   } finally {
-    sessionStorage.setItem('so-boot-v2', '1');
-    box.querySelector('video')?.remove();
-    img.src = './assets/rest.png';
+    sessionStorage.setItem('so-boot-v2','1');
+    box.classList.add('bootStill');
     if (play && !reducedMotion()) {
       box.classList.add('bootExit');
-      await sleep(320);
+      await sleep(480);
     }
     box.hidden = true;
+    workspace.inert = false;
+    if (state.route==='welcome') $('.continueOrb')?.focus({preventScroll:true});
   }
 }
 export async function updateNativeIcon() {

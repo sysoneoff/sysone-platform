@@ -13,10 +13,11 @@ const names = (await readdir(root))
   )
   .map((n) => './' + n);
 names.push(
-  ...(await readdir(path.join(root, 'assets'))).map((n) => './assets/' + n),
+  ...(await readdir(path.join(root, 'assets'))).filter(n=>n!=='instant.gif').map((n) => './assets/' + n),
   '../icons.mjs',
   '../model.mjs',
   '../assets/brand/original.webp',
+  '../assets/brand/white.svg',
   '../assets/brand/sysone.ico',
 );
 const table = {};

@@ -117,3 +117,19 @@ export function shellBoxTransform(before, after) {
   if (Math.abs(dx)<.5 && Math.abs(dy)<.5 && Math.abs(sx-1)<.005 && Math.abs(sy-1)<.005) return null;
   return {dx,dy,sx,sy};
 }
+
+export function navigationMotion(from,to,width,reduced=false) {
+  if (reduced) return null;
+  const library = isConsoleRoute(from) && isConsoleRoute(to) && (from==='library') !== (to==='library');
+  const account = (from==='welcome' && to==='profiles') || (from==='profiles' && to==='welcome');
+  if (!library && !account) return null;
+  const distance = library ? Math.max(48,Math.min(180,width*.12)) : 0;
+  const direction = to==='library' ? 1 : -1;
+  const visible = {transform:'translateX(0px)',opacity:1,filter:'blur(0px)'};
+  const hidden = x => ({transform:'translateX('+x+'px)',opacity:0,filter:library?'blur(6px)':'blur(0px)'});
+  return {
+    exit:[visible,hidden(-direction*distance)],enter:[hidden(direction*distance),visible],
+    exitOptions:{duration:library?190:180,easing:'ease-in',fill:'both'},
+    enterOptions:{duration:library?270:320,easing:'cubic-bezier(.15,.8,.25,1)',fill:'both'},
+  };
+}

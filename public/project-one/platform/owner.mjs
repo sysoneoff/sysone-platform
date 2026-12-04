@@ -81,14 +81,10 @@ async function designer(go) {
       'mode',
       'Intro',
       'select',
-      draft.boot.mode,
+      draft.boot.mode === 'off' ? 'off' : 'instant',
       [
-        ['instant', 'Tasdiqlangan Instant Boot'],
-        ['custom', 'Yuklangan video'],
-        ['symbol', 'Statik belgi'],
+        ['instant', 'Oq logotip · Fade Boot'],
         ['off', 'O‘chirilgan'],
-        ['arc', 'Arc'],
-        ['sample', 'Oldingi namuna'],
       ],
     ],
     ['sound', 'Startup ovozi', 'checkbox', draft.boot.sound],
@@ -98,7 +94,6 @@ async function designer(go) {
     ['Logo', 'brand', 'logo', 'image/png,image/jpeg,image/webp'],
     ['Ilova ikonkasi', 'brand', 'icon', 'image/png,image/jpeg,image/webp'],
     ['Wallpaper', 'layout', 'wallpaper', 'image/png,image/jpeg,image/webp'],
-    ['Intro video', 'boot', 'video', 'video/mp4,video/webm'],
     ['Startup audio', 'boot', 'audio', 'audio/wav,audio/mpeg,audio/ogg'],
   ];
   let uploads = 0;
