@@ -823,7 +823,7 @@ body[data-route="home"] #navigation button {font-size:.84em;padding:.5em .9em}
 .consoleRow .tile span {font-size:clamp(.65rem,1.1vw,1rem);overflow-wrap:anywhere}
 .consoleRow .tile.covered {justify-content:flex-end;align-items:flex-start;text-align:left}
 .consoleRow .tile.covered .glyph {display:none}
-.consoleRow .selectedTitle {position:absolute;top:0;transform:translateY(-42%);max-width:75vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0;font-size:clamp(1.1rem,2.1vw,2rem);font-weight:500;letter-spacing:-.02em;z-index:3}
+.consoleRow .selectedTitle {position:absolute;top:0;transform:translateY(-100%);max-width:75vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0;font-size:clamp(1.1rem,2.1vw,2rem);font-weight:500;letter-spacing:-.02em;z-index:3}
 .selectionSummary {display:flex;justify-content:space-between;align-items:center;gap:1em;padding-right:clamp(16px,4vw,64px);min-height:2em;font-size:.82em;color:var(--muted)}
 .selectionSummary > span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .railOpen {flex:none;border:0;background:transparent;color:var(--ink);padding:.4em .9em}

@@ -10,8 +10,9 @@ export function asset(ref) {
 }
 export function baseEdition() {
   const design = structuredClone(DEFAULT);
-  design.boot = { ...design.boot, mode: 'instant', frequency: 'always' };
+  design.boot = { ...design.boot, mode: 'instant', frequency: 'always', sound: true };
   design.layout.tiles = 'square';
+  design.layout.wallMode = 'fixed';
   return { revision: 0, design };
 }
 export function useEdition(record) {

@@ -112,7 +112,6 @@ function shell(name) {
   );
   const left = $('#homeBrand');
   if (name === 'home') left.after(t.querySelector('.topProfile'));
-  else { const previous = document.querySelector('header > .topProfile'); if (previous) previous.remove(); }
   const tick = () => {
     const clock = $('.clock');
     if (clock)
@@ -387,14 +386,15 @@ function pad() {
       } else if (i === 2) {
         if (
           !inSheet &&
-          state.move &&
+          state.route === 'home' && state.move &&
           !document.activeElement?.classList.contains('tile')
         )
           $('.tile.active')?.click();
         else document.activeElement?.click();
       } else if (i === 3) {
         if (inSheet) close();
-        else go('home');
+        else if (state.route === 'profiles') go('welcome');
+        else if (state.route !== 'welcome') go('home');
       } else center();
     });
     lastButtons = vals;
