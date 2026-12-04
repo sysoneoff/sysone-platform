@@ -221,6 +221,16 @@ namespace SysOne.ProjectOne
                     }
                     return;
                 }
+                if (
+                    data["kind"] == "installed-inventory"
+                    && new Uri(e.Source).AbsolutePath.StartsWith("/project-one/platform/", StringComparison.Ordinal)
+                    && data.TryGetValue("request", out var requestId)
+                    && requestId != null && requestId.Length <= 20
+                )
+                {
+                    await SendInstalledInventory(requestId);
+                    return;
+                }
                 if (data["kind"] == "product")
                 {
                     string action,

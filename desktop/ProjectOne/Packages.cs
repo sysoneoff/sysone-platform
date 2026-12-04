@@ -346,6 +346,32 @@ namespace SysOne.ProjectOne
             return Path.Combine(folder, digest);
         }
 
+        // Inventory checks signed metadata and the active entry only; Open still
+        // verifies every payload hash and server authorization before execution.
+        public List<string> InstalledIds(string account)
+        {
+            var result = new List<string>();
+            foreach (var folder in Directory.EnumerateDirectories(root).Take(4096))
+            {
+                var product = Path.GetFileName(folder);
+                if (!PackageFormat.Id(product)) continue;
+                try
+                {
+                    var version = VersionFolder(product, "active");
+                    var envelope = PackageFormat.Parse<Envelope>(
+                        File.ReadAllBytes(Path.Combine(version, "envelope.json")));
+                    if (envelope.account != account) continue;
+                    var manifest = PackageFormat.Verify(envelope, product, key);
+                    if (Path.GetFileName(version) != PackageFormat.Digest(Convert.FromBase64String(envelope.manifest)))
+                        continue;
+                    if (File.Exists(Path.Combine(version, "payload", manifest.entry)))
+                        result.Add(product);
+                }
+                catch (Exception) { /* Invalid or incomplete local package is not listed. */ }
+            }
+            return result;
+        }
+
         public PackageManifest Open(string product, out string files)
         {
             var path = VersionFolder(product, "active");

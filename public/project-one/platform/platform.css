@@ -847,3 +847,9 @@ body[data-route="home"] footer {justify-content:flex-end;padding-block:.25em .9e
 @media(max-height:520px){.consoleRow{--portrait-w:clamp(68px,11vw,116px)}.consoleRow .rail-mask{padding-top:calc(var(--portrait-h)*.15 + 4px)}.selectionSummary{min-height:0}.entryScreen{gap:12px}}
 @media(prefers-reduced-motion:reduce){.continueOrb::after{animation:none}}
 .reduced .continueOrb::after{animation:none}
+
+.consoleEmpty {margin:0 clamp(16px,18vw,300px) clamp(32px,12vh,130px);max-width:640px;animation:consoleEnter 300ms ease both}
+.consoleEmpty h1 {font-size:clamp(1.3rem,2.8vw,2.4rem);font-weight:500;margin:0 0 .5em}
+.consoleEmpty p {color:var(--muted);margin:0 0 1.2em}
+.consoleEmpty button {margin-right:.6em;margin-bottom:.5em}
+.consoleRow .tile:not(.active):hover {opacity:1;border-color:var(--focus)}

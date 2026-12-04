@@ -110,6 +110,48 @@ namespace SysOne.ProjectOne
             );
         }
 
+        async Task SendInstalledInventory(string request)
+        {
+            string account = null;
+            var ids = new List<string>();
+            try
+            {
+                if (isLocalBundle || (start.IsLoopback && !privateStaging))
+                    return;
+                var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+                var me = serializer.DeserializeObject(
+                    Encoding.UTF8.GetString(await PrivateGet("/api/v1/me", 32768))
+                ) as Dictionary<string, object>;
+                if (me == null || !(me["profile"] is Dictionary<string, object> person)
+                    || !(person["id"] is string id)) return;
+                account = id;
+                var folder = DataFolder(account);
+                var trust = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "product-key.json");
+                if (privateStaging)
+                    trust = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "SysOne", "ProjectOne", "Staging", "product-key.json");
+#if SYSONE_WINDOWS_QA
+                trust = Environment.GetEnvironmentVariable("SYSONE_QA_PRODUCT_KEY");
+                folder = Environment.GetEnvironmentVariable("SYSONE_QA_ACCOUNT_ROOT");
+#endif
+                if (File.Exists(trust))
+                {
+                    var root = InstallRoot(folder);
+                    if (Directory.Exists(root))
+                    {
+                        var store = new PackageStore(root, PackageFormat.Parse<PublicKey>(File.ReadAllBytes(trust)));
+                        ids = await Task.Run(() => store.InstalledIds(account));
+                    }
+                }
+            }
+            catch (Exception) { ids.Clear(); }
+            if (account != null && !IsDisposed && SameOrigin(view.Source.AbsoluteUri)
+                && view.Source.AbsolutePath.StartsWith("/project-one/platform/", StringComparison.Ordinal))
+                view.CoreWebView2.PostWebMessageAsJson(
+                    new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(
+                        new { kind = "installed-inventory", request, account, ids }));
+        }
+
         async Task ProductAction(string action, string id)
         {
             if (productBusy || productPanel != null)

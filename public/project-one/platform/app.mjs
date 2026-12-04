@@ -18,7 +18,15 @@ import { boot, loadDesign, asset, showWallpaper, updateNativeIcon } from './desi
 import { screen, detail, stopMusic } from './screens.mjs';
 import { owner } from './owner.mjs';
 import { cue } from './sound.mjs';
-import { carouselOffset, startScene } from './scene.mjs';
+import { carouselOffset, startScene, homeProducts, wheelPixels } from './scene.mjs';
+const homeRoutes = new Set(['home','apps','games']);
+let inventory = { account: null, ids: [] }, inventoryRequest = 0;
+function requestInventory() {
+  const account = state.me?.profile?.id || null;
+  if (inventory.account !== account) inventory = { account, ids: [] };
+  if (!window.chrome?.webview || !account) return;
+  window.chrome.webview.postMessage({kind:'installed-inventory', request:String(++inventoryRequest)});
+}
 const retired = new Set(['friends', 'achievements', 'cloud', 'music']);
 const brand = () => state.edition?.brand.name || 'SYSONE';
 const info = {
@@ -38,9 +46,9 @@ const meta = {
 const getNav = () =>
   state.edition
     ? state.edition.nav
-        .filter((n) => n.visible && !retired.has(n.id))
+        .filter((n) => n.visible && !retired.has(n.id) && n.id !== 'store')
         .map((n) => ({ key: n.id, label: n.label, icon: n.icon }))
-    : ['home', 'store', 'library', 'apps', 'games'].map((key) => ({ key }));
+    : ['home', 'library', 'apps', 'games'].map((key) => ({ key }));
 function label(k) {
   return k === 'owner'
     ? 'Owner Center'
@@ -111,7 +119,7 @@ function shell(name) {
     el('time', { class: 'clock' }),
   );
   const left = $('#homeBrand');
-  if (name === 'home') left.after(t.querySelector('.topProfile'));
+  if (homeRoutes.has(name)) left.after(t.querySelector('.topProfile'));
   const tick = () => {
     const clock = $('.clock');
     if (clock)
@@ -137,35 +145,45 @@ function shell(name) {
     ),
   );
   const entry = ['welcome', 'profiles'].includes(name);
-  document.body.dataset.route = name;
+  document.body.dataset.route = homeRoutes.has(name) ? 'home' : name;
   nav.hidden =
     entry ||
     name === 'signin' ||
-    (name === 'home' && state.edition?.layout.hidden.includes('navigation'));
+    (homeRoutes.has(name) && state.edition?.layout.hidden.includes('navigation'));
   document.querySelector('header').hidden =
-    entry || (name === 'home' && state.edition?.layout.header === false);
+    entry || (homeRoutes.has(name) && state.edition?.layout.header === false);
   $('#footer').hidden =
-    entry || (name === 'home' && state.edition?.layout.footer === false);
+    entry || (homeRoutes.has(name) && state.edition?.layout.footer === false);
   $('#footer').replaceChildren(
     el(
       'span',
       { class: 'hint' },
       el('kbd', {}, '← →'),
-      ' Tanlash　',
+      ' Tanlash · Mouse scroll　',
       el('kbd', {}, 'Enter'),
       ' Ochish',
     ),
     btn([el('kbd', {}, 'Ctrl K'), ' ' + tr('center')], center),
   );
 }
-function home(main) {
-  const system = (state.edition?.experience?.tiles || ['store','library','apps','games','support']).filter((k) => !retired.has(k) && k !== 'home');
-  const keys = [...new Set(['store','library', ...system])];
+function home(main, filter = 'home') {
+  const account = state.me?.profile?.id || null;
+  const products = homeProducts(state.lib, inventory.account === account ? inventory.ids : [], filter, Boolean(window.chrome?.webview));
   const items = [
-    ...keys.slice(0,2).map(k => ({k,title:label(k),icon:routeIcon[k]})),
-    ...state.lib.map(p => ({k:p.product,title:p.name,icon:p.kind === 'GAME' ? 'games' : 'apps',product:p})),
-    ...keys.slice(2).map(k => ({k,title:label(k),icon:routeIcon[k] || k})),
+    ...(filter === 'home' ? [{k:'store',title:label('store'),icon:'store'}] : []),
+    ...products.map(p => ({k:p.product,title:p.name,icon:p.kind === 'GAME' ? 'games' : 'apps',product:p})),
+    ...(filter === 'home' ? [{k:'support',title:label('support'),icon:'info'}] : []),
   ];
+  showWallpaper();
+  if (!items.length) {
+    main.append(el('section',{class:'consoleEmpty'},
+      el('h1',{},filter === 'games' ? 'O‘rnatilgan o‘yinlar yo‘q' : 'O‘rnatilgan dasturlar yo‘q'),
+      el('p',{},state.me?.profile ? 'Kutubxonadan mahsulotni o‘rnating yoki do‘kondan tanlang.' : 'Mahsulotlarni ko‘rish uchun hisobingizga kiring.'),
+      btn(state.me?.profile ? tr('library') : tr('signin'),()=>go(state.me?.profile ? 'library' : 'signin'),{class:'primary'}),
+      btn(tr('store'),()=>go('store'))
+    ));
+    return;
+  }
   state.index = Math.max(0, Math.min(state.index, items.length - 1));
   const rail = el('div', { class:'rail', role:'group', ariaLabel:'Karusel' });
   const mask = el('div', { class:'rail-mask' }, rail);
@@ -253,7 +271,8 @@ function profiles(main) {
 }
 export async function go(name, params = {}) {
   if (retired.has(name)) name = 'home';
-  if (name !== 'home') showWallpaper();
+  if (homeRoutes.has(name) && state.route !== name) state.index = 0;
+  if (!homeRoutes.has(name)) showWallpaper();
   close();
   const load = ++state.sequence;
   state.route = name;
@@ -262,11 +281,12 @@ export async function go(name, params = {}) {
   shell(name);
   const main = $('#page');
   main.className =
-    name === 'home' ? 'home consoleHome' : ['welcome','profiles'].includes(name) ? 'welcomePage' : '';
+    homeRoutes.has(name) ? 'home consoleHome' : ['welcome','profiles'].includes(name) ? 'welcomePage' : '';
   main.replaceChildren();
   main.scrollTop = 0;
-  if (name === 'home') {
-    home(main);
+  if (homeRoutes.has(name)) {
+    requestInventory();
+    home(main, name);
     return;
   }
   if (name === 'welcome') {
@@ -304,13 +324,6 @@ export async function go(name, params = {}) {
             : el(b.type === 'heading' ? 'h2' : 'p', {}, b.value),
         ),
       );
-    } else if (['apps', 'games'].includes(name)) {
-      const items = (await api('catalog')).items.filter(
-        (x) => x.kind === (name === 'games' ? 'GAME' : 'SOFTWARE'),
-      );
-      node = items.length
-        ? list(...items.map((x) => btn(x.name, () => detail(x, go))))
-        : empty('Nashrlar yo‘q');
     } else
       node =
         name === 'owner' ? await owner(go) : await screen(name, go, params);
@@ -349,9 +362,42 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape' && state.route !== 'home' && state.route !== 'welcome') go('home');
 });
 window.addEventListener('resize', () => state.resize?.());
+let wheelTotal = 0, wheelTime = 0, wheelStep = -Infinity, wheelRoute = '';
+$('#page').addEventListener('wheel', e => {
+  if (!homeRoutes.has(state.route) || !state.move || $('#sheet').open ||
+      document.querySelector('#productRuntime') || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
+  const delta = wheelPixels(e.deltaX,e.deltaY,e.deltaMode,$('#page').clientHeight);
+  if (!delta) return;
+  e.preventDefault();
+  const now = performance.now();
+  if (wheelRoute !== state.route || now-wheelTime > 180 || Math.sign(delta) !== Math.sign(wheelTotal)) wheelTotal = 0;
+  wheelRoute = state.route;
+  wheelTime = now;
+  wheelTotal += delta;
+  if (Math.abs(wheelTotal) >= 32 && now-wheelStep >= 100) {
+    state.move(Math.sign(wheelTotal));
+    wheelTotal = 0;
+    wheelStep = now;
+  }
+},{passive:false});
+
 window.chrome?.webview?.addEventListener('message', (e) => {
   const d = e.data;
+  if (d?.kind === 'installed-inventory') {
+    if (d.request !== String(inventoryRequest) || d.account !== state.me?.profile?.id || !Array.isArray(d.ids)) return;
+    const ids = [...new Set(d.ids.filter(x=>typeof x==='string'))].sort();
+    const changed = inventory.account !== d.account || JSON.stringify(inventory.ids) !== JSON.stringify(ids);
+    inventory = {account:d.account, ids};
+    if (changed && homeRoutes.has(state.route)) {
+      const main = $('#page');
+      state.move = state.resize = null;
+      main.replaceChildren();
+      home(main,state.route);
+    }
+    return;
+  }
   if (d?.kind === 'product-result') {
+    if (d.ok && ['install','uninstall','rollback'].includes(d.action)) requestInventory();
     notify(d.ok ? 'Launcher amali yakunlandi.' : d.error);
     cue(d.ok ? 'installed' : 'error');
   }
@@ -386,7 +432,7 @@ function pad() {
       } else if (i === 2) {
         if (
           !inSheet &&
-          state.route === 'home' && state.move &&
+          homeRoutes.has(state.route) && state.move &&
           !document.activeElement?.classList.contains('tile')
         )
           $('.tile.active')?.click();

@@ -75,3 +75,21 @@ export function startScene(canvas) {
   new MutationObserver(sync).observe(document.body, {childList:true});
   sync();
 }
+
+// Only owned products usable on this host belong on the console home rail.
+export function homeProducts(library, installed, filter, nativeHost) {
+  const ids = new Set(installed);
+  const kind = filter === 'apps' ? 'SOFTWARE' : filter === 'games' ? 'GAME' : null;
+  return library.filter(p => {
+    if (kind && p.kind !== kind) return false;
+    if (!['SOFTWARE','GAME'].includes(p.kind)) return false;
+    if (p.runtime === 'external/web') return true;
+    if (nativeHost) return Boolean(p.installable && ids.has(p.product));
+    return p.runtime === 'web/1' && Boolean(p.installable);
+  });
+}
+// Normalize wheel units for a mouse and a precision touchpad.
+export function wheelPixels(dx, dy, mode, height = 720) {
+  const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
+  return Number.isFinite(delta) ? delta * (mode === 1 ? 16 : mode === 2 ? height : 1) : 0;
+}
