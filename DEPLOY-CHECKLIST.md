@@ -1,27 +1,14 @@
-# SysOne v2 — pre-push / pre-deploy checklist
+# Project One — staging and release checklist
 
-Run these commands from the project root on your PC before pushing:
+- [ ] Node.js 24.22.3 (24.x); verify `typeof require('node:crypto').argon2 === 'function'`.
+- [ ] `npm ci`, `npm run platform:test`, `npm run verify`, `npm run typecheck`, `npm run build` succeed.
+- [ ] Browser tests cover registration, login, profile, catalog, library, search, owner permissions, empty states and mobile layouts.
+- [ ] No demo products or fake financial confirmations are visible in the production build.
+- [ ] Audit dependencies, secrets, authorization, payment idempotency and package access.
+- [ ] Confirm the actual hosting account and staging resources; generate an isolated staging config. Never use the production configuration for a staging test.
+- [ ] Back up D1 and verify restoration before changing the production database; migration is additive and reversible at the application level.
+- [ ] Verify actual merchant sandbox and independently confirmed payment status before enabling CLICK.
+- [ ] Verify browser staging against the 25-module acceptance matrix; leave desktop-only controls unavailable in the web interface.
+- [ ] Deploy production only after explicit release approval and documented rollback instructions.
 
-```bash
-npm install
-npm run verify
-npm run typecheck
-npm run build
-npm run preview
-```
-
-Only push/deploy if all five complete without errors.
-
-## First Cloudflare deploy
-
-1. Keep D1/R2/KV bindings commented out until those resources are actually created.
-2. Keep `ENABLE_CONTROL_CENTER_PREVIEW=false` in production.
-3. Set `NEXT_PUBLIC_SITE_URL` to the exact public Workers URL in Cloudflare build variables before the final production build.
-4. Deploy with `npm run deploy` or connect the GitHub repo to Workers Builds.
-5. After deploy, test `/`, `/solutions`, `/products`, `/games`, `/marketplace`, `/ai`, `/resources`, `/docs`, `/support`, `/contact`, `/login`, `/account`, `/status`.
-6. Confirm `/control-center` returns 404 in production until real authentication/RBAC is implemented.
-7. Confirm PWA install works and private routes are not available offline.
-
-## Not yet production-enabled by design
-
-Google OAuth, Telegram authentication, real account sessions, D1 persistence, R2 protected downloads, payments, license activation, persistent support tickets, grounded AI, admin RBAC/2FA, game cloud services and full five-language content are future integration milestones. Their UI/foundation exists, but this public foundation does not pretend they are live.
+See `docs/platform/RUNBOOK.md` for the concrete staging and testing commands. A working UI alone is not acceptance evidence. No production deployment is performed by these instructions.
