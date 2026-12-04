@@ -853,3 +853,23 @@ body[data-route="home"] footer {justify-content:flex-end;padding-block:.25em .9e
 .consoleEmpty p {color:var(--muted);margin:0 0 1.2em}
 .consoleEmpty button {margin-right:.6em;margin-bottom:.5em}
 .consoleRow .tile:not(.active):hover {opacity:1;border-color:var(--focus)}
+
+/* Library lift: the existing Home rail moves as one layer, with the collection below. */
+.consoleLibrary {justify-content:flex-start;overflow-y:auto;overflow-x:hidden;padding:clamp(38px,6vh,64px) 0 0;scrollbar-gutter:stable}
+.consoleLibrary .consoleRow {flex:none;padding-bottom:clamp(10px,2vh,24px)}
+.libraryPanel {margin:0 var(--gutter) 2.5em;flex:none;padding-top:clamp(12px,2.5vh,32px);border-top:1px solid #c3dcff26;animation:libraryReveal 380ms 100ms ease both}
+@keyframes libraryReveal {from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+.libraryHeading {display:flex;align-items:center;justify-content:space-between;gap:1em;margin-bottom:1em}
+.libraryHeading h2 {font-size:clamp(1.1rem,2vw,1.8rem);font-weight:500;margin:0}
+.libraryGrid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr));gap:12px}
+.libraryCard {min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:.4em;padding:0 0 .8em;text-align:left;background:#10233899;border:1px solid #b2d1f542;border-radius:7px;overflow:hidden;transition:border-color 200ms,background-color 200ms}
+.libraryCard:hover,.libraryCard:focus-visible {border-color:var(--focus);background:#1b3959}
+.libraryArt {display:grid;place-items:center;aspect-ratio:4/3;background:linear-gradient(145deg,#224b6d,#14273c);background-size:cover;background-position:center}
+.libraryArt .glyph {width:35%;height:35%}
+.libraryArt.hasCover .glyph {display:none}
+.libraryCard strong,.libraryCard small {padding-inline:.7em;overflow-wrap:anywhere}
+.libraryStatus {color:var(--muted);font-size:.72em}
+.libraryStatus[data-status="installed"] {color:#9de1b5}
+.libraryPanel > .primary {margin-top:.9em}
+@media(max-height:520px){.consoleLibrary{padding-top:28px}}
+@media(max-width:650px){.libraryGrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,112px),1fr))}}

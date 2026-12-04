@@ -93,3 +93,17 @@ export function wheelPixels(dx, dy, mode, height = 720) {
   const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
   return Number.isFinite(delta) ? delta * (mode === 1 ? 16 : mode === 2 ? height : 1) : 0;
 }
+
+export function isConsoleRoute(route) {
+  return ['home','apps','games','library'].includes(route);
+}
+export function railLift(before, after) {
+  if (!before || !after || !Number.isFinite(before.top) || !Number.isFinite(after.top)) return 0;
+  return before.top - after.top;
+}
+export function libraryStatus(product, installed, nativeHost) {
+  if (product.runtime === 'external/web') return 'web';
+  if (!nativeHost && product.runtime === 'web/1' && product.installable) return 'web';
+  if (nativeHost && product.installable && installed.includes(product.product)) return 'installed';
+  return product.installable ? 'not-installed' : 'unavailable';
+}

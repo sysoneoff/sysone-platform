@@ -18,7 +18,7 @@ import { boot, loadDesign, asset, showWallpaper, updateNativeIcon } from './desi
 import { screen, detail, stopMusic } from './screens.mjs';
 import { owner } from './owner.mjs';
 import { cue } from './sound.mjs';
-import { carouselOffset, startScene, homeProducts, wheelPixels } from './scene.mjs';
+import { carouselOffset, startScene, homeProducts, wheelPixels, isConsoleRoute, railLift, libraryStatus } from './scene.mjs';
 const homeRoutes = new Set(['home','apps','games']);
 let inventory = { account: null, ids: [] }, inventoryRequest = 0;
 function requestInventory() {
@@ -119,7 +119,7 @@ function shell(name) {
     el('time', { class: 'clock' }),
   );
   const left = $('#homeBrand');
-  if (homeRoutes.has(name)) left.after(t.querySelector('.topProfile'));
+  if (isConsoleRoute(name)) left.after(t.querySelector('.topProfile'));
   const tick = () => {
     const clock = $('.clock');
     if (clock)
@@ -145,7 +145,7 @@ function shell(name) {
     ),
   );
   const entry = ['welcome', 'profiles'].includes(name);
-  document.body.dataset.route = homeRoutes.has(name) ? 'home' : name;
+  document.body.dataset.route = isConsoleRoute(name) ? 'home' : name;
   nav.hidden =
     entry ||
     name === 'signin' ||
@@ -166,7 +166,7 @@ function shell(name) {
     btn([el('kbd', {}, 'Ctrl K'), ' ' + tr('center')], center),
   );
 }
-function home(main, filter = 'home') {
+function home(main, filter = 'home', previousKey = null) {
   const account = state.me?.profile?.id || null;
   const products = homeProducts(state.lib, inventory.account === account ? inventory.ids : [], filter, Boolean(window.chrome?.webview));
   const items = [
@@ -184,7 +184,8 @@ function home(main, filter = 'home') {
     ));
     return;
   }
-  state.index = Math.max(0, Math.min(state.index, items.length - 1));
+  const previousIndex = previousKey === null ? -1 : items.findIndex(x => (x.product ? 'product:' : 'system:') + x.k === previousKey);
+  state.index = previousIndex >= 0 ? previousIndex : Math.max(0, Math.min(state.index, items.length - 1));
   const rail = el('div', { class:'rail', role:'group', ariaLabel:'Karusel' });
   const mask = el('div', { class:'rail-mask' }, rail);
   const title = el('h1', { class:'selectedTitle', 'aria-live':'polite' });
@@ -195,6 +196,7 @@ function home(main, filter = 'home') {
   const tiles = items.map((x,i) => {
     const tile = btn([glyph(x.icon), el('span',{},x.title)], () => i === state.index ? activate() : select(i,true), {class:'tile',ariaLabel:x.title});
     tile.dataset.tone = String(i % 4);
+    tile.dataset.railKey = (x.product ? 'product:' : 'system:') + x.k;
     const cover = x.product && asset(state.edition?.products.find(p => p.id === x.k)?.cover);
     if (cover) {
       tile.classList.add('covered');
@@ -243,6 +245,47 @@ function home(main, filter = 'home') {
     touchX=touchY=null;
   },{passive:true});
 }
+function selectedRailKey() {
+  return $('#page .consoleRow .tile.active')?.dataset.railKey || null;
+}
+function renderLibrary(main) {
+  const panel = el('section',{class:'libraryPanel',ariaLabel:tr('library')});
+  const account = state.me?.profile?.id;
+  const owned = account ? state.lib : [];
+  const ids = inventory.account === account ? inventory.ids : [];
+  panel.append(el('div',{class:'libraryHeading'},
+    el('h2',{},tr('library')),
+    el('span',{class:'muted'},String(owned.length) + ' ta mahsulot')));
+  if (!account || !owned.length) {
+    panel.append(empty(account ? 'Kutubxonangiz hozircha bo‘sh' : 'Hisobga kirish kerak',
+      account ? 'Do‘kondan olingan mahsulotlaringiz shu yerda ko‘rinadi.' : 'Shaxsiy mahsulotlaringizni ko‘rish uchun hisobga kiring.'),
+      btn(account ? tr('store') : tr('signin'),()=>go(account ? 'store' : 'signin'),{class:'primary'}));
+  } else {
+    const grid = el('div',{class:'libraryGrid'});
+    for (const p of owned) {
+      const status = libraryStatus(p,ids,Boolean(window.chrome?.webview));
+      const badge = {web:'Web',installed:'O‘rnatilgan','not-installed':'O‘rnatilmagan',unavailable:'Nashr mavjud emas'}[status];
+      const art = el('span',{class:'libraryArt'},glyph(p.kind === 'GAME' ? 'games' : 'apps'));
+      const cover = asset(state.edition?.products.find(x=>x.id===p.product)?.cover);
+      if (cover) {
+        art.classList.add('hasCover');
+        art.style.backgroundImage = 'linear-gradient(0deg,#06101c90,transparent 65%),url("' + cover + '")';
+      }
+      grid.append(btn([art,el('strong',{},p.name),el('small',{class:'libraryStatus', 'data-status':status},badge)],()=>detail(p,go),{class:'libraryCard',ariaLabel:p.name + ' · ' + badge}));
+    }
+    panel.append(grid);
+  }
+  main.append(panel);
+}
+function animateRail(before, row) {
+  if (!before || !row || typeof row.animate !== 'function' ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      document.body.classList.contains('reduced') || localStorage.getItem('so-motion') === '1') return;
+  const delta = railLift(before,row.getBoundingClientRect());
+  if (Math.abs(delta)<1) return;
+  row.animate([{transform:'translateY('+delta+'px)'},{transform:'translateY(0)'}],
+    {duration:460,easing:'cubic-bezier(.22,.75,.22,1)'});
+}
 function welcome(main) {
   const start = btn(el('img',{src:$('#brandLogo').src,alt:brand()}),()=>{
     cue('confirm');
@@ -271,8 +314,11 @@ function profiles(main) {
 }
 export async function go(name, params = {}) {
   if (retired.has(name)) name = 'home';
-  if (homeRoutes.has(name) && state.route !== name) state.index = 0;
-  if (!homeRoutes.has(name)) showWallpaper();
+  const crossingLibrary = isConsoleRoute(state.route) && isConsoleRoute(name) && (state.route === 'library') !== (name === 'library');
+  const before = crossingLibrary ? $('#page .consoleRow')?.getBoundingClientRect() : null;
+  const previousKey = crossingLibrary ? selectedRailKey() : null;
+  if (isConsoleRoute(name) && state.route !== name && !crossingLibrary) state.index = 0;
+  if (!isConsoleRoute(name)) showWallpaper();
   close();
   const load = ++state.sequence;
   state.route = name;
@@ -281,12 +327,14 @@ export async function go(name, params = {}) {
   shell(name);
   const main = $('#page');
   main.className =
-    homeRoutes.has(name) ? 'home consoleHome' : ['welcome','profiles'].includes(name) ? 'welcomePage' : '';
+    name === 'library' ? 'home consoleHome consoleLibrary' : homeRoutes.has(name) ? 'home consoleHome' : ['welcome','profiles'].includes(name) ? 'welcomePage' : '';
   main.replaceChildren();
   main.scrollTop = 0;
-  if (homeRoutes.has(name)) {
+  if (isConsoleRoute(name)) {
     requestInventory();
-    home(main, name);
+    home(main, name === 'library' ? 'home' : name, previousKey);
+    if (name === 'library') renderLibrary(main);
+    animateRail(before,main.querySelector('.consoleRow'));
     return;
   }
   if (name === 'welcome') {
@@ -354,6 +402,23 @@ document.addEventListener('keydown', (e) => {
   }
   if ($('#sheet').open || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))
     return;
+  if (state.route === 'library' && e.target.closest?.('.libraryPanel') && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) {
+    const cards = [...document.querySelectorAll('.libraryCard')];
+    const i = cards.indexOf(document.activeElement);
+    if (i >= 0) {
+      const cols = Math.max(1,Math.round(cards[0].parentElement.clientWidth / (cards[0].offsetWidth + 12)));
+      const step = {ArrowLeft:-1,ArrowRight:1,ArrowUp:-cols,ArrowDown:cols}[e.key];
+      if (e.key==='ArrowUp' && i<cols) $('.tile.active')?.focus({preventScroll:true});
+      else cards[Math.max(0,Math.min(cards.length-1,i+step))]?.focus();
+      e.preventDefault();
+    }
+    return;
+  }
+  if (state.route==='library' && e.key==='ArrowDown' && e.target.closest?.('.consoleRow')) {
+    const first = $('.libraryCard') || $('.libraryPanel button');
+    if (first) { e.preventDefault(); first.focus(); }
+    return;
+  }
   if (state.move && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
     e.preventDefault();
     state.move(e.key === 'ArrowLeft' ? -1 : 1);
@@ -364,7 +429,7 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('resize', () => state.resize?.());
 let wheelTotal = 0, wheelTime = 0, wheelStep = -Infinity, wheelRoute = '';
 $('#page').addEventListener('wheel', e => {
-  if (!homeRoutes.has(state.route) || !state.move || $('#sheet').open ||
+  if (!isConsoleRoute(state.route) || (state.route === 'library' && !e.target.closest?.('.consoleRow')) || !state.move || $('#sheet').open ||
       document.querySelector('#productRuntime') || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
   const delta = wheelPixels(e.deltaX,e.deltaY,e.deltaMode,$('#page').clientHeight);
   if (!delta) return;
@@ -388,11 +453,13 @@ window.chrome?.webview?.addEventListener('message', (e) => {
     const ids = [...new Set(d.ids.filter(x=>typeof x==='string'))].sort();
     const changed = inventory.account !== d.account || JSON.stringify(inventory.ids) !== JSON.stringify(ids);
     inventory = {account:d.account, ids};
-    if (changed && homeRoutes.has(state.route)) {
-      const main = $('#page');
+    if (changed && isConsoleRoute(state.route)) {
+      const main = $('#page'), key = selectedRailKey(), scroll = main.scrollTop;
       state.move = state.resize = null;
       main.replaceChildren();
-      home(main,state.route);
+      home(main,state.route === 'library' ? 'home' : state.route,key);
+      if (state.route === 'library') renderLibrary(main);
+      main.scrollTop = scroll;
     }
     return;
   }
@@ -417,7 +484,7 @@ function pad() {
       if (!on || lastButtons[i]) return;
       const inSheet = $('#sheet').open;
       if (i < 2) {
-        if (state.move && !inSheet) state.move(i ? 1 : -1);
+        if (state.move && !inSheet && !document.activeElement?.closest('.libraryPanel')) state.move(i ? 1 : -1);
         else {
           const choices = [
             ...(inSheet ? $('#sheet') : document).querySelectorAll(
@@ -432,7 +499,8 @@ function pad() {
       } else if (i === 2) {
         if (
           !inSheet &&
-          homeRoutes.has(state.route) && state.move &&
+          isConsoleRoute(state.route) && state.move &&
+          !document.activeElement?.closest('.libraryPanel') &&
           !document.activeElement?.classList.contains('tile')
         )
           $('.tile.active')?.click();
