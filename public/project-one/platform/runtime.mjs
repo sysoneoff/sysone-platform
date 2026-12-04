@@ -1,4 +1,40 @@
 import { $, api, state, btn, el, notify, uid } from './ui.mjs';
+let externalOpening = false;
+export async function openExternalProduct(product) {
+  if (externalOpening || document.querySelector('#productRuntime')) throw Error('Avval faol mahsulotni yoping.');
+  externalOpening = true;
+  let layer, timer, shell, prev, ended = false;
+  const account = state.me?.profile?.id;
+  function shutdown() {
+    ended = true;
+    clearInterval(timer);
+    layer?.remove();
+    if (shell) shell.inert = false;
+    prev?.focus?.({preventScroll:true});
+  }
+  try {
+    const permit = await api('external/issue', {product});
+    if (!account || state.me?.profile?.id !== account || permit.product !== product || permit.transport !== 'form-post' || document.querySelector('#productRuntime')) throw Error('Mahsulotni ochib bo‘lmadi.');
+    prev = document.activeElement;
+    shell = document.querySelector('.workspace');
+    const frame = el('iframe', {title:product, name:'external-' + uid(), referrerPolicy:'no-referrer'});
+    frame.setAttribute('allow', "camera 'none'; microphone 'none'; geolocation 'none'; display-capture 'none'");
+    layer = el('section', {id:'productRuntime', ariaLabel:product}, frame, btn('Yopish ×', shutdown, {class:'runtimeMenu', ariaLabel:'Mahsulotni yopish'}));
+    const form = el('form', {method:'POST', action:'/api/v1/external/frame', target:frame.name});
+    form.hidden = true;
+    for (const [name,value] of Object.entries({product,ticket:permit.ticket})) form.append(el('input', {type:'hidden',name,value}));
+    shell.inert = true;
+    document.body.append(layer,form);
+    try { form.submit(); } finally { form.remove(); }
+    timer = setInterval(async () => {
+      try {
+        const check = await api('external/status', {product});
+        if (check.account !== account || state.me?.profile?.id !== account) throw Error('account_changed');
+      } catch { if (!ended) { shutdown(); notify('Mahsulotga kirish ruxsati tugadi.'); } }
+    }, 300000);
+  } catch (error) { shutdown(); throw error; }
+  finally { externalOpening = false; }
+}
 export async function openWebProduct(product) {
   if (document.querySelector('#productRuntime'))
     throw Error('Avval faol mahsulotni yoping.');

@@ -1,6 +1,6 @@
 import { savedLists, readList, storeList, deleteList } from './playlists.mjs';
 import { rooms } from './party.mjs';
-import { openWebProduct } from './runtime.mjs';
+import { openWebProduct, openExternalProduct } from './runtime.mjs';
 import {
   $,
   api,
@@ -62,6 +62,8 @@ export async function detail(p, go) {
         await openWebProduct(p.product);
       }),
     );
+  if (owned && state.lib.find(x => x.product === p.product)?.runtime === 'external/web')
+    actions.push(yes('Tashqi mahsulotni ochish', async () => { close(); await openExternalProduct(p.product); }));
   if (owned && host && p.installable)
     for (const [action, label] of [
       ['install', 'O‘rnatish / yangilash'],
@@ -111,7 +113,7 @@ export async function detail(p, go) {
   sheet(
     p.name,
     el('p', {}, p.about || p.kind),
-    owned && !host
+    owned && !host && p.installable
       ? el(
           'p',
           { class: 'muted' },

@@ -1,3 +1,4 @@
+import { externalFrame } from './external-frame.mjs';
 import { asUser, id, fail, hash, eq, str, token, now, owned, family, guard, sql, limit, mac, secret } from './common.mjs';
 
 export function externalSpec(value, origin) {
@@ -11,6 +12,7 @@ export function externalSpec(value, origin) {
 
 export async function external(c) {
   const { path, method, db, b } = c;
+  if (path === 'external/frame' || path === 'external/status') return externalFrame(c);
   if (!['external/issue', 'external/redeem'].includes(path)) return;
   if (method !== 'POST') fail(405, 'method_not_allowed');
   const p = id(b.product);

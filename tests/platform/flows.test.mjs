@@ -354,15 +354,8 @@ test('Isolated platform via HTTP and physical SQLite/object storage', async (t) 
     },
   );
   await t.test(
-    'Concurrent acquisition, XP from server event, package and private object ACL',
+    'Concurrent acquisition, wallet and private package ACL',
     async () => {
-      await ok('owner/badge', owner.c, {
-        id: 'qa-first',
-        label: 'First acquisition',
-        event: 'product.acquired',
-        threshold: 1,
-        xp: 7,
-      });
       const input = {
         product: draft.product,
         revision: quote.revision,
@@ -379,7 +372,7 @@ test('Isolated platform via HTTP and physical SQLite/object storage', async (t) 
         (await call('purchases', alice.c, { ...input, key: uuid() })).status,
         409,
       );
-      assert.equal((await ok('achievements', alice.c)).xp, 7);
+      assert.equal((await call('achievements', alice.c)).status, 410);
       assert.equal((await ok('library', alice.c)).items.length, 1);
       assert.equal((await ok('packages/qa-sdk', alice.c)).account, alice.id);
       assert.equal((await call('packages/qa-sdk', bob.c)).status, 409);
@@ -435,77 +428,14 @@ test('Isolated platform via HTTP and physical SQLite/object storage', async (t) 
       await ok('packages/qa-sdk', child.c);
     },
   );
-  await t.test(
-    'Opt-in encrypted saves, divergent versions retain both, atomic quota and isolation',
-    async () => {
-      const payload = (text) => ({
-        product: draft.product,
-        slot: 'main',
-        key: uuid(),
-        data: Buffer.from(text).toString('base64'),
-        digest: hash(text),
-      });
-      await ok('owner/quota', owner.c, { user: alice.id, bytes: 18 });
-      assert.equal(
-        (await call('cloud/commit', alice.c, payload('first'))).status,
-        409,
-      );
-      await ok('settings', alice.c, { cloud: true });
-      const a = await ok('cloud/commit', alice.c, payload('first'));
-      assert.equal(a.conflict, 0);
-      const b = await ok('cloud/commit', alice.c, {
-        ...payload('next'),
-        base: a.id,
-      });
-      const d = await ok('cloud/commit', alice.c, {
-        ...payload('fork'),
-        base: a.id,
-      });
-      assert.equal(b.conflict, 0);
-      assert.equal(d.conflict, 1);
-      assert.equal(
-        (await ok('cloud/' + d.id, alice.c)).data,
-        Buffer.from('fork').toString('base64'),
-      );
-      assert.equal((await call('cloud/' + d.id, bob.c)).status, 404);
-      assert.notEqual(
-        (await db.first('SELECT payload FROM so_saves WHERE id=?', d.id))
-          .payload,
-        Buffer.from('fork').toString('base64'),
-      );
-      assert.equal(
-        (await call('cloud/commit', alice.c, payload('much too large'))).status,
-        409,
-      );
-    },
-  );
-  await t.test(
-    'Search, friendship ACL, message idempotency, block and child privacy',
-    async () => {
-      await ok('settings', bob.c, { discoverable: true });
-      assert.equal((await ok('search?q=Bob', alice.c)).people.length, 1);
-      assert.equal((await ok('search?q=Bob', child.c)).people.length, 0);
-      await ok('friends', alice.c, { action: 'invite', user: bob.id });
-      assert.equal(
-        (await call('messages?user=' + bob.id, alice.c)).status,
-        409,
-      );
-      await ok('friends', bob.c, { action: 'accept', user: alice.id });
-      const msg = { user: bob.id, body: 'private', key: uuid() };
-      await ok('messages', alice.c, msg);
-      await ok('messages', alice.c, msg);
-      assert.equal(
-        (await ok('messages?user=' + alice.id, bob.c)).items.length,
-        1,
-      );
-      await ok('friends', bob.c, { action: 'block', user: alice.id });
-      assert.equal(
-        (await call('messages?user=' + bob.id, alice.c)).status,
-        409,
-      );
-      assert.equal((await ok('search?q=Bob', alice.c)).people.length, 0);
-    },
-  );
+  await t.test('Product-owned saves and social services are unavailable; search stays private', async () => {
+    for (const endpoint of ['cloud', 'cloud/commit', 'friends', 'messages', 'owner/quota', 'owner/badge']) assert.equal((await call(endpoint, alice.c)).status, 410);
+    assert.equal((await call('settings', bob.c, { discoverable: true })).status, 400);
+    assert.equal((await call('settings', alice.c, { cloud: true })).status, 400);
+    assert.equal((await ok('search?q=Bob', alice.c)).people.length, 0);
+    assert.equal((await ok('search?q=QA', alice.c)).products.length, 1);
+    assert.equal((await db.first('SELECT COUNT(*) AS n FROM so_awards')).n, 0);
+  });
   await t.test(
     'Notifications/read state, versioned plan, membership retry and benefits',
     async () => {
@@ -527,7 +457,7 @@ test('Isolated platform via HTTP and physical SQLite/object storage', async (t) 
         ok('memberships/subscribe', alice.c, b),
       ]);
       assert.equal(one.id, two.id);
-      assert.equal((await ok('cloud', alice.c)).usage.quota, 27);
+      assert.equal((await call('cloud', alice.c)).status, 410);
       assert.equal(
         (await call('memberships/subscribe', child.c, { ...b, key: uuid() }))
           .status,

@@ -289,7 +289,7 @@ async function history(go) {
 }
 async function catalogEditor(go) {
   const d = await api('owner/catalog');
-  const edit = (x = {}) =>
+  const edit = (x = {}, external = !!x.external_url) =>
     sheet(
       'Mahsulot nashri',
       form(
@@ -309,6 +309,10 @@ async function catalogEditor(go) {
             ],
           ],
           ['price', 'Narx (SB)', 'number', x.price ?? 0],
+          ...(external ? [
+            ['url', 'Mahsulotning HTTPS launch endpointi', 'url', x.external_url || ''],
+            ['keyHash', 'Server maxfiy kalitining SHA-256 hashi (64 hex)', 'text', ''],
+          ] : []),
           [
             'base',
             'Joriy tahrir',
@@ -329,10 +333,9 @@ async function catalogEditor(go) {
         ],
         'Saqlash',
         async (v) => {
-          await api('owner/catalog', {
-            ...v,
-            package: x.package_digest || null,
-          });
+          const {url,keyHash,...record} = v;
+          if (external && !/^[a-f0-9]{64}$/.test(keyHash)) throw Error('64 belgili SHA-256 hash kiriting, maxfiy kalitni emas.');
+          await api('owner/catalog', {...record, package: external ? null : x.package_digest || null, ...(external ? {external:{url,keyHash}} : {})});
           await catalogEditor(go);
         },
       ),
@@ -366,12 +369,15 @@ async function catalogEditor(go) {
   };
   sheet(
     'Katalog nashrlari',
-    btn('Qoralama yaratish', () => edit()),
+    btn('Imzolangan paket qoralamasi', () => edit()),
+    btn('Tashqi Web mahsulot qo‘shish', () => edit({}, true)),
+    el('p', {class:'muted'}, 'Tashqi mahsulot serveri SysOne ruxsatini tekshirishi shart. Kalitning o‘zi emas, SHA-256 hashi kiritiladi.'),
     el('label', {}, 'Imzolangan paket papkasini qo‘shish', upload),
     list(
       d.items.map((x) =>
         item(x.name, x.state + ' · v' + x.revision + ' · ' + x.price + ' SB', [
           btn('Tahrir / qaytarish', () => edit(x)),
+          ...(x.state === 'live' && d.items.find(r => r.product === x.product && r.state !== 'draft') === x ? [btn('Katalogdan yashirish', () => sheet('Mahsulot yashirilsinmi?', btn('Tasdiqlash', async () => { await api('owner/catalog', {product:x.product, name:x.name, about:x.about, kind:x.kind, price:x.price, base:d.items.find(r => r.product === x.product).revision, state:'hidden'}); await catalogEditor(go); }))) ] : []),
         ]),
       ),
     ),

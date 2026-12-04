@@ -102,7 +102,7 @@ export async function platform(
               ? 1500000
               : 65536,
         );
-        if (callback) {
+        if (callback || path === 'external/frame') {
           if (
             !request.headers
               .get('content-type')

@@ -150,7 +150,7 @@ export async function catalog(c) {
       fail(403, 'shell_required');
     const value = hash(str(c.url.searchParams.get('ticket'), 20, 90));
     const row = await db.first(
-      'SELECT k.envelope FROM so_runtime_tickets t JOIN so_packages k ON k.digest=t.package WHERE t.digest=? AND t.session=? AND t.product=? AND t.expires>unixepoch()',
+      'SELECT k.envelope FROM so_runtime_tickets t JOIN so_packages k ON k.digest=t.package JOIN so_catalog e ON e.product=t.product AND e.package_digest=t.package WHERE t.digest=? AND t.session=? AND t.product=? AND t.expires>unixepoch()',
       value,
       c.user.session,
       p,
@@ -160,7 +160,7 @@ export async function catalog(c) {
       owned(user, p),
       family(user, p, 'launch', 0),
       guard(
-        'EXISTS(SELECT 1 FROM so_runtime_tickets WHERE digest=? AND expires>unixepoch())',
+        'EXISTS(SELECT 1 FROM so_runtime_tickets t JOIN so_catalog e ON e.product=t.product AND e.package_digest=t.package WHERE t.digest=? AND t.expires>unixepoch())',
         value,
       ),
       sql('DELETE FROM so_runtime_tickets WHERE digest=?', value),

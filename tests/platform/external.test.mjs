@@ -37,14 +37,27 @@ test('external product publication, purchase and one-time server exchange', asyn
   const issue=()=>ok('external/issue',{product:draft.product},'buyer');
   const redeem=(ticket,k=key,product=draft.product)=>call('external/redeem',{product,ticket,key:k});
   const first=await issue(); assert.equal(first.url,external.url); assert.equal(first.expiresIn,60);
+  const frame = async (ticket, account='buyer', headers={}) => platform(new Request(origin+'/api/v1/external/frame', {method:'POST',headers:{origin,cookie:'sysone_session='+account+'-token','content-type':'application/x-www-form-urlencoded','sec-fetch-site':'same-origin','sec-fetch-dest':'iframe',...headers},body:new URLSearchParams({product:draft.product,ticket})}),'external/frame',db,null,config);
+  const embedded = await frame(first.ticket);
+  assert.equal(embedded.status,200);
+  assert.equal(embedded.headers.get('cache-control'),'private, no-store');
+  assert.match(embedded.headers.get('content-security-policy'),/frame-src https:\/\/products\.example\.com; form-action https:\/\/products\.example\.com; frame-ancestors 'self'/);
+  const html = await embedded.text(); assert.ok(html.includes('method="post"')); assert.ok(html.includes('sandbox="allow-scripts allow-forms allow-same-origin"')); assert.ok(html.includes(first.ticket));
+  assert.equal((await frame(first.ticket,'buyer',{'sec-fetch-dest':'document'})).status,403);
+  assert.equal((await frame(first.ticket,'buyer',{origin:'https://evil.example.com'})).status,403);
+  assert.notEqual((await frame(first.ticket,'stranger')).status,200);
+  assert.equal((await ok('external/status',{product:draft.product},'buyer')).account,'buyer');
+  assert.notEqual((await call('external/status',{product:draft.product},'stranger')).status,200);
+
   assert.equal((await redeem(first.ticket,'0'.repeat(64))).status,403);
   assert.equal((await redeem(first.ticket,key,'other')).status,403);
   assert.equal((await call('external/redeem',{product:draft.product,ticket:first.ticket,key},'buyer')).status,403);
   const success=await redeem(first.ticket); assert.equal(success.status,200); assert.match(success.data.subject,/^[a-f0-9]{64}$/); assert.ok(!JSON.stringify(success.data).includes('buyer'));
   assert.equal((await redeem(first.ticket)).status,403);
+  assert.notEqual((await frame(first.ticket)).status,200);
   const second=await issue(); const parallel=await Promise.all([redeem(second.ticket),redeem(second.ticket)]); assert.equal(parallel.filter(r=>r.status===200).length,1); assert.equal(parallel.find(r=>r.status===200).data.subject,success.data.subject);
   const expired=await issue(); await db.batch([['UPDATE so_external_tickets SET expires=unixepoch()-1 WHERE digest=?',hash(expired.ticket)]]); assert.equal((await redeem(expired.ticket)).status,403);
-  const revoked=await issue(); await db.batch([["UPDATE entitlements SET status='REVOKED' WHERE user_id='buyer'"]]); assert.notEqual((await redeem(revoked.ticket)).status,200);
+  const revoked=await issue(); await db.batch([["UPDATE entitlements SET status='REVOKED' WHERE user_id='buyer'"]]); assert.notEqual((await redeem(revoked.ticket)).status,200); assert.notEqual((await call('external/status',{product:draft.product},'buyer')).status,200);
   await db.batch([["UPDATE entitlements SET status='ACTIVE' WHERE user_id='buyer'"]]);
   const stale=await issue(); await ok('owner/catalog',{...draft,base:1,state:'hidden',external:null},'owner'); assert.equal((await redeem(stale.ticket)).status,403); assert.equal((await call('external/issue',{product:draft.product},'buyer')).status,404);
 });

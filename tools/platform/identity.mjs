@@ -224,8 +224,6 @@ export async function identity(c) {
         'contrast',
         'mute',
         'dnd',
-        'cloud',
-        'discoverable',
         'locale',
       ];
       const set = Object.keys(b);
@@ -247,15 +245,11 @@ export async function identity(c) {
           u,
         ),
       ];
-      if (b.discoverable === true)
-        statements.unshift(
-          guard('NOT EXISTS(SELECT 1 FROM so_children WHERE user_id=?)', u),
-        );
       await db.batch(statements);
     }
     if (method === 'GET' || method === 'POST')
       return db.first(
-        'SELECT locale,motion,contrast,mute,dnd,cloud,discoverable FROM so_preferences WHERE user_id=?',
+        'SELECT locale,motion,contrast,mute,dnd FROM so_preferences WHERE user_id=?',
         u,
       );
   }
