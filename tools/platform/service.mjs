@@ -22,6 +22,7 @@ const routes = [
 export function configuration(env) {
   const size = Number(env.SYSONE_PARTY_SIZE);
   const config = {
+    zeroCost: env.SYSONE_ZERO_COST === '1',
     partySize: Number.isInteger(size) && size >= 2 && size <= 12 ? size : 0,
     oauth: [
       ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? ['google'] : []),
@@ -69,6 +70,8 @@ export async function platform(
   try {
     if (/^(friends|messages|parties|achievements|cloud)(?:\/|$)/.test(path) || ['owner/badge', 'owner/quota'].includes(path))
       return json({ error: 'product_managed_feature' }, 410);
+    if (config?.zeroCost && /^(?:packages(?:\/|$)|owner\/(?:objects(?:\/|$)|package$)|runtime\/(?:token$|document(?:\/|$)))/.test(path))
+      return json({ error: 'package_storage_disabled' }, 503);
     const url = new URL(request.url),
       method = request.method;
     if (path === 'health' && method === 'GET') {

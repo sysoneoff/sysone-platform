@@ -14,6 +14,9 @@ type Context = { params: Promise<{ path: string[] }> };
 async function requestHandler(request: Request, context: Context) {
   const { path } = await context.params;
   const env = getSysOneEnv();
+  if (env.SYSONE_ZERO_COST === '1' && path[0] === 'media') {
+    return Response.json({ error: 'media_storage_disabled' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+  }
   const db = () => requireBinding(env.SYSONE_DB, 'SYSONE_DB');
   const media = () => requireBinding(env.SYSONE_ASSETS, 'SYSONE_ASSETS');
   const store: EditionStore = {
@@ -44,7 +47,7 @@ async function requestHandler(request: Request, context: Context) {
       return result.meta.changes > 0 ? base + 1 : 0;
     },
     mediaInfo: (digest) =>
-      db()
+      env.SYSONE_ZERO_COST === '1' ? Promise.resolve(null) : db()
         .prepare('SELECT mime,bytes FROM project_one_media WHERE digest=?')
         .bind(digest)
         .first<MediaInfo>(),

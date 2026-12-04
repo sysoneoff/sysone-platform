@@ -11,7 +11,7 @@ import { externalSpec } from '../../tools/platform/external.mjs';
 
 test('external product publication, purchase and one-time server exchange', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'sysone-external-'));
-  const db = localDB(dir), config = { factorKey: randomBytes(32).toString('hex') };
+  const db = localDB(dir), config = { factorKey: randomBytes(32).toString('hex'), zeroCost: true };
   t.after(async () => { db.conn.close(); await rm(dir, { recursive:true, force:true }); });
   for (const [id,role] of [['owner','OWNER'],['buyer','USER'],['stranger','USER']]) {
     await db.batch([["INSERT INTO users(id,name,role) VALUES(?,?,?)",id,id,role], ["INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,datetime('now','+1 hour'))",id+'-session',id,hash(id+'-token')]]);

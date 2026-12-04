@@ -272,6 +272,7 @@ export async function catalog(c) {
     if (digest && !digestPattern.test(digest)) fail(400, 'invalid_package');
     const ext = b.external == null ? null : externalSpec(b.external, c.url.origin);
     if (digest && ext) fail(400, 'ambiguous_runtime');
+    if (state === 'live' && digest && config.zeroCost) fail(503, 'package_storage_disabled');
     if (state === 'live' && !digest && !ext) fail(409, 'signed_package_required');
     const ops = [
       access(c, 'catalog.write'),

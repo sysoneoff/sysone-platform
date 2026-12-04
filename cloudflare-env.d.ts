@@ -5,6 +5,7 @@ interface RateLimit {
 interface CloudflareEnv {
   ASSETS: Fetcher;
 
+  SYSONE_ZERO_COST?: string;
   SYSONE_DB?: D1Database;
   SYSONE_ASSETS?: R2Bucket;
   SYSONE_DOWNLOADS?: R2Bucket;
