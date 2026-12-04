@@ -3,6 +3,7 @@ import { passwords } from './passwords.mjs';
 import { consent } from './renewals.mjs';
 import { identity } from './identity.mjs';
 import { catalog } from './catalog.mjs';
+import { external } from './external.mjs';
 import { commerce } from './commerce.mjs';
 import { billing, sandboxClick } from './billing.mjs';
 import { community } from './community.mjs';
@@ -12,6 +13,7 @@ const routes = [
   passwords,
   consent,
   catalog,
+  external,
   commerce,
   billing,
   community,
@@ -74,13 +76,15 @@ export async function platform(
       return json({ service: 'sysone', database: 'ready', schema: 1 });
     }
     const callback = path === 'billing/click' && method === 'POST';
+    const exchange = path === 'external/redeem' && method === 'POST';
+    if (exchange && ['origin','cookie','sec-fetch-site'].some(h => request.headers.has(h))) fail(403, 'server_exchange_required');
     const upload =
       method === 'PUT' && /^owner\/objects\/[0-9a-f]{64}$/.test(path);
     let b = {};
     if (method !== 'GET') {
       if (!['POST', 'PUT'].includes(method) || (method === 'PUT' && !upload))
         fail(405, 'method_not_allowed');
-      if (!callback) {
+      if (!callback && !exchange) {
         if (
           request.headers.get('origin') !== url.origin ||
           ['cross-site', 'same-site'].includes(
@@ -124,7 +128,7 @@ export async function platform(
         }
       }
     }
-    const user = callback ? null : await session(db, reqToken(request)),
+    const user = callback || exchange ? null : await session(db, reqToken(request)),
       ctx = {
         request,
         url,

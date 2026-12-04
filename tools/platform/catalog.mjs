@@ -1,4 +1,5 @@
 import { documentForProduct } from './web-document.mjs';
+import { externalSpec } from './external.mjs';
 import { createPublicKey, verify } from 'node:crypto';
 import {
   asUser,
@@ -112,7 +113,7 @@ export async function catalog(c) {
       p = id(b.product),
       value = token(),
       row = await db.first(
-        "SELECT k.* FROM so_editions e JOIN so_packages k ON k.digest=e.package_digest WHERE e.product=? AND e.state='live' ORDER BY e.revision DESC LIMIT 1",
+        "SELECT k.* FROM so_catalog e JOIN so_packages k ON k.digest=e.package_digest WHERE e.product=? LIMIT 1",
         p,
       );
     if (!row) fail(404, 'package_missing');
@@ -257,7 +258,7 @@ export async function catalog(c) {
     if (method === 'GET')
       return {
         items: await db.all(
-          'SELECT * FROM so_editions ORDER BY rowid DESC LIMIT 100',
+          'SELECT e.*,x.launch_url AS external_url FROM so_editions e LEFT JOIN so_external_products x ON x.product=e.product AND x.revision=e.revision ORDER BY e.rowid DESC LIMIT 100',
         ),
       };
     const p = id(b.product),
@@ -269,7 +270,9 @@ export async function catalog(c) {
       about = str(b.about || '', 0, 4000),
       digest = b.package || null;
     if (digest && !digestPattern.test(digest)) fail(400, 'invalid_package');
-    if (state === 'live' && !digest) fail(409, 'signed_package_required');
+    const ext = b.external == null ? null : externalSpec(b.external, c.url.origin);
+    if (digest && ext) fail(400, 'ambiguous_runtime');
+    if (state === 'live' && !digest && !ext) fail(409, 'signed_package_required');
     const ops = [
       access(c, 'catalog.write'),
       guard(
@@ -309,6 +312,7 @@ export async function catalog(c) {
       ),
       audit(u, 'catalog.' + state, p + '/' + rev),
     );
+    if (ext) ops.push(sql('INSERT INTO so_external_products VALUES(?,?,?,?)', p, rev, ext.url, ext.keyHash));
     await db.batch(ops);
     return { product: p, revision: rev, state };
   }
@@ -357,7 +361,7 @@ export async function catalog(c) {
       p = id(pkg[1]);
     await db.batch([owned(user, p), family(user, p, 'launch', 0)]);
     const row = await db.first(
-      "SELECT k.* FROM so_editions e JOIN so_packages k ON k.digest=e.package_digest WHERE e.product=? AND e.state='live' ORDER BY e.revision DESC LIMIT 1",
+      "SELECT k.* FROM so_catalog e JOIN so_packages k ON k.digest=e.package_digest WHERE e.product=? LIMIT 1",
       p,
     );
     if (!row) fail(404, 'package_missing');

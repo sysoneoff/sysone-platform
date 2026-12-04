@@ -18,6 +18,7 @@ export function localDB(dir) {
     'schema.sql',
     'migrations/project_one_design.sql',
     'migrations/project_one_platform.sql',
+    'migrations/project_one_external.sql',
   ]) {
     const script = readFileSync(path.join(root, 'database', name), 'utf8');
     conn.exec('BEGIN IMMEDIATE');

@@ -64,14 +64,14 @@ export async function commerce(c) {
   if (path === 'catalog' && method === 'GET')
     return {
       items: await db.all(
-        'SELECT product,revision,name,about,kind,price,package_digest IS NOT NULL AS installable FROM so_catalog ORDER BY name COLLATE NOCASE',
+        `SELECT product,revision,name,about,kind,price,package_digest IS NOT NULL AS installable,CASE WHEN EXISTS(SELECT 1 FROM so_external_products x WHERE x.product=so_catalog.product AND x.revision=so_catalog.revision) THEN 'external/web' ELSE (SELECT k.runtime FROM so_packages k WHERE k.digest=so_catalog.package_digest) END AS runtime FROM so_catalog ORDER BY name COLLATE NOCASE`,
       ),
     };
   if (path === 'library' && method === 'GET') {
     asUser(c);
     return {
       items: await db.all(
-        `SELECT e.product_id AS product,COALESCE(c.name,p.name) AS name,e.starts_at,c.revision,c.price,c.about,COALESCE(c.kind,p.kind) AS kind,c.package_digest IS NOT NULL AS installable,(SELECT k.runtime FROM so_packages k WHERE k.digest=c.package_digest) AS runtime FROM entitlements e JOIN products p ON p.id=e.product_id LEFT JOIN so_catalog c ON c.product=p.id WHERE e.user_id=? AND ${active} ORDER BY e.starts_at DESC`,
+        `SELECT e.product_id AS product,COALESCE(c.name,p.name) AS name,e.starts_at,c.revision,c.price,c.about,COALESCE(c.kind,p.kind) AS kind,c.package_digest IS NOT NULL AS installable,CASE WHEN EXISTS(SELECT 1 FROM so_external_products x WHERE x.product=c.product AND x.revision=c.revision) THEN 'external/web' ELSE (SELECT k.runtime FROM so_packages k WHERE k.digest=c.package_digest) END AS runtime FROM entitlements e JOIN products p ON p.id=e.product_id LEFT JOIN so_catalog c ON c.product=p.id WHERE e.user_id=? AND ${active} ORDER BY e.starts_at DESC`,
         u,
       ),
     };

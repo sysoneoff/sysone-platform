@@ -47,6 +47,7 @@ try {
     'database/schema.sql',
     'database/migrations/project_one_design.sql',
     'database/migrations/project_one_platform.sql',
+    'database/migrations/project_one_external.sql',
   ]) {
     const result = await invoke([
       'd1',
