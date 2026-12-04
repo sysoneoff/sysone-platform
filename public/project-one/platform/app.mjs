@@ -18,6 +18,7 @@ import { boot, loadDesign, asset, showWallpaper, updateNativeIcon } from './desi
 import { screen, detail, stopMusic } from './screens.mjs';
 import { owner } from './owner.mjs';
 import { cue } from './sound.mjs';
+import { carouselOffset, startScene } from './scene.mjs';
 const retired = new Set(['friends', 'achievements', 'cloud', 'music']);
 const brand = () => state.edition?.brand.name || 'SYSONE';
 const info = {
@@ -92,6 +93,7 @@ function center() {
 }
 function shell(name) {
   const t = $('#headerTools');
+  document.querySelector('header > .topProfile')?.remove();
   t.replaceChildren(
     ...(state.me?.localStaging
       ? [el('span', { class: 'stageName' }, 'Mahalliy sinov')]
@@ -104,10 +106,13 @@ function shell(name) {
         el('span', { class: 'label' }, state.me?.profile?.name || tr('guest')),
       ],
       profileMenu,
-      { ariaLabel: 'Profil' },
+      { ariaLabel: 'Profil', class: 'topProfile' },
     ),
     el('time', { class: 'clock' }),
   );
+  const left = $('#homeBrand');
+  if (name === 'home') left.after(t.querySelector('.topProfile'));
+  else { const previous = document.querySelector('header > .topProfile'); if (previous) previous.remove(); }
   const tick = () => {
     const clock = $('.clock');
     if (clock)
@@ -132,14 +137,16 @@ function shell(name) {
       ),
     ),
   );
+  const entry = ['welcome', 'profiles'].includes(name);
+  document.body.dataset.route = name;
   nav.hidden =
-    name === 'welcome' ||
+    entry ||
     name === 'signin' ||
     (name === 'home' && state.edition?.layout.hidden.includes('navigation'));
   document.querySelector('header').hidden =
-    name === 'home' && state.edition?.layout.header === false;
+    entry || (name === 'home' && state.edition?.layout.header === false);
   $('#footer').hidden =
-    name === 'home' && state.edition?.layout.footer === false;
+    entry || (name === 'home' && state.edition?.layout.footer === false);
   $('#footer').replaceChildren(
     el(
       'span',
@@ -153,124 +160,97 @@ function shell(name) {
   );
 }
 function home(main) {
-  const system = (state.edition?.experience?.tiles || ['store', 'library', 'support']).filter((k) => !retired.has(k));
-  if (!system.length) system.push('store');
+  const system = (state.edition?.experience?.tiles || ['store','library','apps','games','support']).filter((k) => !retired.has(k) && k !== 'home');
+  const keys = [...new Set(['store','library', ...system])];
   const items = [
-    ...state.lib.map((p) => ({
-      k: p.product,
-      title: p.name,
-      icon: p.kind === 'GAME' ? 'games' : 'apps',
-      product: p,
-    })),
-    ...system.map((k) => ({ k, title: label(k), icon: routeIcon[k] })),
+    ...keys.slice(0,2).map(k => ({k,title:label(k),icon:routeIcon[k]})),
+    ...state.lib.map(p => ({k:p.product,title:p.name,icon:p.kind === 'GAME' ? 'games' : 'apps',product:p})),
+    ...keys.slice(2).map(k => ({k,title:label(k),icon:routeIcon[k] || k})),
   ];
   state.index = Math.max(0, Math.min(state.index, items.length - 1));
-  const rail = el('div', {
-      class: 'rail',
-      role: 'group',
-      ariaLabel: 'Karusel',
-    }),
-    hero = el('section', { class: 'hero', 'aria-live': 'polite' });
-  const tiles = items.map((x, i) => {
-    const n = btn(
-      [glyph(x.icon), el('span', {}, x.title)],
-      () => (i === state.index ? activate() : select(i, true)),
-      { class: 'tile', ariaLabel: x.title },
-    );
-    n.dataset.tone = String(i % 4);
-    const cover = x.product && asset(state.edition?.products.find((p) => p.id === x.k)?.cover);
+  const rail = el('div', { class:'rail', role:'group', ariaLabel:'Karusel' });
+  const mask = el('div', { class:'rail-mask' }, rail);
+  const title = el('h1', { class:'selectedTitle', 'aria-live':'polite' });
+  const summary = el('div', { class:'selectionSummary' });
+  const consoleRow = el('section', { class:'consoleRow' }, title, mask, summary);
+  main.append(consoleRow);
+  showWallpaper();
+  const tiles = items.map((x,i) => {
+    const tile = btn([glyph(x.icon), el('span',{},x.title)], () => i === state.index ? activate() : select(i,true), {class:'tile',ariaLabel:x.title});
+    tile.dataset.tone = String(i % 4);
+    const cover = x.product && asset(state.edition?.products.find(p => p.id === x.k)?.cover);
     if (cover) {
-      n.classList.add('covered');
-      n.style.backgroundImage = 'linear-gradient(0deg,#06101cd9,transparent 72%),url("' + cover + '")';
+      tile.classList.add('covered');
+      tile.style.backgroundImage = 'linear-gradient(0deg,#06101ce6,transparent 65%),url("' + cover + '")';
     }
-    rail.append(n);
-    return n;
+    rail.append(tile);
+    return tile;
   });
-  const mask = el('div', { class: 'rail-mask' }, rail),
-    facts = el('div', { class: 'homeFacts' }),
-    layout = state.edition?.layout;
-  main.append(mask, hero, facts);
-  if (state.me?.profile && layout?.meta !== false) {
-    for (const [count, title, route] of [
-      [state.lib.length, 'Kutubxona', 'library'],
-      [state.facts?.unread, 'O‘qilmagan', 'notifications'],
-      [state.facts?.balance, 'SB', 'wallet'],
-    ])
-      if (count > 0)
-        facts.append(btn(String(count) + ' ' + title, () => go(route)));
-  }
-  for (const [key, node] of [
-    ['rail', mask],
-    ['hero', hero],
-    ['facts', facts],
-  ]) {
-    node.hidden = !!layout?.hidden.includes(key);
-    node.style.order = String(layout?.blocks.indexOf(key) ?? 0);
-  }
-  if (layout?.tiles === 'wide') main.classList.add('wideTiles');
   function activate() {
     const x = items[state.index];
     cue('confirm');
-    return x.product ? detail(x.product, go) : go(x.k);
+    return x.product ? detail(x.product,go) : go(x.k);
   }
-  function select(i, focus = false) {
+  function position() {
+    const active = tiles[state.index];
+    const {anchor,offset} = carouselOffset(mask.clientWidth, active.offsetWidth, active.offsetLeft);
+    title.style.left = anchor + 'px';
+    summary.style.paddingLeft = anchor + 'px';
+    rail.style.transform = 'translate3d(' + offset + 'px,0,0)';
+  }
+  function select(i,focus=false) {
+    if (i < 0 || i >= items.length) return;
     state.index = i;
     const x = items[i];
-    tiles.forEach((t, j) => {
-      t.classList.toggle('active', j === i);
-      t.tabIndex = j === i ? 0 : -1;
-      t.setAttribute('aria-pressed', j === i ? 'true' : 'false');
+    tiles.forEach((t,j) => {
+      t.classList.toggle('active',j===i);
+      t.tabIndex = j===i ? 0 : -1;
+      t.setAttribute('aria-pressed',String(j===i));
     });
-    const dx = tiles[i].offsetLeft - tiles[0].offsetLeft;
-    rail.style.transform = 'translateX(-' + dx + 'px)';
-    hero.replaceChildren(
-      el(
-        'span',
-        { class: 'eyebrow' },
-        x.product ? brand() : meta[x.k] || brand(),
-      ),
-      el('h1', {}, x.title),
-      el('p', {}, x.product?.about || info[x.k] || ''),
-      btn([glyph('arrow'), state.edition?.copy?.open || tr('open')], activate, {
-        class: 'primary',
-      }),
-    );
-    const product = x.product && state.edition?.products.find((v) => v.id === x.k);
-    showWallpaper(state.edition?.layout.wallMode === 'product' ? product?.wallpaper || '' : '');
-    if (focus) tiles[i].focus({ preventScroll: true });
+    title.textContent = x.title;
+    summary.replaceChildren(el('span',{}, x.product ? (x.product.about || '') : (info[x.k] || '')),btn(tr('open'),activate,{class:'railOpen'}));
+    position();
+    if(focus) tiles[i].focus({preventScroll:true});
   }
   select(state.index);
-  state.move = (dir) => {
-    select(Math.max(0, Math.min(items.length - 1, state.index + dir)), true);
-    cue('focus');
+  state.move = dir => {
+    const next = Math.max(0,Math.min(items.length-1,state.index+dir));
+    if(next !== state.index) { select(next,true); cue('focus'); }
   };
-  state.resize = () => select(state.index);
+  state.resize = position;
+  let touchX = null, touchY = null;
+  mask.addEventListener('touchstart',e=>{ touchX=e.changedTouches[0].clientX; touchY=e.changedTouches[0].clientY; },{passive:true});
+  mask.addEventListener('touchend',e=>{
+    const dx=e.changedTouches[0].clientX-touchX,dy=e.changedTouches[0].clientY-touchY;
+    if(touchX !== null && Math.abs(dx)>38 && Math.abs(dx)>Math.abs(dy)) state.move?.(dx<0?1:-1);
+    touchX=touchY=null;
+  },{passive:true});
 }
 function welcome(main) {
-  main.append(
-    el(
-      'section',
-      { class: 'welcome' },
-      el('img', { class: 'mark', src: $('#brandLogo').src, alt: '' }),
-      el(
-        'span',
-        { class: 'eyebrow' },
-        state.edition?.brand.line || 'Project One',
-      ),
-      el('h1', {}, tr('welcome')),
-      el(
-        'p',
-        {},
-        'Kutubxona va Bucks hisobingizga SysOne ID orqali kiring.',
-      ),
-      el(
-        'div',
-        { class: 'actions' },
-        btn([glyph('profile'), el('span', {}, tr('signin'))], () => go('signin'), { class: 'profileChoice primary' }),
-        btn([glyph('home'), el('span', {}, 'Mehmon sifatida kirish')], () => go('home'), { class: 'profileChoice' }),
-      ),
-    ),
-  );
+  const start = btn(el('img',{src:$('#brandLogo').src,alt:brand()}),()=>{
+    cue('confirm');
+    go('profiles');
+  },{class:'continueOrb',ariaLabel:'Davom etish'});
+  main.append(el('section',{class:'entryScreen'},
+    el('p',{class:'entryPrompt'},'Davom etish uchun SysOne tugmasini bosing'),
+    start,
+    el('span',{class:'entryHint'},'Enter / A')
+  ));
+  start.focus({preventScroll:true});
+}
+function profiles(main) {
+  const p = state.me?.profile;
+  const choices = p ? [[p.name,'profile',()=>go('home')],['Hisobni boshqarish','settings',()=>go('settings')]]
+    : [[tr('signin'),'profile',()=>go('signin')],[tr('guest'),'home',()=>go('home')]];
+  const row = el('div',{class:'profileRow'});
+  const buttons=choices.map(([name,icon,action])=>btn([el('span',{class:'profileOrb'},glyph(icon)),el('span',{},name)],()=>{cue('profile');return action()},{class:'roundProfile'}));
+  row.append(...buttons);
+  main.append(el('section',{class:'entryScreen profilesScreen'},el('h1',{},tr('welcome')),row));
+  buttons[0]?.focus({preventScroll:true});
+  state.move = dir => {
+    const index=buttons.indexOf(document.activeElement);
+    buttons[Math.max(0,Math.min(buttons.length-1,index+dir))]?.focus({preventScroll:true});
+  };
 }
 export async function go(name, params = {}) {
   if (retired.has(name)) name = 'home';
@@ -283,7 +263,7 @@ export async function go(name, params = {}) {
   shell(name);
   const main = $('#page');
   main.className =
-    name === 'home' ? 'home' : name === 'welcome' ? 'welcomePage' : '';
+    name === 'home' ? 'home consoleHome' : ['welcome','profiles'].includes(name) ? 'welcomePage' : '';
   main.replaceChildren();
   main.scrollTop = 0;
   if (name === 'home') {
@@ -294,6 +274,7 @@ export async function go(name, params = {}) {
     welcome(main);
     return;
   }
+  if (name === 'profiles') { profiles(main); return; }
   const custom = state.edition?.pages.find((x) => x.id === name);
   const title =
     custom?.title || getNav().find((n) => n.key === name)?.label || label(name);
@@ -365,7 +346,8 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     state.move(e.key === 'ArrowLeft' ? -1 : 1);
   }
-  if (e.key === 'Escape' && state.route !== 'home') go('home');
+  if (e.key === 'Escape' && state.route === 'profiles') go('welcome');
+  else if (e.key === 'Escape' && state.route !== 'home' && state.route !== 'welcome') go('home');
 });
 window.addEventListener('resize', () => state.resize?.());
 window.chrome?.webview?.addEventListener('message', (e) => {
@@ -429,6 +411,7 @@ window.addEventListener(
   },
   { once: true },
 );
+startScene($('#particles'));
 await boot(async () => {
   await Promise.all([
     loadDesign(),
@@ -449,7 +432,7 @@ if (!state.online) {
       btn('Qayta ulanish', () => location.reload()),
     ),
   );
-} else await go(state.me?.profile ? 'home' : 'welcome');
+} else await go('welcome');
 });
 
 if ('serviceWorker' in navigator)

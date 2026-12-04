@@ -1,0 +1,77 @@
+// A single lightweight, original SysOne particle scene; no remote media or GPU shaders.
+export function carouselOffset(viewport, cardWidth, cardLeft) {
+  const anchor = Math.max(12, Math.min(viewport * .18, viewport - cardWidth - 12));
+  return { anchor, offset: anchor - cardLeft };
+}
+export function startScene(canvas) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d', { alpha: true });
+  if (!ctx) return;
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let width = 0, height = 0, scale = 1, last = 0, time = 0, frame = 0;
+  const points = Array.from({ length: 88 }, (_, i) => ({
+    x: Math.random(), y: Math.random(), depth: Math.random(),
+    phase: Math.random() * Math.PI * 2, warm: i % 6 === 0,
+  }));
+  function sprite(warm) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d');
+    const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    const rgb = warm ? '246,218,173' : '174,214,255';
+    r.addColorStop(0, 'rgba(' + rgb + ',1)');
+    r.addColorStop(.22, 'rgba(' + rgb + ',.8)');
+    r.addColorStop(1, 'rgba(' + rgb + ',0)');
+    g.fillStyle = r;
+    g.fillRect(0, 0, 64, 64);
+    return c;
+  }
+  const sprites = [sprite(false), sprite(true)];
+  function resize() {
+    width = canvas.clientWidth; height = canvas.clientHeight;
+    scale = Math.min(1.25, window.devicePixelRatio || 1, 1600 / Math.max(1,width));
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  }
+  function draw() {
+    ctx.clearRect(0, 0, width, height);
+    for (const p of points) {
+      const x = ((p.x + time * (.006 + p.depth * .012)) % 1.16 - .08) * width;
+      const band = .69 - .19 * Math.sin(x / Math.max(1,width) * 2.4);
+      const y = (band + (p.y - .5) * (.16 + p.depth * .53) + .022 * Math.sin(time * .45 + p.phase)) * height;
+      const radius = 1.2 + Math.pow(p.depth, 5) * 22;
+      ctx.globalAlpha = (.25 + .6 * (1 - p.depth)) * (.75 + .25 * Math.sin(time * .7 + p.phase));
+      ctx.drawImage(sprites[Number(p.warm)], x-radius, y-radius, radius*2, radius*2);
+    }
+    ctx.globalAlpha = 1;
+  }
+  function reduced() {
+    return motion.matches || document.body.classList.contains('reduced') ||
+      localStorage.getItem('so-motion') === '1';
+  }
+  function tick(now) {
+    frame = 0;
+    if (document.hidden) return;
+    const paused = reduced() || document.querySelector('#productRuntime');
+    if (!paused && now - last >= 33) {
+      time += Math.min(.05, (now - last) / 1000 || 0);
+      last = now; draw();
+    }
+    if (!paused) frame = requestAnimationFrame(tick);
+  }
+  function sync() {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0; last = performance.now();
+    resize(); draw();
+    if (!document.hidden && !reduced() && !document.querySelector('#productRuntime'))
+      frame = requestAnimationFrame(tick);
+  }
+  window.addEventListener('resize', sync);
+  document.addEventListener('visibilitychange', sync);
+  motion.addEventListener('change', sync);
+  new MutationObserver(sync).observe(document.body, {attributes:true,attributeFilter:['class']});
+  // Runtime is mounted/unmounted directly under body; resume after returning from a product.
+  new MutationObserver(sync).observe(document.body, {childList:true});
+  sync();
+}
