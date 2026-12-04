@@ -760,3 +760,36 @@ dialog .list {
 .workspace [hidden] {
   display: none !important;
 }
+
+/* Project One — layered console shell, low-cost compositor transitions. */
+#wall { z-index: 0; overflow: hidden; pointer-events: none; }
+.workspace { position: relative; z-index: 1; }
+.wallScene { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0; transition: opacity 450ms ease; }
+.wallScene.current { opacity: 1; }
+#boot { background: #000; transition: opacity 320ms ease; }
+#boot img { width: min(307px, 47vw, 46vh); }
+#boot span { margin-top: 12px; letter-spacing: .12em; font-size: .72rem; }
+#boot.bootExit { opacity: 0; pointer-events: none; }
+@keyframes consoleEnter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes consoleHero { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes consoleSheet { from { opacity: 0; transform: translateY(16px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+header button, nav button, footer button, .actions button, .primary { transition: background-color var(--motion), color var(--motion), border-color var(--motion), box-shadow var(--motion); }
+#navigation button { padding: .76em 1.3em; }
+#navigation .active { background: #e4efff24; font-weight: 650; }
+.rail { transition-timing-function: cubic-bezier(.22,.61,.36,1); }
+.tile { flex-shrink: 0; transition: border-color var(--motion), box-shadow var(--motion); }
+.tile.covered { background-size: cover; background-position: center; }
+.tile.covered::before, .tile.covered::after { display: none; }
+.tile.covered .glyph { opacity: .8; width: 28%; height: 28%; }
+.tile.active { box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--focus), 0 8px 24px #0006; }
+.hero > * { animation: consoleHero 240ms ease both; }
+.pageHead, .pane, .welcome { animation: consoleEnter 300ms ease both; }
+dialog[open] { animation: consoleSheet 240ms ease both; }
+main.welcomePage { align-items: center; justify-content: center; }
+.welcome { margin: 0; text-align: center; max-width: min(760px,100%); }
+.welcome .mark { width: clamp(80px, 13vh, 128px); }
+.welcome p { margin-inline: auto; }
+.welcome .actions { justify-content: center; gap: clamp(16px, 3vw, 44px); }
+.profileChoice { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .8em; min-width: 132px; min-height: 132px; padding: 1em; border-radius: 24px; }
+.profileChoice .glyph { width: 3.4em; height: 3.4em; }
+@media (max-height: 500px) { .profileChoice { min-height: 76px; } .profileChoice .glyph { width: 1.8em; height: 1.8em; } .welcome .mark { width: 54px; } }

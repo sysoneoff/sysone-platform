@@ -14,7 +14,7 @@ import {
   api,
   refresh,
 } from './ui.mjs';
-import { boot, loadDesign, asset, updateNativeIcon } from './design.mjs';
+import { boot, loadDesign, asset, showWallpaper, updateNativeIcon } from './design.mjs';
 import { screen, detail, stopMusic } from './screens.mjs';
 import { owner } from './owner.mjs';
 import { cue } from './sound.mjs';
@@ -39,7 +39,7 @@ const getNav = () =>
     ? state.edition.nav
         .filter((n) => n.visible && !retired.has(n.id))
         .map((n) => ({ key: n.id, label: n.label, icon: n.icon }))
-    : [{ key: 'home' }, { key: 'store' }, { key: 'library' }];
+    : ['home', 'store', 'library', 'apps', 'games'].map((key) => ({ key }));
 function label(k) {
   return k === 'owner'
     ? 'Owner Center'
@@ -178,6 +178,11 @@ function home(main) {
       { class: 'tile', ariaLabel: x.title },
     );
     n.dataset.tone = String(i % 4);
+    const cover = x.product && asset(state.edition?.products.find((p) => p.id === x.k)?.cover);
+    if (cover) {
+      n.classList.add('covered');
+      n.style.backgroundImage = 'linear-gradient(0deg,#06101cd9,transparent 72%),url("' + cover + '")';
+    }
     rail.append(n);
     return n;
   });
@@ -230,17 +235,8 @@ function home(main) {
         class: 'primary',
       }),
     );
-    if (x.product && state.edition?.layout.wallMode === 'product') {
-      const product = state.edition.products.find((v) => v.id === x.k);
-      const wall = asset(product?.wallpaper);
-      if (wall)
-        $('#wall').style.backgroundImage =
-          'linear-gradient(100deg,#041022dc,#07182d40),url("' + wall + '")';
-    } else if (
-      state.edition?.layout.wallMode !== 'plain' &&
-      !state.edition?.layout.wallpaper
-    )
-      $('#wall').style.backgroundImage = '';
+    const product = x.product && state.edition?.products.find((v) => v.id === x.k);
+    showWallpaper(state.edition?.layout.wallMode === 'product' ? product?.wallpaper || '' : '');
     if (focus) tiles[i].focus({ preventScroll: true });
   }
   select(state.index);
@@ -270,14 +266,15 @@ function welcome(main) {
       el(
         'div',
         { class: 'actions' },
-        btn(tr('signin'), () => go('signin'), { class: 'primary' }),
-        btn('Mehmon sifatida kirish', () => go('home')),
+        btn([glyph('profile'), el('span', {}, tr('signin'))], () => go('signin'), { class: 'profileChoice primary' }),
+        btn([glyph('home'), el('span', {}, 'Mehmon sifatida kirish')], () => go('home'), { class: 'profileChoice' }),
       ),
     ),
   );
 }
 export async function go(name, params = {}) {
   if (retired.has(name)) name = 'home';
+  if (name !== 'home') showWallpaper();
   close();
   const load = ++state.sequence;
   state.route = name;
@@ -440,7 +437,6 @@ await boot(async () => {
       state.me = null;
     }),
   ]);
-});
 updateNativeIcon();
 if (!state.online) {
   shell('welcome');
@@ -451,10 +447,10 @@ if (!state.online) {
         'Internet yoki mahalliy server ulanishini tekshiring.',
       ),
       btn('Qayta ulanish', () => location.reload()),
-      btn('Mahalliy musiqa', () => go('music')),
     ),
   );
 } else await go(state.me?.profile ? 'home' : 'welcome');
+});
 
 if ('serviceWorker' in navigator)
   navigator.serviceWorker.register('./sw.js').catch(() => {});
