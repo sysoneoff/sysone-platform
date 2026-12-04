@@ -65,19 +65,7 @@ export async function community(c) {
       "SELECT key,locale,MAX(version) AS version FROM content_entries WHERE published=1 AND key LIKE 'guide.%' AND key LIKE ? ESCAPE '\\' GROUP BY key,locale LIMIT 20",
       pattern,
     );
-    let people = [];
-    if (u)
-      people = await db.all(
-        `SELECT t.id,t.name FROM users t JOIN so_preferences p ON p.user_id=t.id AND p.discoverable=1 WHERE t.id<>? AND t.name LIKE ? ESCAPE '\' AND NOT EXISTS(SELECT 1 FROM so_children WHERE user_id IN (?,t.id)) AND NOT EXISTS(SELECT 1 FROM so_blocks WHERE (actor=? AND other=t.id) OR (other=? AND actor=t.id)) LIMIT 20`.replace(
-          "ESCAPE ''",
-          "ESCAPE '\\'",
-        ),
-        u,
-        pattern,
-        u,
-        u,
-        u,
-      );
+    const people = []; // Account discovery is product-managed.
     return { products, guides, people };
   }
   if (path === 'friends') {

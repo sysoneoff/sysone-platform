@@ -48,7 +48,7 @@ async function publish(base, design) {
   });
 }
 const sx = {
-  tiles: ['store', 'library', 'music', 'support'],
+  tiles: ['store', 'library', 'support'],
   labels: {},
   sounds: {},
   bootMs: 1200,
@@ -420,22 +420,7 @@ export async function owner(go) {
   if (has('catalog.write'))
     ops.push(
       btn('Katalog va paketlar', () => catalogEditor(go)),
-      action('Yutuq yaratish', 'owner/badge', [
-        ['id', 'ID'],
-        ['label', 'Nomi'],
-        [
-          'event',
-          'Hodisa',
-          'select',
-          'product.acquired',
-          [
-            ['product.acquired', 'Mahsulot olindi'],
-            ['membership.started', 'A’zolik boshlandi'],
-          ],
-        ],
-        ['threshold', 'Hodisa soni', 'number', 1],
-        ['xp', 'XP', 'number', 0],
-      ]),
+
     );
   if (has('finance.manage'))
     ops.push(
@@ -447,10 +432,6 @@ export async function owner(go) {
       action('Xaridni qaytarish', 'owner/refund', [
         ['order', 'Buyurtma ID'],
         ['reason', 'Sabab'],
-      ]),
-      action('Bulut kvotasi', 'owner/quota', [
-        ['user', 'Akkaunt ID'],
-        ['bytes', 'Bayt', 'number', 0],
       ]),
       action('A’zolik tarifi', 'owner/plan', [
         ['id', 'Tarif ID'],

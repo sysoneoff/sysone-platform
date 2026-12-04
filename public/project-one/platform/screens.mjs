@@ -303,14 +303,6 @@ export async function screen(name, go, params = {}) {
                 }),
               ]),
             ),
-            ...r.people.map((p) =>
-              item(p.name, 'SysOne Connect', [
-                btn('Do‘stlik so‘rovi', async () => {
-                  await api('friends', { user: p.id, action: 'invite' });
-                  notify('So‘rov yuborildi.');
-                }),
-              ]),
-            ),
             ...r.guides.map((p) =>
               item(p.key, p.locale, [btn('Qo‘llanmalar', () => go('support'))]),
             ),
@@ -477,7 +469,7 @@ export async function screen(name, go, params = {}) {
               ['en', 'English'],
             ],
           ],
-          ...['motion', 'contrast', 'mute', 'dnd', 'cloud', 'discoverable'].map(
+          ...['motion', 'contrast', 'mute', 'dnd'].map(
             (k, i) => [
               k,
               [

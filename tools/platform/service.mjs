@@ -5,7 +5,6 @@ import { identity } from './identity.mjs';
 import { catalog } from './catalog.mjs';
 import { commerce } from './commerce.mjs';
 import { billing, sandboxClick } from './billing.mjs';
-import { parties } from './parties.mjs';
 import { community } from './community.mjs';
 import { storage } from './storage.mjs';
 const routes = [
@@ -16,7 +15,6 @@ const routes = [
   commerce,
   billing,
   community,
-  parties,
   storage,
 ];
 export function configuration(env) {
@@ -67,6 +65,8 @@ export async function platform(
   peer = 'local',
 ) {
   try {
+    if (/^(friends|messages|parties|achievements|cloud)(?:\/|$)/.test(path) || ['owner/badge', 'owner/quota'].includes(path))
+      return json({ error: 'product_managed_feature' }, 410);
     const url = new URL(request.url),
       method = request.method;
     if (path === 'health' && method === 'GET') {

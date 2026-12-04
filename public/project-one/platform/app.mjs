@@ -18,13 +18,14 @@ import { boot, loadDesign, asset, updateNativeIcon } from './design.mjs';
 import { screen, detail, stopMusic } from './screens.mjs';
 import { owner } from './owner.mjs';
 import { cue } from './sound.mjs';
+const retired = new Set(['friends', 'achievements', 'cloud', 'music']);
 const brand = () => state.edition?.brand.name || 'SYSONE';
 const info = {
   store: 'SysOne nashr qilgan o‘yin va dasturlarni ko‘ring.',
   library: 'Hisobingizga olingan mahsulotlar va o‘rnatish imkoniyatlari.',
   music: 'Qurilmangizdagi musiqalarni tanlang va navbat bilan tinglang.',
   support: 'Qo‘llanmalarni o‘qing yoki yordam xizmatiga murojaat qiling.',
-  search: 'Katalog, qo‘llanmalar va ochiq profillarni qidiring.',
+  search: 'Katalog va qo‘llanmalarni qidiring.',
   settings: 'Til, ovoz, harakat va maxfiylikni moslang.',
 };
 const meta = {
@@ -36,7 +37,7 @@ const meta = {
 const getNav = () =>
   state.edition
     ? state.edition.nav
-        .filter((n) => n.visible)
+        .filter((n) => n.visible && !retired.has(n.id))
         .map((n) => ({ key: n.id, label: n.label, icon: n.icon }))
     : [{ key: 'home' }, { key: 'store' }, { key: 'library' }];
 function label(k) {
@@ -73,16 +74,12 @@ function center() {
     ? [
         'wallet',
         'notifications',
-        'friends',
-        'achievements',
-        'cloud',
         'family',
         'plans',
         'settings',
-        'music',
         'support',
       ]
-    : ['store', 'search', 'music', 'support', 'signin'];
+    : ['store', 'search', 'support', 'signin'];
   if (state.me?.scopes?.length) allowed.unshift('owner');
   sheet(
     tr('center'),
@@ -156,12 +153,8 @@ function shell(name) {
   );
 }
 function home(main) {
-  const system = state.edition?.experience?.tiles || [
-    'store',
-    'library',
-    'music',
-    'support',
-  ];
+  const system = (state.edition?.experience?.tiles || ['store', 'library', 'support']).filter((k) => !retired.has(k));
+  if (!system.length) system.push('store');
   const items = [
     ...state.lib.map((p) => ({
       k: p.product,
@@ -272,7 +265,7 @@ function welcome(main) {
       el(
         'p',
         {},
-        'Kutubxona, Bucks va saqlanmalaringizga SysOne hisobingiz orqali kiring.',
+        'Kutubxona va Bucks hisobingizga SysOne ID orqali kiring.',
       ),
       el(
         'div',
@@ -284,6 +277,7 @@ function welcome(main) {
   );
 }
 export async function go(name, params = {}) {
+  if (retired.has(name)) name = 'home';
   close();
   const load = ++state.sequence;
   state.route = name;
