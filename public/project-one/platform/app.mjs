@@ -18,7 +18,7 @@ import { boot, loadDesign, asset, showWallpaper, updateNativeIcon } from './desi
 import { screen, detail, stopMusic } from './screens.mjs';
 import { owner } from './owner.mjs';
 import { cue } from './sound.mjs';
-import { carouselOffset, startScene, homeProducts, wheelPixels, isConsoleRoute, railLift, libraryStatus } from './scene.mjs';
+import { carouselOffset, startScene, homeProducts, wheelPixels, isConsoleRoute, railLift, libraryStatus, SHELL_MOTION, shellBoxTransform } from './scene.mjs';
 const homeRoutes = new Set(['home','apps','games']);
 let inventory = { account: null, ids: [] }, inventoryRequest = 0;
 function requestInventory() {
@@ -99,72 +99,85 @@ function center() {
     ),
   );
 }
+// Stable shell nodes retain focus and active-state transitions between screens.
+const shellSelector = '[data-shell-key]';
+let shellAnimations = [];
+function shellReduced() {
+  return matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    document.body.classList.contains('reduced') || localStorage.getItem('so-motion') === '1';
+}
+function shellSnapshot() {
+  return new Map([...document.querySelectorAll(shellSelector)].map(n=>[n.dataset.shellKey,n.getBoundingClientRect()]));
+}
+function animateShell(before) {
+  shellAnimations.forEach(a=>a.cancel());
+  shellAnimations = [];
+  if (shellReduced()) return;
+  for (const node of document.querySelectorAll(shellSelector)) {
+    const transform = shellBoxTransform(before.get(node.dataset.shellKey),node.getBoundingClientRect());
+    if (!transform || typeof node.animate !== 'function') continue;
+    const {dx,dy,sx,sy} = transform;
+    shellAnimations.push(node.animate([
+      {transformOrigin:'0 0',transform:'translate('+dx+'px,'+dy+'px) scale('+sx+','+sy+')'},
+      {transformOrigin:'0 0',transform:'translate(0px,0px) scale(1,1)'}
+    ],SHELL_MOTION));
+  }
+}
 function shell(name) {
-  const t = $('#headerTools');
-  document.querySelector('header > .topProfile')?.remove();
-  t.replaceChildren(
-    ...(state.me?.localStaging
-      ? [el('span', { class: 'stageName' }, 'Mahalliy sinov')]
-      : []),
-    btn(glyph('search'), () => go('search'), { ariaLabel: tr('search') }),
-    btn(glyph('studio'), center, { ariaLabel: tr('center') }),
-    btn(
-      [
-        glyph('profile'),
-        el('span', { class: 'label' }, state.me?.profile?.name || tr('guest')),
-      ],
-      profileMenu,
-      { ariaLabel: 'Profil', class: 'topProfile' },
-    ),
-    el('time', { class: 'clock' }),
-  );
+  const before = shellSnapshot();
+  const t = $('#headerTools'), nav = $('#navigation'), footer = $('#footer');
+  const profileName = state.me?.profile?.name || tr('guest');
+  const navItems = getNav();
+  const signature = JSON.stringify([state.locale,state.revision,profileName,Boolean(state.me?.localStaging),navItems]);
   const left = $('#homeBrand');
-  if (isConsoleRoute(name)) left.after(t.querySelector('.topProfile'));
+  left.dataset.shellKey = 'brand';
+  if (shell.signature !== signature) {
+    document.querySelector('header > .topProfile')?.remove();
+    t.replaceChildren(
+      ...(state.me?.localStaging ? [el('span',{class:'stageName'},'Mahalliy sinov')] : []),
+      btn(glyph('search'),()=>go('search'),{ariaLabel:tr('search'),'data-shell-key':'search'}),
+      btn(glyph('studio'),center,{ariaLabel:tr('center'),'data-shell-key':'center'}),
+      btn([glyph('profile'),el('span',{class:'label'},profileName)],profileMenu,
+        {ariaLabel:'Profil',class:'topProfile','data-shell-key':'profile'}),
+      el('time',{class:'clock','data-shell-key':'clock'})
+    );
+    nav.replaceChildren(...navItems.map(n=>btn([glyph(n.icon || routeIcon[n.key]),n.label || label(n.key)],()=>go(n.key),
+      {'data-route-key':n.key,'data-shell-key':'nav:'+n.key})));
+    footer.replaceChildren(
+      el('span',{class:'hint','data-shell-key':'footer-hint'},el('kbd',{},'← →'),' Tanlash · Mouse scroll　',el('kbd',{},'Enter'),' Ochish'),
+      btn([el('kbd',{},'Ctrl K'),' '+tr('center')],center,{'data-shell-key':'footer-center'})
+    );
+    shell.signature = signature;
+  }
+  const profile = document.querySelector('header .topProfile');
+  if (profile) {
+    if (isConsoleRoute(name)) {
+      if (left.nextElementSibling !== profile) left.after(profile);
+    } else if (profile.parentElement !== t) t.insertBefore(profile,t.querySelector('.clock'));
+  }
+  for (const node of nav.querySelectorAll('[data-route-key]')) {
+    const active = node.dataset.routeKey === name;
+    node.classList.toggle('active',active);
+    if (active) node.setAttribute('aria-current','page');
+    else node.removeAttribute('aria-current');
+  }
+  const entry = ['welcome','profiles'].includes(name);
+  document.body.dataset.route = isConsoleRoute(name) ? 'home' : name;
+  document.body.dataset.shellSize = homeRoutes.has(name) ? 'compact' : 'expanded';
+  nav.hidden = entry || name === 'signin' ||
+    (isConsoleRoute(name) && state.edition?.layout.hidden.includes('navigation'));
+  document.querySelector('header').hidden = entry ||
+    (isConsoleRoute(name) && state.edition?.layout.header === false);
+  footer.hidden = entry || (isConsoleRoute(name) && state.edition?.layout.footer === false);
   const tick = () => {
     const clock = $('.clock');
-    if (clock)
-      clock.textContent = new Intl.DateTimeFormat(state.locale, {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      }).format(new Date());
+    if (clock) clock.textContent = new Intl.DateTimeFormat(state.locale,{
+      hour:'2-digit',minute:'2-digit',hour12:false,
+    }).format(new Date());
   };
   tick();
-  if (!shell.timer) shell.timer = setInterval(tick, 20000);
-  const nav = $('#navigation');
-  nav.replaceChildren(
-    ...getNav().map((n) =>
-      btn(
-        [glyph(n.icon || routeIcon[n.key]), n.label || label(n.key)],
-        () => go(n.key),
-        {
-          class: name === n.key ? 'active' : '',
-          'aria-current': name === n.key ? 'page' : null,
-        },
-      ),
-    ),
-  );
-  const entry = ['welcome', 'profiles'].includes(name);
-  document.body.dataset.route = isConsoleRoute(name) ? 'home' : name;
-  nav.hidden =
-    entry ||
-    name === 'signin' ||
-    (homeRoutes.has(name) && state.edition?.layout.hidden.includes('navigation'));
-  document.querySelector('header').hidden =
-    entry || (homeRoutes.has(name) && state.edition?.layout.header === false);
-  $('#footer').hidden =
-    entry || (homeRoutes.has(name) && state.edition?.layout.footer === false);
-  $('#footer').replaceChildren(
-    el(
-      'span',
-      { class: 'hint' },
-      el('kbd', {}, '← →'),
-      ' Tanlash · Mouse scroll　',
-      el('kbd', {}, 'Enter'),
-      ' Ochish',
-    ),
-    btn([el('kbd', {}, 'Ctrl K'), ' ' + tr('center')], center),
-  );
+  if (!shell.timer) shell.timer = setInterval(tick,20000);
+  animateShell(before);
 }
 function home(main, filter = 'home', previousKey = null) {
   const account = state.me?.profile?.id || null;
@@ -284,7 +297,7 @@ function animateRail(before, row) {
   const delta = railLift(before,row.getBoundingClientRect());
   if (Math.abs(delta)<1) return;
   row.animate([{transform:'translateY('+delta+'px)'},{transform:'translateY(0)'}],
-    {duration:460,easing:'cubic-bezier(.22,.75,.22,1)'});
+    SHELL_MOTION);
 }
 function welcome(main) {
   const start = btn(el('img',{src:$('#brandLogo').src,alt:brand()}),()=>{

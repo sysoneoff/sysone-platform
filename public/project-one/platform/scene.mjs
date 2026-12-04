@@ -107,3 +107,13 @@ export function libraryStatus(product, installed, nativeHost) {
   if (nativeHost && product.installable && installed.includes(product.product)) return 'installed';
   return product.installable ? 'not-installed' : 'unavailable';
 }
+
+export const SHELL_MOTION = Object.freeze({duration:460,easing:'cubic-bezier(.22,.75,.22,1)'});
+export function shellBoxTransform(before, after) {
+  if (!before || !after || ![before.left,before.top,before.width,before.height,after.left,after.top,after.width,after.height].every(Number.isFinite) ||
+      before.width <= 0 || before.height <= 0 || after.width <= 0 || after.height <= 0) return null;
+  const dx = before.left - after.left, dy = before.top - after.top;
+  const sx = before.width / after.width, sy = before.height / after.height;
+  if (Math.abs(dx)<.5 && Math.abs(dy)<.5 && Math.abs(sx-1)<.005 && Math.abs(sy-1)<.005) return null;
+  return {dx,dy,sx,sy};
+}

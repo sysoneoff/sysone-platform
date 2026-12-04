@@ -873,3 +873,28 @@ body[data-route="home"] footer {justify-content:flex-end;padding-block:.25em .9e
 .libraryPanel > .primary {margin-top:.9em}
 @media(max-height:520px){.consoleLibrary{padding-top:28px}}
 @media(max-width:650px){.libraryGrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,112px),1fr))}}
+
+/* Persistent shell: final sizes are laid out once, then FLIP interpolates
+   each control from its current visible geometry. No header remount on navigation. */
+#homeBrand img,.continueOrb img {mix-blend-mode:normal}
+#homeBrand {color:#fff;white-space:nowrap}
+body[data-route="home"][data-shell-size="expanded"] header {
+  height:clamp(60px,9vh,104px);padding-inline:var(--gutter);gap:1em;
+}
+body[data-route="home"][data-shell-size="expanded"] .identity {font-size:1.05em;letter-spacing:.13em}
+body[data-route="home"][data-shell-size="expanded"] .topProfile {font-size:1.05em}
+body[data-route="home"][data-shell-size="expanded"] .headerTools {font-size:1.05em}
+body[data-route="home"][data-shell-size="expanded"] #navigation {padding-inline:var(--gutter);min-height:2.8em}
+body[data-route="home"][data-shell-size="expanded"] #navigation button {font-size:1em;padding:.76em 1.3em}
+body[data-route="home"][data-shell-size="expanded"] footer {padding-inline:var(--gutter);padding-block:.6em 1.2em}
+#navigation button {font-weight:550;white-space:nowrap;transition:background-color 240ms ease,color 240ms ease,border-color 240ms ease}
+#navigation .active {font-weight:550}
+#navigation button:not(.active):hover {background:#e4efff14}
+#navigation button:focus-visible {outline-offset:2px}
+@media(max-width:650px),(max-height:450px){
+  body[data-route="home"][data-shell-size="expanded"] header {height:clamp(48px,8vh,64px);padding-inline:18px}
+  body[data-route="home"][data-shell-size="expanded"] .identity {font-size:.92em}
+  body[data-route="home"][data-shell-size="expanded"] .headerTools {font-size:1em}
+  body[data-route="home"][data-shell-size="expanded"] #navigation {padding-inline:18px}
+  body[data-route="home"][data-shell-size="expanded"] #navigation button {font-size:.9em;padding:.58em .95em}
+}

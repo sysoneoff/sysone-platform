@@ -28,8 +28,8 @@ export function useEdition(record) {
   style.setProperty('--radius', d.theme.radius + 'px');
   style.setProperty('--motion', d.theme.motion + 'ms');
   const logo =
-    d.brand.logo === 'asset:symbol'
-      ? '../assets/brand/original.webp'
+    ['asset:symbol','asset:original','asset:glyph'].includes(d.brand.logo)
+      ? '../assets/brand/white.svg'
       : asset(d.brand.logo);
   $('#brandLogo').src = logo;
   $('#brandName').textContent = d.brand.name;
