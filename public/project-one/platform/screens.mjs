@@ -185,12 +185,13 @@ export async function screen(name, go, params = {}) {
         content.push(
           el(
             'a',
-            { class: 'link', href: '/api/auth/' + provider },
-            provider === 'google'
-              ? 'Google orqali kirish'
-              : 'Telegram orqali kirish',
+            { class: provider === 'epic' ? 'link primary epicLogin' : 'link', href: '/api/auth/' + provider },
+            provider === 'epic' ? 'Epic Games orqali kirish / ro‘yxatdan o‘tish'
+              : provider === 'google' ? 'Google orqali kirish' : 'Telegram orqali kirish',
           ),
         );
+    if (window.chrome?.webview && state.me?.oauth?.includes('epic'))
+      content.push(empty('Epic Games orqali kirish','Hozircha sysone.top brauzerida mavjud. Windows Launcher uchun xavfsiz tashqi brauzer orqali kirish integratsiyasi tayyorlanishi kerak.'));
     if (!content.length)
       content.push(
         empty(

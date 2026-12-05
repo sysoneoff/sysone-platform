@@ -591,7 +591,14 @@ if (!state.online) {
       btn('Qayta ulanish', () => location.reload()),
     ),
   );
-} else await go('welcome');
+} else {
+  const url=new URL(location.href), auth=url.searchParams.get('auth');
+  if (auth?.startsWith('epic-')) {
+    url.searchParams.delete('auth');history.replaceState(null,'',url);
+    await go(auth==='epic-success' && state.me?.profile ? 'profiles' : 'signin');
+    if (auth!=='epic-success' || !state.me?.profile) notify(auth==='epic-cancelled'?'Epic orqali kirish bekor qilindi.':'Epic orqali kirish yakunlanmadi. Qayta urinib ko‘ring.');
+  } else await go('welcome');
+}
 });
 
 if ('serviceWorker' in navigator)

@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {epicConfig,epicState,validEpicState,epicAuthorize,epicProfile,EPIC_CALLBACK} from '../../tools/platform/epic-oauth.mjs';
+const env={EPIC_AUTH_ENABLED:'1',EPIC_CLIENT_ID:'test-client-1',EPIC_CLIENT_SECRET:'test-secret-1',EPIC_DEPLOYMENT_ID:'test-deployment'};
+const config=epicConfig(env);
+test('Epic requires explicit enable and complete credentials; state is bound to cookie',()=>{
+ assert.equal(epicConfig({...env,EPIC_AUTH_ENABLED:'0'}),null);
+ assert.equal(epicConfig({...env,EPIC_CLIENT_SECRET:''}),null);
+ const s=epicState();assert.equal(validEpicState(s,s),true);assert.equal(validEpicState(s,epicState()),false);assert.equal(validEpicState(null,s),false);
+ const url=epicAuthorize(config,s);assert.equal(url.origin,'https://www.epicgames.com');assert.equal(url.searchParams.get('redirect_uri'),EPIC_CALLBACK);assert.equal(url.searchParams.get('scope'),'basic_profile');assert.equal(url.searchParams.get('state'),s);assert.ok(!url.href.includes(env.EPIC_CLIENT_SECRET));
+});
+test('Epic code exchange only accepts matching client and provider account',async()=>{
+ const id='a'.repeat(32);
+ const fetcher=async(url,init)=>{
+  if(String(url).endsWith('/token')){
+   assert.equal(init.body.get('grant_type'),'authorization_code');assert.equal(init.body.get('redirect_uri'),EPIC_CALLBACK);assert.equal(init.redirect,'error');
+   return Response.json({client_id:config.clientId,account_id:id,access_token:'test-access',token_type:'bearer'});
+  }
+  assert.equal(new URL(url).searchParams.get('accountId'),id);assert.equal(init.headers.Authorization,'Bearer test-access');
+  return Response.json([{accountId:id,displayName:'QA Player',email:'ignore@example.com'}]);
+ };
+ assert.deepEqual(await epicProfile(config,'one-time-code',fetcher),{providerAccountId:id,name:'QA Player'});
+ await assert.rejects(epicProfile(config,'code',async()=>Response.json({client_id:'wrong',account_id:id,access_token:'test',token_type:'bearer'})));
+ await assert.rejects(epicProfile(config,'code',async()=>new Response('',{status:401})));
+});

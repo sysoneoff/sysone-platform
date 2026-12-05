@@ -4,6 +4,7 @@ import { consent } from './renewals.mjs';
 import { identity } from './identity.mjs';
 import { catalog } from './catalog.mjs';
 import { external } from './external.mjs';
+import { epicConfig } from './epic-oauth.mjs';
 import { multiplayer } from './multiplayer.mjs';
 import { commerce } from './commerce.mjs';
 import { billing, sandboxClick } from './billing.mjs';
@@ -27,6 +28,7 @@ export function configuration(env) {
     zeroCost: env.SYSONE_ZERO_COST === '1',
     partySize: Number.isInteger(size) && size >= 2 && size <= 12 ? size : 0,
     oauth: [
+      ...(epicConfig(env) ? ['epic'] : []),
       ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? ['google'] : []),
       ...(env.TELEGRAM_CLIENT_ID && env.TELEGRAM_CLIENT_SECRET
         ? ['telegram']

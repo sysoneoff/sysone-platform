@@ -14,6 +14,11 @@ interface CloudflareEnv {
   SYSONE_ADMIN_SECRET?: string;
   SYSONE_DESIGN_OWNER_ID?: string;
 
+  EPIC_AUTH_ENABLED?: string;
+  EPIC_CLIENT_ID?: string;
+  EPIC_CLIENT_SECRET?: string;
+  EPIC_DEPLOYMENT_ID?: string;
+
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
 

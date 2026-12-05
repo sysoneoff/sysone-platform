@@ -1,7 +1,7 @@
 import { getSysOneEnv, requireBinding } from "@/lib/server/cloudflare";
 import type { SysOneUser } from "@/lib/server/user-auth";
 
-export type AuthProvider = "GOOGLE" | "TELEGRAM";
+export type AuthProvider = "GOOGLE" | "TELEGRAM" | "EPIC";
 
 export type IdentityProfile = {
   provider: AuthProvider;
