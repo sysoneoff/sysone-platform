@@ -1,0 +1,2 @@
+-- Shared EOS configuration registry. No trusted server secrets or player packets.
+CREATE TABLE IF NOT EXISTS so_multiplayer_products(product TEXT PRIMARY KEY REFERENCES products(id),eos_product_id TEXT NOT NULL UNIQUE,sandbox_id TEXT NOT NULL,deployment_id TEXT NOT NULL UNIQUE,client_id TEXT NOT NULL,protocol TEXT NOT NULL,max_players INTEGER NOT NULL CHECK(max_players BETWEEN 2 AND 64),enabled INTEGER NOT NULL CHECK(enabled IN(0,1)),revision INTEGER NOT NULL CHECK(revision>0),updated_by TEXT NOT NULL REFERENCES users(id),updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);

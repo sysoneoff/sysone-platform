@@ -4,6 +4,7 @@ import { consent } from './renewals.mjs';
 import { identity } from './identity.mjs';
 import { catalog } from './catalog.mjs';
 import { external } from './external.mjs';
+import { multiplayer } from './multiplayer.mjs';
 import { commerce } from './commerce.mjs';
 import { billing, sandboxClick } from './billing.mjs';
 import { community } from './community.mjs';
@@ -14,6 +15,7 @@ const routes = [
   consent,
   catalog,
   external,
+  multiplayer,
   commerce,
   billing,
   community,

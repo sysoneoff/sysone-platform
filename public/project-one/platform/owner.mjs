@@ -378,6 +378,30 @@ async function catalogEditor(go) {
     ),
   );
 }
+async function multiplayerEditor() {
+  const {items}=await api('owner/multiplayer');
+  sheet('SysOne Multiplayer · EOS',el('p',{class:'muted'},'Umumiy EOS konfiguratsiyasi. Hozircha native SDK va haqiqiy ulanish sinovi talab qilinadi. Maxfiy client secret bu yerga kiritilmaydi.'),
+    el('a',{class:'link',href:'https://dev.epicgames.com/portal/',target:'_blank',rel:'noopener noreferrer'},'Epic Developer Portal'),
+    items.length ? list(...items.map(g=>item(g.name,g.configuration ? 'Sozlangan · ulanish tekshirilmagan' : 'Sozlanmagan',[
+      btn('Sozlash',()=>{
+        const c=g.configuration||{};
+        sheet(g.name,form([
+          ['eosProductId','EOS Product ID','text',c.eosProductId||''],
+          ['sandboxId','Sandbox ID','text',c.sandboxId||''],
+          ['deploymentId','Deployment ID','text',c.deploymentId||''],
+          ['clientId','Restricted game Client ID','text',c.clientId||''],
+          ['protocol','Multiplayer protokol versiyasi','text',c.protocol||'1'],
+          ['maxPlayers','O‘yinchilar soni','number',c.maxPlayers||6],
+          ['enabled','SDK konfiguratsiyasini berish','checkbox',c.enabled||false]
+        ],'Saqlash',async v=>{
+          await api('owner/multiplayer',{...v,product:g.product,base:c.revision||0});
+          notify('EOS konfiguratsiyasi saqlandi. Ulanish hali tasdiqlanmagan.');
+          await multiplayerEditor();
+        }));
+      })
+    ]))) : empty('O‘yinlar mavjud emas','Avval GAME turidagi mahsulotni katalogda nashr qiling.'));
+}
+
 export async function owner(go) {
   const me = state.me;
   if (!me?.scopes.length) return empty('Boshqaruv vakolati kerak');
@@ -421,6 +445,7 @@ export async function owner(go) {
   if (has('catalog.write'))
     ops.push(
       btn('Katalog va paketlar', () => catalogEditor(go)),
+      btn('Multiplayer · Epic Online Services', () => multiplayerEditor()),
 
     );
   if (has('finance.manage'))

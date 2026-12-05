@@ -1,0 +1,2 @@
+# Multiplayer phase 1 release
+Additive D1 migration: database/migrations/project_one_multiplayer.sql. Apply to launcher staging only after local test and backup; no production resource creation or binding changes. Then deploy normal OpenNext bundle. Owner Center supports editing public IDs and per-game settings. No credential, EOS SDK, authentication, relay, native game bridge, or live multiplayer is included. Do not describe configuration status as an online service. Disable config distribution by setting enabled=false.

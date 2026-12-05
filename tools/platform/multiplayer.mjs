@@ -1,0 +1,47 @@
+import {asUser,access,checkAccess,owned,family,guard,audit,sql,id,number,limit,fail} from './common.mjs';
+
+const fields=['product','base','eosProductId','sandboxId','deploymentId','clientId','protocol','maxPlayers','enabled'];
+export function multiplayerSpec(b) {
+  if (!b || typeof b!=='object' || Array.isArray(b) || Object.keys(b).some(k=>!fields.includes(k))) fail(400,'invalid_multiplayer_configuration');
+  const identifier=x=>{
+    if(typeof x!=='string'||! /^(?:[A-Za-z0-9][A-Za-z0-9_-]{7,127})$/.test(x)) fail(400,'invalid_eos_identifier');
+    return x;
+  };
+  if(typeof b.enabled!=='boolean'||typeof b.protocol!=='string'||! /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(b.protocol)) fail(400,'invalid_multiplayer_configuration');
+  return {product:id(b.product),base:number(b.base,0,2147483646),eosProductId:identifier(b.eosProductId),sandboxId:identifier(b.sandboxId),deploymentId:identifier(b.deploymentId),clientId:identifier(b.clientId),protocol:b.protocol,maxPlayers:number(b.maxPlayers,2,64),enabled:b.enabled};
+}
+function publicConfig(r) {
+  return {product:r.product,revision:r.revision,provider:'eos',transport:'listen-server-p2p',eosProductId:r.eos_product_id,sandboxId:r.sandbox_id,deploymentId:r.deployment_id,clientId:r.client_id,protocol:r.protocol,maxPlayers:r.max_players,enabled:Boolean(r.enabled),status:'configured',runtimeVerified:false};
+}
+export async function multiplayer(c) {
+  const {path,method,db,b}=c;
+  if(path==='owner/multiplayer') {
+    await checkAccess(c,'catalog.write');
+    if(method==='GET') {
+      const rows=await db.all("SELECT g.product,g.name,m.eos_product_id,m.sandbox_id,m.deployment_id,m.client_id,m.protocol,m.max_players,m.enabled,m.revision FROM so_catalog g LEFT JOIN so_multiplayer_products m ON m.product=g.product WHERE g.kind='GAME' ORDER BY g.name");
+      return {provider:'eos',items:rows.map(r=>({product:r.product,name:r.name,configuration:r.revision?publicConfig(r):null})),runtimeVerified:false};
+    }
+    if(method!=='POST') fail(405,'method_not_allowed');
+    const v=multiplayerSpec(b),u=asUser(c);
+    await db.batch([
+      access(c,'catalog.write'),
+      guard("EXISTS(SELECT 1 FROM so_catalog WHERE product=? AND kind='GAME')",v.product),
+      guard('COALESCE((SELECT revision FROM so_multiplayer_products WHERE product=?),0)=?',v.product,v.base),
+      sql('INSERT INTO so_multiplayer_products(product,eos_product_id,sandbox_id,deployment_id,client_id,protocol,max_players,enabled,revision,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(product) DO UPDATE SET eos_product_id=excluded.eos_product_id,sandbox_id=excluded.sandbox_id,deployment_id=excluded.deployment_id,client_id=excluded.client_id,protocol=excluded.protocol,max_players=excluded.max_players,enabled=excluded.enabled,revision=excluded.revision,updated_by=excluded.updated_by,updated=CURRENT_TIMESTAMP',v.product,v.eosProductId,v.sandboxId,v.deploymentId,v.clientId,v.protocol,v.maxPlayers,Number(v.enabled),v.base+1,u),
+      audit(u,'multiplayer.configure',v.product)
+    ]);
+    return {product:v.product,revision:v.base+1,status:'configured',runtimeVerified:false};
+  }
+  if(path==='multiplayer/config') {
+    if(method!=='POST') fail(405,'method_not_allowed');
+    const u=asUser(c),p=id(b.product);
+    await limit(db,'multiplayer-config:'+u,30,60);
+    const row=await db.first("SELECT m.* FROM so_multiplayer_products m JOIN so_catalog g ON g.product=m.product WHERE m.product=? AND m.enabled=1 AND g.kind='GAME'",p);
+    if(!row) fail(404,'multiplayer_not_configured');
+    await db.batch([
+      owned(u,p),family(u,p,'launch',0),
+      guard("EXISTS(SELECT 1 FROM so_multiplayer_products m JOIN so_catalog g ON g.product=m.product WHERE m.product=? AND m.revision=? AND m.enabled=1 AND g.kind='GAME')",p,row.revision)
+    ]);
+    return publicConfig(row);
+  }
+}
