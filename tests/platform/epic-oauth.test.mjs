@@ -13,7 +13,7 @@ test('Epic code exchange only accepts matching client and provider account',asyn
  const id='a'.repeat(32);
  const fetcher=async(url,init)=>{
   if(String(url).endsWith('/token')){
-   assert.equal(init.body.get('grant_type'),'authorization_code');assert.equal(init.body.get('redirect_uri'),EPIC_CALLBACK);assert.equal(init.redirect,'error');
+   assert.equal(init.body.get('grant_type'),'authorization_code');assert.equal(init.body.get('redirect_uri'),EPIC_CALLBACK);assert.equal(init.redirect,'manual');
    return Response.json({client_id:config.clientId,account_id:id,access_token:'test-access',token_type:'bearer'});
   }
   assert.equal(new URL(url).searchParams.get('accountId'),id);assert.equal(init.headers.Authorization,'Bearer test-access');
@@ -25,3 +25,27 @@ test('Epic code exchange only accepts matching client and provider account',asyn
 });
 
 test('Epic failures preserve only safe HTTP status categories',async()=>{await assert.rejects(epicProfile(config,'code',async()=>new Response('sensitive upstream body',{status:401})),{message:'epic_token_failed_401'});const id='a'.repeat(32);await assert.rejects(epicProfile(config,'code',async url=>String(url).endsWith('/token')?Response.json({client_id:config.clientId,account_id:id,access_token:'test',token_type:'bearer'}):new Response('private',{status:403})),{message:'epic_profile_failed_403'});});
+
+test('Epic OAuth works with legacy Worker redirect modes and never follows upstream redirects',async()=>{
+ const id='a'.repeat(32);
+ let calls=0;
+ await assert.rejects(epicProfile(config,'code',async(url,init)=>{
+   calls++;
+   assert.equal(init.redirect,'manual');
+   return new Response(null,{status:302,headers:{Location:'https://example.com/never-follow'}});
+ }),{message:'epic_token_failed_302'});
+ assert.equal(calls,1);
+ calls=0;
+ await assert.rejects(epicProfile(config,'code',async(url,init)=>{
+   calls++;
+   assert.equal(init.redirect,'manual');
+   if(calls===1)return Response.json({client_id:config.clientId,account_id:id,access_token:'test',token_type:'bearer'});
+   return new Response(null,{status:307,headers:{Location:'https://example.com/never-follow'}});
+ }),{message:'epic_profile_failed_307'});
+ assert.equal(calls,2);
+ await assert.rejects(epicProfile(config,'code',async()=>{throw new TypeError('private runtime detail')}),{message:'epic_token_network'});
+ await assert.rejects(epicProfile(config,'code',async url=>{
+   if(String(url).endsWith('/token'))return Response.json({client_id:config.clientId,account_id:id,access_token:'test',token_type:'bearer'});
+   throw new TypeError('private runtime detail');
+ }),{message:'epic_profile_network'});
+});

@@ -17,10 +17,17 @@ export function epicAuthorize(config,state) {
   url.search=new URLSearchParams({client_id:config.clientId,response_type:'code',scope:'basic_profile',redirect_uri:EPIC_CALLBACK,state}).toString();
   return url;
 }
+// Workers compatibility dates before 2026-12-22 reject redirect:'error'
+// unless opted in. Manual mode never follows upstream redirects; reject all
+// non-2xx responses below, preserving fail-closed credential handling.
+async function epicFetch(fetcher,stage,url,init) {
+  try { return await fetcher(url,{...init,redirect:'manual'}); }
+  catch { throw Error('epic_'+stage+'_network'); }
+}
 export async function epicProfile(config,code,fetcher=fetch) {
   if(typeof code!=='string'||code.length<1||code.length>2048||/\s/.test(code))throw Error('invalid_code');
-  const tokenResponse=await fetcher('https://api.epicgames.dev/epic/oauth/v2/token',{
-    method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000),
+  const tokenResponse=await epicFetch(fetcher,'token','https://api.epicgames.dev/epic/oauth/v2/token',{
+    method:'POST',cache:'no-store',signal:AbortSignal.timeout(10000),
     headers:{Authorization:'Basic '+Buffer.from(config.clientId+':'+config.clientSecret).toString('base64'),'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},
     body:new URLSearchParams({grant_type:'authorization_code',code,redirect_uri:EPIC_CALLBACK,deployment_id:config.deploymentId,scope:'basic_profile'})
   });
@@ -29,7 +36,7 @@ export async function epicProfile(config,code,fetcher=fetch) {
   if(t.client_id!==config.clientId||typeof t.account_id!=='string'||! /^[a-f0-9]{32}$/i.test(t.account_id)||typeof t.access_token!=='string'||t.access_token.length<1||t.access_token.length>16384||String(t.token_type).toLowerCase()!=='bearer')throw Error('epic_token_invalid');
   const url=new URL('https://api.epicgames.dev/epic/id/v2/accounts');
   url.searchParams.set('accountId',t.account_id);
-  const result=await fetcher(url,{headers:{Authorization:'Bearer '+t.access_token,Accept:'application/json'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)});
+  const result=await epicFetch(fetcher,'profile',url,{headers:{Authorization:'Bearer '+t.access_token,Accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(10000)});
   if(!result.ok)throw Error('epic_profile_failed_'+result.status);
   const rows=await result.json().catch(()=>{throw Error('epic_profile_invalid')});
   const p=Array.isArray(rows)&&rows.find(x=>x?.accountId===t.account_id);
