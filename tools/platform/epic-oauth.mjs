@@ -24,14 +24,14 @@ export async function epicProfile(config,code,fetcher=fetch) {
     headers:{Authorization:'Basic '+Buffer.from(config.clientId+':'+config.clientSecret).toString('base64'),'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},
     body:new URLSearchParams({grant_type:'authorization_code',code,redirect_uri:EPIC_CALLBACK,deployment_id:config.deploymentId,scope:'basic_profile'})
   });
-  if(!tokenResponse.ok)throw Error('epic_token_failed');
-  const t=await tokenResponse.json();
+  if(!tokenResponse.ok)throw Error('epic_token_failed_'+tokenResponse.status);
+  const t=await tokenResponse.json().catch(()=>{throw Error('epic_token_invalid')});
   if(t.client_id!==config.clientId||typeof t.account_id!=='string'||! /^[a-f0-9]{32}$/i.test(t.account_id)||typeof t.access_token!=='string'||t.access_token.length<1||t.access_token.length>16384||String(t.token_type).toLowerCase()!=='bearer')throw Error('epic_token_invalid');
   const url=new URL('https://api.epicgames.dev/epic/id/v2/accounts');
   url.searchParams.set('accountId',t.account_id);
   const result=await fetcher(url,{headers:{Authorization:'Bearer '+t.access_token,Accept:'application/json'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)});
-  if(!result.ok)throw Error('epic_profile_failed');
-  const rows=await result.json();
+  if(!result.ok)throw Error('epic_profile_failed_'+result.status);
+  const rows=await result.json().catch(()=>{throw Error('epic_profile_invalid')});
   const p=Array.isArray(rows)&&rows.find(x=>x?.accountId===t.account_id);
   if(!p||typeof p.displayName!=='string'||!p.displayName.trim()||p.displayName.length>80)throw Error('epic_profile_invalid');
   return {providerAccountId:t.account_id,name:p.displayName.trim()};

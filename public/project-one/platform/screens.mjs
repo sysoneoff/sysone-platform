@@ -132,83 +132,48 @@ export async function screen(name, go, params = {}) {
       'Ushbu bo‘lim shaxsiy hisobingizga bog‘langan.',
     );
   if (name === 'signin') {
-    const content = [];
-    if (state.me?.mail)
-      content.push(
-        form(
-          [
-            ['email', 'Email', 'email'],
-            ['name', 'Profil nomi'],
-            ['child', 'Bola profili', 'checkbox'],
-          ],
-          'Kod yuborish',
-          async (data) => {
-            await api('auth/email', data);
-            sheet(
-              'Emailni tasdiqlang',
-              el('p', {}, 'Pochtangizga kelgan bir martalik kodni kiriting.'),
-              form(
-                [['code', 'Tasdiqlash kodi']],
-                'Hisobga kirish',
-                async (value) => {
-                  await api('auth/verify', value);
-                  await refresh();
-                  await go('home');
-                },
-              ),
-            );
-          },
-        ),
+    let mode=params.mode==='register'?'register':'login';
+    const panel=el('section',{class:'authPanel','aria-labelledby':'authTitle'});
+    const messages={
+      'epic-state':'Kirish seansi eskirgan. Qayta urinib ko‘ring.',
+      'epic-cancelled':'Epic orqali kirish bekor qilindi yoki Epic ruxsat bermadi.',
+      'epic-token':'Epic avtorizatsiya bosqichida xatolik. Qayta urinib ko‘ring. (E01)',
+      'epic-profile':'Epic profilini olish imkoni bo‘lmadi. (E02)',
+      'epic-account':'SysOne profilini yaratishda xatolik. (E03)',
+      'epic-session':'SysOne kirish seansini tasdiqlab bo‘lmadi. (E04)',
+      'epic-unavailable':'Epic kirish xizmati hozir sozlanmagan.',
+      'epic-retry':'Rasmiy sysone.top manzilidan qayta urinib ko‘ring.',
+      'epic-failed':'Epic orqali kirish yakunlanmadi. Qayta urinib ko‘ring.'
+    };
+    function render(focus=false) {
+      const register=mode==='register', content=[];
+      const tabs=el('div',{class:'authTabs',role:'group',ariaLabel:'Hisob rejimi'},
+        ...[['login','Kirish'],['register','Ro‘yxatdan o‘tish']].map(([key,title])=>btn(title,()=>{mode=key;render(true)},{'aria-pressed':String(mode===key)})));
+      const providers=Array.isArray(state.me?.oauth)?state.me.oauth:[];
+      for(const provider of ['epic','google','telegram']) {
+        if(!providers.includes(provider)||window.chrome?.webview)continue;
+        const names={epic:'Epic Games',google:'Google',telegram:'Telegram'};
+        const mark=provider==='epic'?el('span',{class:'authProviderMark epicMark','aria-hidden':'true'},el('b',{},'EPIC'),el('small',{},'GAMES')):el('span',{class:'authProviderMark','aria-hidden':'true'},provider==='google'?'G':'T');
+        content.push(el('a',{class:'link authProvider',href:'/api/auth/'+provider},mark,el('span',{class:'authProviderLabel'},names[provider]+' orqali '+(register?'ro‘yxatdan o‘tish':'kirish')),el('span',{class:'authArrow','aria-hidden':'true'},'→')));
+      }
+      if(window.chrome?.webview&&providers.includes('epic'))content.push(el('p',{class:'authMessage'},'Epic orqali kirish hozircha sysone.top brauzerida mavjud.'));
+      if(state.me?.mail)content.push(btn('Email orqali davom etish',()=>sheet('Email orqali kirish',form([['email','Email','email'],['name','Profil nomi'],['child','Bola profili','checkbox']],'Kod yuborish',async data=>{await api('auth/email',data);sheet('Emailni tasdiqlang',form([['code','Tasdiqlash kodi']],'Tasdiqlash',async value=>{await api('auth/verify',value);await refresh();await go('home');}));})),{class:'authSecondary'}));
+      if(!register&&state.me?.password)content.push(btn('Parol bilan kirish',()=>sheet('Parol bilan kirish',form([['email','Email','email'],['password','Parol','password']],'Kirish',async v=>{await api('auth/login',v);await refresh();await go('home');})),{class:'authSecondary'}));
+      if(!content.length)content.push(el('p',{class:'authMessage'},'Bu rejimda kirish usuli hali ulanmagan.'),btn('Qayta tekshirish',async()=>{await refresh();render();},{class:'authSecondary'}));
+      panel.replaceChildren(
+        el('div',{class:'authBrand'},el('img',{src:'../assets/brand/white.svg',alt:''}),el('span',{},'SYSONE')),
+        tabs,el('h1',{id:'authTitle'},register?'Hisob yarating':'Xush kelibsiz'),
+        el('p',{class:'authIntro'},register?'O‘yinlar, dasturlar va shaxsiy kutubxonangiz uchun yagona hisob.':'O‘yinlar va dasturlaringizga qaytish uchun hisobingizga kiring.'),
+        Object.hasOwn(messages,params.auth)?el('div',{class:'authMessage',role:'alert'},messages[params.auth]):null,
+        el('div',{class:'authMethods'},content),
+        providers.includes('epic')?el('p',{class:'authExplain'},'Epic Games orqali birinchi kirishda SysOne hisobi avtomatik yaratiladi. Parolingiz faqat Epic sahifasida kiritiladi.'):null,
+        el('div',{class:'authDivider'},el('span',{},'YOKI')),
+        btn('Mehmon sifatida davom etish',()=>go('home'),{class:'authGuest'}),
+        el('div',{class:'authLegal'},el('a',{href:'/legal/privacy',target:'_blank',rel:'noopener'},'Maxfiylik siyosati'),el('span',{'aria-hidden':'true'},'·'),el('a',{href:'/legal/terms',target:'_blank',rel:'noopener'},'Foydalanish shartlari'))
       );
-    if (state.me?.password)
-      content.push(
-        btn('Parol bilan kirish', () =>
-          sheet(
-            'Parol bilan kirish',
-            form(
-              [
-                ['email', 'Email', 'email'],
-                ['password', 'Parol', 'password'],
-              ],
-              'Kirish',
-              async (v) => {
-                await api('auth/login', v);
-                await refresh();
-                await go('home');
-              },
-            ),
-          ),
-        ),
-      );
-    for (const provider of state.me?.oauth || [])
-      if (!window.chrome?.webview)
-        content.push(
-          el(
-            'a',
-            { class: provider === 'epic' ? 'link primary epicLogin' : 'link', href: '/api/auth/' + provider },
-            provider === 'epic' ? 'Epic Games orqali kirish / ro‘yxatdan o‘tish'
-              : provider === 'google' ? 'Google orqali kirish' : 'Telegram orqali kirish',
-          ),
-        );
-    if (window.chrome?.webview && state.me?.oauth?.includes('epic'))
-      content.push(empty('Epic Games orqali kirish','Hozircha sysone.top brauzerida mavjud. Windows Launcher uchun xavfsiz tashqi brauzer orqali kirish integratsiyasi tayyorlanishi kerak.'));
-    if (!content.length)
-      content.push(
-        empty(
-          'Kirish xizmati ulanmagan',
-          'Bog‘lanish tiklangach, qayta urinib ko‘ring.',
-        ),
-        btn('Qayta tekshirish', async () => {
-          await refresh();
-          await reload();
-        }),
-      );
-    return el(
-      'div',
-      { class: 'pane' },
-      ...content,
-      btn('Mehmon sifatida davom etish', () => go('home')),
-    );
+      if(focus)panel.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+    }
+    render();return panel;
   }
   if (name === 'store' || name === 'library') {
     if (name === 'library' && !profile)

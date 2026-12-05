@@ -932,3 +932,32 @@ main.welcomePage {padding:0;overflow:hidden;scrollbar-gutter:auto}
 .entryScreen:not(.profilesScreen) .entryHint {position:absolute;left:0;right:0;top:calc(50% + var(--entry-orb)/2 + 20px)}
 @media(prefers-reduced-motion:reduce){#boot img {opacity:1}}
 .reduced #boot img {opacity:1}
+
+/* Centered authentication surface; preserve the animated console scene. */
+main.authPage {display:grid;justify-items:center;align-items:safe center;padding:clamp(16px,4vh,44px) 18px;scrollbar-gutter:auto;overflow:auto;min-height:0}
+.authPanel {width:min(100%,456px);display:flex;flex-direction:column;align-items:stretch;gap:15px;padding:clamp(23px,3.6vw,40px);border:1px solid #e1edff32;border-radius:22px;background:linear-gradient(145deg,#152b42dd,#081727ed);box-shadow:inset 0 1px 0 #ffffff1a,0 22px 70px #0006;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);text-align:center;font-size:14px;animation:authReveal 320ms ease both}
+@keyframes authReveal {from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.authBrand {display:flex;justify-content:center;align-items:center;gap:10px;font-size:16px;letter-spacing:.23em;font-weight:750;margin-bottom:8px;color:#fff}
+.authBrand img {width:42px;height:42px;object-fit:contain}
+.authTabs {display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border:1px solid #cee1ff20;border-radius:11px;background:#020a1466}
+.authTabs button {font-size:13px;min-height:39px;background:transparent;border:1px solid transparent;color:#b8c8db;padding:8px 4px;border-radius:8px}
+.authTabs button[aria-pressed="true"] {background:#e9f2ff18;color:#fff;border-color:#dbeaff35;font-weight:650}
+.authPanel h1 {font-size:clamp(24px,3vw,32px);font-weight:600;letter-spacing:-.04em;line-height:1.18;margin:10px 0 0}
+.authIntro {font-size:14px;color:#c2d0e2;margin:-8px 0 8px;line-height:1.55}
+.authMethods {display:grid;gap:10px}
+.authPanel a.authProvider {display:flex;align-items:center;gap:13px;text-align:left;width:100%;min-height:58px;padding:11px 14px;background:#f0f5fc;color:#07111e;border:1px solid #fff9;border-radius:11px;font-weight:650;transition:background 180ms,transform 180ms,box-shadow 180ms}
+.authPanel a.authProvider:hover {background:#fff;transform:translateY(-1px);box-shadow:0 5px 18px #0004}
+.authProviderLabel {flex:1;min-width:0;overflow-wrap:anywhere}
+.authProviderMark {flex:none;display:grid;place-content:center;width:34px;height:34px;border-radius:6px;background:#101010;color:white;font-weight:800;line-height:.96;letter-spacing:-.04em}
+.epicMark b {font-size:12px}.epicMark small {font-size:7px;letter-spacing:.03em;margin-top:3px}
+.authArrow {font-size:19px;font-weight:400}
+.authExplain {font-size:11.5px;color:#b6c5d7;line-height:1.5;margin:0}
+.authDivider {display:flex;align-items:center;gap:14px;color:#a5b7cc;font-size:10px;letter-spacing:.16em}
+.authDivider:before,.authDivider:after {content:'';height:1px;flex:1;background:#c9dfff29}
+.authGuest,.authSecondary {width:100%;background:#dceeff09;border:1px solid #dceeff38;min-height:44px;color:#e9f2ff}
+.authLegal {display:flex;justify-content:center;flex-wrap:wrap;gap:8px;font-size:11px;color:#9eafc4}
+.authLegal a {color:inherit;text-underline-offset:3px}
+.authMessage {border:1px solid #e3b96f55;background:#d2a15317;color:#ffe6b5;padding:10px 12px;border-radius:9px;font-size:12px;line-height:1.5;text-align:left;margin:0;overflow-wrap:anywhere}
+@media(max-width:420px){.authPanel{padding:22px 18px;gap:12px;border-radius:16px}.authProvider{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.authPanel{animation:none}.authPanel a.authProvider{transition:none}}
+.reduced .authPanel{animation:none}

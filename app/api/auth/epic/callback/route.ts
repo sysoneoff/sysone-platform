@@ -18,17 +18,27 @@ export async function GET(request:Request){
  if(url.searchParams.has("error"))return finish("epic-cancelled");
  const code=url.searchParams.get("code");
  const config=epicConfig(getSysOneEnv());
- if(!config||!code||url.searchParams.getAll("code").length!==1)return finish("epic-failed");
+ if(!config)return finish("epic-unavailable");
+ if(!code||url.searchParams.getAll("code").length!==1)return finish("epic-token");
+ let stage="epic-token";
  try{
   const profile=await epicProfile(config,code);
+  stage="epic-account";
   let user=await getUserByIdentity("EPIC",profile.providerAccountId);
   if(!user){
    try{user=await createUserWithIdentity({provider:"EPIC",...profile,email:null,locale:"uz"});}
    catch(e){user=await getUserByIdentity("EPIC",profile.providerAccountId);if(!user)throw e;}
   }
+  stage="epic-session";
   const session=await createUserSession(user.id,{deviceLabel:"Epic Games Sign-in"});
   const r=finish("epic-success");
   r.cookies.set(USER_SESSION_COOKIE,session.token,{...userSessionCookieOptions(),secure:true});
   return r;
- }catch{return finish("epic-failed");}
+ }catch(error){
+  const message=error instanceof Error?error.message:"";
+  if(stage==="epic-token" && /^epic_profile_/.test(message))stage="epic-profile";
+  const safe=/^epic_(token|profile)_(failed|invalid|network)(?:_[1-5][0-9]{2})?$/.test(message)?message:"internal_failure";
+  console.warn("epic_auth_failure",{stage,reason:safe});
+  return finish(stage);
+ }
 }

@@ -23,3 +23,5 @@ test('Epic code exchange only accepts matching client and provider account',asyn
  await assert.rejects(epicProfile(config,'code',async()=>Response.json({client_id:'wrong',account_id:id,access_token:'test',token_type:'bearer'})));
  await assert.rejects(epicProfile(config,'code',async()=>new Response('',{status:401})));
 });
+
+test('Epic failures preserve only safe HTTP status categories',async()=>{await assert.rejects(epicProfile(config,'code',async()=>new Response('sensitive upstream body',{status:401})),{message:'epic_token_failed_401'});const id='a'.repeat(32);await assert.rejects(epicProfile(config,'code',async url=>String(url).endsWith('/token')?Response.json({client_id:config.clientId,account_id:id,access_token:'test',token_type:'bearer'}):new Response('private',{status:403})),{message:'epic_profile_failed_403'});});

@@ -161,7 +161,7 @@ function shell(name) {
     if (active) node.setAttribute('aria-current','page');
     else node.removeAttribute('aria-current');
   }
-  const entry = ['welcome','profiles'].includes(name);
+  const entry = ['welcome','profiles','signin'].includes(name);
   document.body.dataset.route = isConsoleRoute(name) ? 'home' : name;
   document.body.dataset.shellSize = homeRoutes.has(name) ? 'compact' : 'expanded';
   nav.hidden = entry || name === 'signin' ||
@@ -358,6 +358,7 @@ export async function go(name, params = {}) {
     if (inventoryDirty) {inventoryDirty=false;redrawConsole();}
     if (state.route==='profiles') main.querySelector('.roundProfile')?.focus({preventScroll:true});
     else if (state.route==='welcome') main.querySelector('.continueOrb')?.focus({preventScroll:true});
+    else if (state.route==='signin') main.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
     const next=pendingNavigation;
     pendingNavigation=null;
     if (next) {try {if(next.name!==state.route) await go(next.name,next.params);} finally {next.resolve();}}
@@ -377,7 +378,7 @@ async function navigate(name, params = {}) {
   shell(name);
   const main = $('#page');
   main.className =
-    name === 'library' ? 'home consoleHome consoleLibrary' : homeRoutes.has(name) ? 'home consoleHome' : ['welcome','profiles'].includes(name) ? 'welcomePage' : '';
+    name === 'signin' ? 'authPage' : name === 'library' ? 'home consoleHome consoleLibrary' : homeRoutes.has(name) ? 'home consoleHome' : ['welcome','profiles'].includes(name) ? 'welcomePage' : '';
   main.replaceChildren();
   main.scrollTop = 0;
   if (isConsoleRoute(name)) {
@@ -391,6 +392,17 @@ async function navigate(name, params = {}) {
     return;
   }
   if (name === 'profiles') { profiles(main); return; }
+  if (name === 'signin') {
+    try {
+      const node=await screen(name,go,params);
+      if(load!==state.sequence)return;
+      main.append(node);
+      if(!transitioning)node.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+    } catch {
+      if(load===state.sequence)main.append(el('section',{class:'authPanel'},empty('Kirish oynasi yuklanmadi'),btn('Qayta urinish',()=>go('signin'))));
+    }
+    return;
+  }
   const custom = state.edition?.pages.find((x) => x.id === name);
   const title =
     custom?.title || getNav().find((n) => n.key === name)?.label || label(name);
@@ -595,8 +607,7 @@ if (!state.online) {
   const url=new URL(location.href), auth=url.searchParams.get('auth');
   if (auth?.startsWith('epic-')) {
     url.searchParams.delete('auth');history.replaceState(null,'',url);
-    await go(auth==='epic-success' && state.me?.profile ? 'profiles' : 'signin');
-    if (auth!=='epic-success' || !state.me?.profile) notify(auth==='epic-cancelled'?'Epic orqali kirish bekor qilindi.':'Epic orqali kirish yakunlanmadi. Qayta urinib ko‘ring.');
+    await go(auth==='epic-success' && state.me?.profile ? 'profiles' : 'signin',{auth:auth==='epic-success'?'epic-session':auth});
   } else {
     const requested=url.searchParams.get('view');
     const allowed=new Set(['home','store','library','apps','games','signin','settings','owner','support']);
