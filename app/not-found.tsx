@@ -1,2 +1,1 @@
-import Link from "next/link";
-export default function NotFound(){return <div className="authWrap"><div className="authCard surface"><span className="eyebrow">404 / SYSONE</span><h1>This route is outside the current system.</h1><p>The page may have moved, or it may belong to a future SysOne module.</p><Link className="button buttonPrimary" href="/">Return home</Link></div></div>}
+export default function NotFound(){return <main className="launcherError"><a className="documentBrand" href="/project-one/platform/"><img src="/project-one/assets/brand/white.svg" alt=""/>SYSONE</a><h1>Sahifa topilmadi</h1><p>Ushbu manzil Launcher tizimida mavjud emas.</p><a className="documentBack" href="/project-one/platform/">Launcher’ga qaytish</a></main>;}

@@ -597,12 +597,24 @@ if (!state.online) {
     url.searchParams.delete('auth');history.replaceState(null,'',url);
     await go(auth==='epic-success' && state.me?.profile ? 'profiles' : 'signin');
     if (auth!=='epic-success' || !state.me?.profile) notify(auth==='epic-cancelled'?'Epic orqali kirish bekor qilindi.':'Epic orqali kirish yakunlanmadi. Qayta urinib ko‘ring.');
-  } else await go('welcome');
+  } else {
+    const requested=url.searchParams.get('view');
+    const allowed=new Set(['home','store','library','apps','games','signin','settings','owner','support']);
+    if(requested){url.searchParams.delete('view');history.replaceState(null,'',url);}
+    await go(allowed.has(requested)?requested:'welcome');
+  }
 }
 });
 
-if ('serviceWorker' in navigator)
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  (async()=>{
+    for(const r of await navigator.serviceWorker.getRegistrations()){
+      const worker=r.active||r.waiting||r.installing;
+      if(r.scope===location.origin+'/' && worker && new URL(worker.scriptURL).pathname==='/sw.js')await r.unregister();
+    }
+    if('caches' in window)for(const name of await caches.keys())if(name.startsWith('sysone-public-'))await caches.delete(name);
+  })().catch(()=>{}).finally(()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+}
 let noticeUser = null,
   latestNotification = null;
 async function pollActivity() {

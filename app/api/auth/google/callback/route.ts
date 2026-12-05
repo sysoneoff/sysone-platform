@@ -27,7 +27,7 @@ function redirectToLogin(
   request: Request,
   error: string,
 ) {
-  const url = new URL("/login", request.url);
+  const url = new URL("/project-one/platform/?view=signin", request.url);
   url.searchParams.set("error", error);
 
   const response = NextResponse.redirect(
@@ -148,7 +148,7 @@ export async function GET(request: Request) {
     );
 
     const response = NextResponse.redirect(
-      new URL("/account", request.url),
+      new URL("/project-one/platform/?view=home", request.url),
       {
         status: 302,
         headers: {

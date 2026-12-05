@@ -136,6 +136,7 @@ export async function boot(initializer) {
     await Promise.all([initializer(),animate()]);
   } finally {
     sessionStorage.setItem('so-boot-v2','1');
+    document.body.classList.remove('booting');
     box.classList.add('bootStill');
     if (play && !reducedMotion()) {
       box.classList.add('bootExit');

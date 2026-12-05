@@ -1,18 +1,2 @@
 import type { MetadataRoute } from "next";
-
-export default function manifest(): MetadataRoute.Manifest {
-  return {
-    name: "SysOne",
-    short_name: "SysOne",
-    description: "Software, AI, Games & Digital Products",
-    start_url: "/",
-    scope: "/",
-    display: "standalone",
-    background_color: "#05070c",
-    theme_color: "#05070c",
-    icons: [
-      { src: "/brand/sysone-app-icon.png", sizes: "1254x1254", type: "image/png", purpose: "any" },
-      { src: "/brand/sysone-app-icon.png", sizes: "1254x1254", type: "image/png", purpose: "maskable" }
-    ]
-  };
-}
+export default function manifest():MetadataRoute.Manifest{return {name:"SYSONE Launcher",short_name:"SYSONE",description:"Games and applications",start_url:"/project-one/platform/",scope:"/project-one/platform/",display:"standalone",background_color:"#050c18",theme_color:"#050c18",icons:[{src:"/project-one/assets/brand/white.svg",sizes:"any",type:"image/svg+xml",purpose:"any"}]};}

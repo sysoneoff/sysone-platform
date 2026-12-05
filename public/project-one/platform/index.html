@@ -13,10 +13,11 @@
     />
     <link id="favicon" rel="icon" href="../assets/brand/sysone.ico" />
     <link rel="preload" as="image" href="../assets/brand/white.svg" />
+    <style>html,body{margin:0;background:#000;color:white}body.booting .workspace{visibility:hidden}#boot{position:fixed;inset:0;display:grid;place-items:center;background:#000;z-index:100}#boot img{width:clamp(36px,calc(9vh - 34px),76px);aspect-ratio:1;object-fit:contain}#boot[hidden]{display:none}#bootStatus{position:absolute;top:calc(50% + 72px);left:12px;right:12px;text-align:center;font:14px system-ui;color:#bac7d6}#bootStatus a{color:#fff}</style>
     <link rel="stylesheet" href="./platform.css" />
     <title>SysOne · Project One</title>
   </head>
-  <body>
+  <body class="booting">
     <a class="skip" href="#page">Asosiy qismga o‘tish</a>
     <div id="wall" aria-hidden="true"></div>
     <canvas id="particles" aria-hidden="true"></canvas>
@@ -44,8 +45,11 @@
     <div id="notice" role="status" aria-live="polite"></div>
     <div id="boot" aria-label="SysOne yuklanmoqda">
       <img src="../assets/brand/white.svg" alt="SysOne" />
+      <div id="bootStatus" role="status" hidden></div>
+      <noscript><p>Launcher uchun JavaScript yoqilishi kerak.</p></noscript>
     </div>
     <audio id="music"></audio>
+    <script src="./boot-watch.js" defer></script>
     <script type="module" src="./app.mjs"></script>
   </body>
 </html>

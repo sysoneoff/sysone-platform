@@ -9,7 +9,7 @@ const root = path.resolve(
   hash = (b) => createHash('sha256').update(b).digest('hex');
 const names = (await readdir(root))
   .filter(
-    (n) => n.endsWith('.mjs') || n === 'index.html' || n === 'platform.css',
+    (n) => n.endsWith('.mjs') || n === 'boot-watch.js' || n === 'index.html' || n === 'platform.css',
   )
   .map((n) => './' + n);
 names.push(

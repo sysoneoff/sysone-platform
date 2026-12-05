@@ -27,7 +27,7 @@ function redirectToLogin(
   request: Request,
   error: string,
 ) {
-  const url = new URL("/login", request.url);
+  const url = new URL("/project-one/platform/?view=signin", request.url);
 
   url.searchParams.set(
     "error",
@@ -163,7 +163,7 @@ export async function GET(
     const response =
       NextResponse.redirect(
         new URL(
-          "/account",
+          "/project-one/platform/?view=home",
           request.url,
         ),
         {
