@@ -17,10 +17,12 @@ namespace SysOne.ProjectOne
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            VerifiedLauncherUpdate update=null;
             using(var instance=new InstanceGate(args)){
                 if(!instance.IsPrimary)return;
-                Application.Run(new Launcher(args,instance));
+                using(var launcher=new Launcher(args,instance)){Application.Run(launcher);update=launcher.PendingInstaller;}
             }
+            if(update!=null)try{update.StartInstaller();}catch(Exception){MessageBox.Show("Installer qayta tekshiruvdan o‘tmadi yoki ochilmadi.","SysOne");}
         }
     }
 
@@ -220,6 +222,7 @@ namespace SysOne.ProjectOne
                 );
                 if (data == null || !data.ContainsKey("kind"))
                     return;
+                if(data["kind"]=="launcher-update"&&IsShellDocument(new Uri(e.Source))){await CheckLauncherUpdate(true);return;}
                 if(data["kind"]=="desktop-auth-open"&&IsShellDocument(new Uri(e.Source))){
                     if(data.TryGetValue("provider",out var authProvider)&&data.TryGetValue("request",out var authRequest))OpenDesktopOAuth(authProvider,authRequest);
                     return;

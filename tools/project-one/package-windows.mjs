@@ -44,6 +44,7 @@ if(process.env.SYSONE_BUILD_MODE==='staging'&&process.env.SYSONE_NODE_WINDOWS &&
   copy(process.env.SYSONE_NODE_LICENSE,path.join(dest,'licenses','Node-LICENSE.txt'));
   writeFileSync(path.join(dest,'staging.local'),'Isolated local staging. Start with --online to use the hosted platform.\n');
 }
+if(process.env.SYSONE_BUILD_MODE==='online'&&process.env.SYSONE_UPDATE_PUBLIC_KEY_FILE)copy(process.env.SYSONE_UPDATE_PUBLIC_KEY_FILE,path.join(dest,'update-key.json'));
 if(process.env.SYSONE_PACKAGE_PUBLIC_KEY_FILE) copy(process.env.SYSONE_PACKAGE_PUBLIC_KEY_FILE,path.join(dest,'product-key.json'));
 
 mkdirSync(path.join(dest, 'shell'));

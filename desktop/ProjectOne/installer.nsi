@@ -20,6 +20,9 @@ SetCompressorDictSize 16
 !define MENU_DIR "SysOne Staging"
 !define UNINSTALL_KEY "SysOneProjectOneStaging"
 !endif
+!ifndef RELEASE_VERSION
+!define RELEASE_VERSION "1.0.3"
+!endif
 Name "${PRODUCT_NAME}"
 OutFile "${DESTINATION}"
 InstallDir "$LOCALAPPDATA\Programs\SysOne\${PRODUCT_DIR}"
@@ -43,7 +46,7 @@ Section "Project One"
   CreateShortcut "$SMPROGRAMS\${MENU_DIR}\Owner Studio.lnk" "$INSTDIR\Owner-Studio.cmd" "" "$INSTDIR\SysOne.exe"
 !endif
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_KEY}" "DisplayName" "${PRODUCT_NAME}"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_KEY}" "DisplayVersion" "1.0.1-staging.1"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_KEY}" "DisplayVersion" "${RELEASE_VERSION}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_KEY}" "Publisher" "SysOne Tech"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\SysOne.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
