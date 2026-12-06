@@ -1,3 +1,5 @@
+import {readMedia} from './product-media.mjs';
+import {mediaEditor,productMediaView} from './product-media-ui.mjs';
 import {$,state,api,el,btn,empty,sheet,close,notify,fmt} from './ui.mjs';
 const kinds={GAME:'O‘yin',SOFTWARE:'Dastur',THEME:'Mavzu'};
 const statusName={draft:'Qoralama',live:'Nashr qilingan',hidden:'Yashirilgan'};
@@ -50,7 +52,7 @@ export async function publisher(go){
    const base=latest?.revision||0;
    let mode=preferredMode||modeOf(record),attachment=attachmentOf(record),busy=false,stage=0;
    const input={};
-   const steps=['01 · Ma’lumotlar','02 · Tarqatish','03 · Nashr'];
+   const steps=['01 · Ma’lumotlar','02 · Tarqatish','03 · Media va talablar','04 · Nashr'];
    const nav=el('div',{class:'publisherSteps',role:'group',ariaLabel:'Nashr bosqichlari'});
    const panels=steps.map(()=>el('section',{class:'publisherPanel'})),body=el('div',{class:'publisherBody'},panels),foot=el('div',{class:'publisherActions'}),status=el('p',{class:'muted',role:'status'});
    const controls=[];
@@ -58,7 +60,7 @@ export async function publisher(go){
      const n=type==='select'?el('select',attrs,options.map(([v,t])=>el('option',{value:v},t))):type==='textarea'?el('textarea',attrs):el('input',{type,...attrs});n.value=value??'';input[key]=n;n.addEventListener('input',()=>{dirty=true;});parent.append(el('label',{},label,n));return n;
    }
    function values(){return Object.fromEntries(Object.entries(input).map(([k,n])=>[k,n.value]));}
-   function show(step){stage=step;panels.forEach((x,i)=>x.hidden=i!==step);[...nav.children].forEach((x,i)=>x.setAttribute('aria-pressed',String(i===step)));back.hidden=step===0;next.hidden=step===2;review();}
+   function show(step){stage=step;panels.forEach((x,i)=>x.hidden=i!==step);[...nav.children].forEach((x,i)=>x.setAttribute('aria-pressed',String(i===step)));back.hidden=step===0;next.hidden=step===steps.length-1;review();}
    function locked(flag){busy=flag;controls.forEach(x=>x.disabled=flag);}
    function action(text,fn,attrs={}){const b=btn(text,async()=>{if(busy)return;locked(true);try{await fn();}catch(e){status.textContent=e.message;}finally{locked(false);}},attrs);controls.push(b);return b;}
    const title=el('div',{class:'publisherEditorTitle'},el('h3',{},record?.name||'Yangi mahsulot'),el('p',{class:'muted'},base?'Joriy tahrir: '+base+(latest.live_revision?' · Store nashri: '+latest.live_revision:' · Store’da yo‘q'):'Avval qoralamani yarating.'));
@@ -90,12 +92,14 @@ export async function publisher(go){
    }catch(e){status.textContent=e.message;}finally{file.value='';file.disabled=false;modeSelect.disabled=false;locked(false);}});
    attachArea.append(attachmentInfo,file,el('p',{class:'muted'},'Windows uchun Publisher CLI orqali GitHub Releases’ga yuklang. Bu sahifaga faqat envelope.json keladi.'));
    panels[1].append(el('label',{},'Tarqatish turi',modeSelect),attachArea,externalArea,el('p',{class:'muted'},zeroCost?'Zero-cost faol: ichki paket saqlash xizmati bloklangan.':'Ichki imzolangan paketlar uchun avvalgi katalog vositasi mavjud.'));
+   const media=mediaEditor(readMedia(record),()=>{dirty=true;if(stage===3)review();});panels[2].append(media.root);
    const preview=el('div',{class:'publisherPreview'}),checks=el('div',{class:'publisherChecks'});
-   panels[2].append(el('h3',{},'Store ko‘rinishi · matnli preview'),preview,checks,el('p',{class:'muted'},'Manifest imzosi nashr vaqtida serverda tekshiriladi. Tashqi server fayllarining mavjudligi va real Windows ishga tushishi alohida sinovdan o‘tishi kerak.'));
-   function review(){const v=values();preview.replaceChildren(el('strong',{},v.name||'Mahsulot nomi'),el('p',{},v.about||'Tavsif kiritilmagan'),el('span',{class:'publisherBadge'},(kinds[v.kind]||'')+' · '+(v.price==='0'?'Bepul':v.price+' SB')));try{productPayload(v,base,mode,attachment,'live');if(!latest)throw Error('Avval qoralama yarating.');if(mode==='package'&&zeroCost)throw Error('Ichki paket saqlash Zero-cost rejimida o‘chirilgan.');checks.replaceChildren(el('p',{},'Mahalliy nashr tekshiruvi: tayyor.'));}catch(e){checks.replaceChildren(el('p',{class:'publisherWarning'},e.message));}}
+   panels[3].append(el('h3',{},'Store ko‘rinishi · Preview'),preview,checks,el('p',{class:'muted'},'Manifest imzosi nashr vaqtida serverda tekshiriladi. Tashqi server fayllarining mavjudligi va real Windows ishga tushishi alohida sinovdan o‘tishi kerak.'));
+   function review(){const v=values();preview.replaceChildren(el('strong',{},v.name||'Mahsulot nomi'),el('p',{},v.about||'Tavsif kiritilmagan'),el('span',{class:'publisherBadge'},(kinds[v.kind]||'')+' · '+(v.price==='0'?'Bepul':v.price+' SB')));try{const art=media.value();if(stage===3)preview.prepend(productMediaView(art,v.name));productPayload(v,base,mode,attachment,'live');if(!latest)throw Error('Avval qoralama yarating.');if(mode==='package'&&zeroCost)throw Error('Ichki paket saqlash Zero-cost rejimida o‘chirilgan.');checks.replaceChildren(el('p',{},'Mahalliy nashr tekshiruvi: tayyor.'));}catch(e){checks.replaceChildren(el('p',{class:'publisherWarning'},e.message));}}
    for(const n of Object.values(input))n.addEventListener('input',review);
    async function persist(stage){
-     const payload=productPayload(values(),base,mode,attachment,stage);
+     const currentStep=panels.findIndex(x=>!x.hidden);
+     const payload=productPayload(values(),base,mode,attachment,stage);if(stage!=='hidden')payload.media=media.value();
      if(stage==='live'&&!latest)throw Error('Avval qoralama yarating.');
      if(stage==='live'&&mode==='package'&&zeroCost)throw Error('Zero-cost rejimida ichki paket nashri bloklangan.');
      const result=await api('owner/catalog',payload);
@@ -105,7 +109,7 @@ export async function publisher(go){
      const updated=history.items[0],overview=products.find(x=>x.product===result.product);
      const merged={...updated,live_revision:overview?.live_revision||(stage==='live'?result.revision:stage==='draft'?latest?.live_revision||null:null)};
      if(!overview){products.unshift(merged);renderRail();}
-     renderEditor(merged,merged,stage==='draft'?mode:null,stage==='draft'?1:0);
+     renderEditor(merged,merged,stage==='draft'?mode:null,stage==='draft'?Math.max(1,Math.min(3,currentStep)):0);
    }
    const back=action('← Oldingi',()=>show(stage-1)),next=action('Keyingi →',()=>{if(stage===0)productPayload(values(),base,'none',null,'draft');show(stage+1);});
    const draft=action('Qoralama saqlash',()=>persist('draft'));

@@ -59,3 +59,10 @@ CREATE TABLE IF NOT EXISTS so_party_invites(id TEXT PRIMARY KEY,party TEXT NOT N
 CREATE TABLE IF NOT EXISTS so_party_chat(id INTEGER PRIMARY KEY AUTOINCREMENT,party TEXT NOT NULL REFERENCES so_parties(id) ON DELETE CASCADE,author TEXT NOT NULL REFERENCES users(id),request TEXT NOT NULL,body TEXT NOT NULL,UNIQUE(author,request));
 CREATE TABLE IF NOT EXISTS so_party_signals(seq INTEGER PRIMARY KEY AUTOINCREMENT,party TEXT NOT NULL REFERENCES so_parties(id) ON DELETE CASCADE,sender TEXT NOT NULL REFERENCES users(id),recipient TEXT NOT NULL REFERENCES users(id),kind TEXT NOT NULL,payload TEXT NOT NULL,expires INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS so_party_signal_target ON so_party_signals(party,recipient,seq);
+
+-- Additive, version-bound product media metadata; no binary payloads.
+CREATE TABLE IF NOT EXISTS so_product_media(
+ product TEXT NOT NULL, revision INTEGER NOT NULL, media_json TEXT NOT NULL CHECK(length(media_json)<=24000),
+ PRIMARY KEY(product,revision), FOREIGN KEY(product,revision) REFERENCES so_editions(product,revision)
+);
+CREATE TRIGGER IF NOT EXISTS so_product_media_noedit BEFORE UPDATE ON so_product_media BEGIN SELECT RAISE(ABORT,'immutable_product_media'); END;

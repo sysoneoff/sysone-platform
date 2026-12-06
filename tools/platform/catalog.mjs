@@ -1,3 +1,4 @@
+import { validateMedia } from '../../public/project-one/platform/product-media.mjs';
 import { DIRECT_RUNTIME, DIRECT_CHUNK, DIRECT_FILE, DIRECT_TOTAL, directSpec, checkShards } from './distribution.mjs';
 import { documentForProduct } from './web-document.mjs';
 import { externalSpec } from './external.mjs';
@@ -264,6 +265,7 @@ export async function catalog(c) {
     await checkAccess(c,'catalog.write');
     const offset=number(Number(c.url.searchParams.get('offset')||0),0,1000000);
     const rows=await db.all(`SELECT e.*,k.runtime AS package_runtime,k.version AS package_version,x.launch_url AS external_url,
+      (SELECT media_json FROM so_product_media m WHERE m.product=e.product AND m.revision=e.revision) AS media_json,
       live.revision AS live_revision,live.name AS live_name,live.price AS live_price
       FROM so_editions e LEFT JOIN so_packages k ON k.digest=e.package_digest
       LEFT JOIN so_external_products x ON x.product=e.product AND x.revision=e.revision
@@ -276,7 +278,8 @@ export async function catalog(c) {
   if(revisions && method==='GET'){
     await checkAccess(c,'catalog.write');
     const product=id(revisions[1]),before=number(Number(c.url.searchParams.get('before')||2147483647),1,2147483647);
-    const rows=await db.all(`SELECT e.*,k.runtime AS package_runtime,k.version AS package_version,x.launch_url AS external_url
+    const rows=await db.all(`SELECT e.*,k.runtime AS package_runtime,k.version AS package_version,x.launch_url AS external_url,
+      (SELECT media_json FROM so_product_media m WHERE m.product=e.product AND m.revision=e.revision) AS media_json
       FROM so_editions e LEFT JOIN so_packages k ON k.digest=e.package_digest
       LEFT JOIN so_external_products x ON x.product=e.product AND x.revision=e.revision
       WHERE e.product=? AND e.revision<? ORDER BY e.revision DESC LIMIT 51`,product,before);
@@ -353,6 +356,10 @@ export async function catalog(c) {
       audit(u, 'catalog.' + state, p + '/' + rev),
     );
     if (ext) ops.push(sql('INSERT INTO so_external_products VALUES(?,?,?,?)', p, rev, ext.url, ext.keyHash));
+    if(b.media!==undefined){
+      let media;try{media=validateMedia(b.media);}catch(e){fail(400,e.message);}
+      ops.push(sql('INSERT INTO so_product_media(product,revision,media_json) VALUES(?,?,?)',p,rev,JSON.stringify(media)));
+    }else ops.push(sql('INSERT INTO so_product_media(product,revision,media_json) SELECT product,?,media_json FROM so_product_media WHERE product=? AND revision=?',rev,p,rev-1));
     await db.batch(ops);
     return { product: p, revision: rev, state };
   }

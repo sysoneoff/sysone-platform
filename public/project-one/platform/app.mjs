@@ -1,3 +1,4 @@
+import {readMedia} from './product-media.mjs';
 import {
   $,
   state,
@@ -220,7 +221,7 @@ function home(main, filter = 'home', previousKey = null) {
     tile.dataset.tone = String(i % 4);
     if (!x.product) tile.classList.add('systemTile');
     tile.dataset.railKey = (x.product ? 'product:' : 'system:') + x.k;
-    const cover = x.product && asset(state.edition?.products.find(p => p.id === x.k)?.cover);
+    const cover = x.product && (readMedia(x.product).cover || readMedia(x.product).icon || asset(state.edition?.products.find(p => p.id === x.k)?.cover));
     if (cover) {
       tile.classList.add('covered');
       tile.style.backgroundImage = 'linear-gradient(0deg,#06101ce6,transparent 65%),url("' + cover + '")';
@@ -251,6 +252,7 @@ function home(main, filter = 'home', previousKey = null) {
     });
     prev.disabled=i===0;next.disabled=i===items.length-1;
     title.textContent = x.title;
+    showWallpaper(x.product ? (readMedia(x.product).wallpaper || readMedia(x.product).banner || '') : '');
     summary.replaceChildren(el('span',{}, x.product ? (x.product.about || '') : (info[x.k] || '')),btn(tr('open'),activate,{class:'railOpen'}));
     position();
     if(focus) tiles[i].focus({preventScroll:true});
@@ -290,7 +292,7 @@ function renderLibrary(main) {
       const status = libraryStatus(p,ids,Boolean(window.chrome?.webview));
       const badge = {web:'Web',installed:'O‘rnatilgan','not-installed':'O‘rnatilmagan',unavailable:'Nashr mavjud emas'}[status];
       const art = el('span',{class:'libraryArt'},glyph(p.kind === 'GAME' ? 'games' : 'apps'));
-      const cover = asset(state.edition?.products.find(x=>x.id===p.product)?.cover);
+      const cover = readMedia(p).cover || readMedia(p).icon || asset(state.edition?.products.find(x=>x.id===p.product)?.cover);
       if (cover) {
         art.classList.add('hasCover');
         art.style.backgroundImage = 'linear-gradient(0deg,#06101c90,transparent 65%),url("' + cover + '")';

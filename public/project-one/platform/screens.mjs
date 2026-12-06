@@ -1,3 +1,5 @@
+import {readMedia} from './product-media.mjs';
+import {productMediaView,mediaImage} from './product-media-ui.mjs';
 import { settingsPage } from './settings-page.mjs';
 import { savedLists, readList, storeList, deleteList } from './playlists.mjs';
 import { rooms } from './party.mjs';
@@ -113,6 +115,7 @@ export async function detail(p, go) {
       );
   sheet(
     p.name,
+    productMediaView(readMedia(p),p.name),
     el('p', {}, p.about || p.kind),
     p.runtime==='windows.exe/1' ? el('p',{class:'muted'},'Windows fayllari tashqi tarqatish serveridan yuklanadi. EXE Runtime ishga tushirish integratsiyasi hali mavjud emas.') : null,
     owned && !host && p.installable
@@ -209,11 +212,11 @@ export async function screen(name, go, params = {}) {
       );
     return list(
       items.map((p) =>
-        item(
+        el('div',{class:'storeMediaRow'},readMedia(p).cover||readMedia(p).icon?mediaImage(readMedia(p).cover||readMedia(p).icon,p.name,{class:'storeMediaThumb'}):null,item(
           p.name,
           p.kind + (name === 'store' ? ' · ' + fmt(p.price) + ' SB' : ''),
           [btn('Batafsil', () => detail(p, go))],
-        ),
+        )),
       ),
     );
   }

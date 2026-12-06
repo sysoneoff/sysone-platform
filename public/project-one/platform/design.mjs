@@ -1,3 +1,4 @@
+import {mediaUrl} from './product-media.mjs';
 import { ASSETS, DEFAULT, validate } from '../model.mjs';
 import { $, state, el } from './ui.mjs';
 import {devicePrefs} from './settings-prefs.mjs';
@@ -98,7 +99,7 @@ export function bootPlan(record, reduced, seen) {
 let sceneRef = '';
 export function showWallpaper(ref = '') {
   const wall = $('#wall');
-  const src = asset(ref);
+  const src = state.edition?.layout.wallMode==='plain' ? '' : (mediaUrl(ref)||asset(ref));
   if (src === sceneRef) return;
   sceneRef = src;
   const old = wall.querySelector('.wallScene.current');
