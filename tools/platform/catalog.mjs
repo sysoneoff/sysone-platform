@@ -113,6 +113,18 @@ export function validatePackage(envelope, config) {
   try{validateEncryption(m);const transport=transportChunks(m);if(direct)checkShards(transport);}catch{fail(400,'invalid_distribution_encryption');}
   return { m, chunks, digest: hash(raw) };
 }
+// Verify the paid package and wrapped key before any new Bucks debit.
+export async function paidDistributionReady(db,config,product,digest,price){
+  if(!config.encryptedDistribution)fail(503,'encrypted_distribution_disabled');
+  if(!(price>0))fail(409,'encrypted_distribution_paid_only');
+  const row=await db.first("SELECT k.envelope,d.wrapped_key,d.commitment FROM so_packages k LEFT JOIN so_distribution_keys d ON d.digest=k.digest WHERE k.product=? AND k.digest=? AND k.runtime='windows.exe/1'",product,digest);
+  if(!row)fail(409,'distribution_missing');
+  const verified=validatePackage(JSON.parse(row.envelope),config);
+  if(verified.digest!==digest||verified.m.product!==product||!verified.m.encryption)fail(409,'invalid_encryption');
+  if(!row.wrapped_key||row.commitment!==verified.m.encryption.keyCommitment)fail(409,'distribution_key_missing');
+  // Verify without returning key material to caller.
+  try{unwrapContentKey(config,verified.m,digest,row.wrapped_key);}catch{fail(503,'distribution_key_unavailable');}
+}
 export async function catalog(c) {
   const { path, method, db, b, config, objects } = c,
     u = c.user?.id;
@@ -369,13 +381,22 @@ export async function catalog(c) {
     await db.batch(ops);
     return { product: p, revision: rev, state };
   }
+  if(path==='owner/distribution-readiness' && method==='GET'){
+    await checkAccess(c,'owner');
+    let signingTrust=false,keySchema=false;
+    try{const k=config.packageKey;signingTrust=!!k&&createPublicKey({key:{kty:'RSA',n:Buffer.from(k.modulus,'base64').toString('base64url'),e:Buffer.from(k.exponent,'base64').toString('base64url')},format:'jwk'}).asymmetricKeyDetails.modulusLength>=2048;}catch{}
+    try{await db.first('SELECT digest FROM so_distribution_keys LIMIT 1');keySchema=true;}catch{}
+    const wrappingKey=typeof config.distributionKey==='string'&&/^[a-f0-9]{64}$/i.test(config.distributionKey);
+    const enabled=!!config.encryptedDistribution;
+    return {enabled,signingTrust,keySchema,wrappingKey,configured:enabled&&signingTrust&&keySchema&&wrappingKey,paymentMode:config.click?.mode==='sandbox'?'sandbox':'disabled'};
+  }
   if(path==='owner/distribution' && method==='POST'){
     await checkAccess(c,'catalog.write');
     const {m,digest}=validatePackage(b,config);
     if(m.runtime!==DIRECT_RUNTIME)fail(400,'invalid_distribution');
     if(!(await db.first('SELECT id FROM products WHERE id=?',m.product)))fail(409,'create_draft_first');
-    let wrapped;if(m.encryption){if(typeof b.contentKey!=='string'||! /^[a-f0-9]{128}$/.test(b.contentKey))fail(400,'invalid_content_key');wrapped=wrapContentKey(config,m,digest,b.contentKey);}else if(b.contentKey!==undefined)fail(400,'unexpected_content_key');
-    await db.batch([access(c,'catalog.write'),
+    let wrapped;if(m.encryption){await checkAccess(c,'owner');if(typeof b.contentKey!=='string'||! /^[a-f0-9]{128}$/.test(b.contentKey))fail(400,'invalid_content_key');wrapped=wrapContentKey(config,m,digest,b.contentKey);}else if(b.contentKey!==undefined)fail(400,'unexpected_content_key');
+    await db.batch([access(c,m.encryption?'owner':'catalog.write'),
       sql('INSERT OR IGNORE INTO so_packages VALUES(?,?,?,?,?)',digest,m.product,JSON.stringify({manifest:b.manifest,signature:b.signature}),m.version,m.runtime),
       ...(m.encryption?[sql('INSERT OR IGNORE INTO so_distribution_keys(digest,commitment,wrapped_key) VALUES(?,?,?)',digest,m.encryption.keyCommitment,wrapped),guard('EXISTS(SELECT 1 FROM so_distribution_keys WHERE digest=? AND commitment=?)',digest,m.encryption.keyCommitment)]:[]),
       audit(u,'distribution.register',digest)]);
@@ -388,7 +409,7 @@ export async function catalog(c) {
     if(!row)fail(404,'distribution_missing');
     const envelope=JSON.parse(row.envelope),{m}=validatePackage(envelope,config);
     if(m.encryption){if(!config.encryptedDistribution||!(row.price>0))fail(503,'encrypted_distribution_disabled');}else if(row.price>0)fail(403,'public_distribution_free_only');
-    await db.batch([owned(user,p),family(user,p,'launch',0),guard('EXISTS(SELECT 1 FROM so_catalog WHERE product=? AND revision=? AND package_digest=? AND price=?)',p,row.revision,row.digest,row.price??0)]);
+    await db.batch([owned(user,p),family(user,p,'launch',0),guard("EXISTS(SELECT 1 FROM sessions WHERE id=? AND user_id=? AND datetime(expires_at)>datetime('now'))",c.user.session,user),guard('EXISTS(SELECT 1 FROM so_catalog WHERE product=? AND revision=? AND package_digest=? AND price=?)',p,row.revision,row.digest,row.price??0)]);
     return {...envelope,account:user};
   }
   const keyRequest=/^distribution-key\/([\w-]+)$/.exec(path);

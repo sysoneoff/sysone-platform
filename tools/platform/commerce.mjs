@@ -22,6 +22,7 @@ import {
   limit,
   choice,
 } from './common.mjs';
+import {paidDistributionReady} from './catalog.mjs';
 export function charge(user, amount, kind, ref) {
   // Derive allocation inside the same write transaction as the order.
   const bonus = 'MIN(?,COALESCE(SUM(bonus_sb),0))';
@@ -143,18 +144,20 @@ export async function commerce(c) {
       find,
       async () => {
         const quote = await db.first(
-          'SELECT price FROM so_catalog WHERE product=? AND revision=?',
+          'SELECT c.price,c.package_digest,k.runtime FROM so_catalog c LEFT JOIN so_packages k ON k.digest=c.package_digest WHERE c.product=? AND c.revision=?',
           p,
           rev,
         );
         if (!quote) fail(409, 'quote_changed');
         const price = quote.price;
+        if(price>0&&quote.runtime==='windows.exe/1')await paidDistributionReady(db,c.config,p,quote.package_digest,price);
         await db.batch([
           guard(
-            'EXISTS(SELECT 1 FROM so_catalog WHERE product=? AND revision=? AND price=?)',
+            'EXISTS(SELECT 1 FROM so_catalog WHERE product=? AND revision=? AND price=? AND package_digest IS ?)',
             p,
             rev,
             price,
+            quote.package_digest,
           ),
           guard(
             'NOT EXISTS(SELECT 1 FROM entitlements e WHERE e.user_id=? AND e.product_id=? AND ' +
