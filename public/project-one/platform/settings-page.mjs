@@ -53,7 +53,7 @@ export function settingsPage(go,params={}){
   status.textContent='Saqlandi';
  }
  function controlChange(n,fn,rollback){n.addEventListener('change',async()=>{
-  if(saving)return;saving=true;n.disabled=true;
+  if(saving){rollback?.();return;}saving=true;n.disabled=true;
   try{await fn();}catch(e){rollback?.();error(e);}finally{n.disabled=false;saving=false;}
  });return n;}
  function toggle(label,desc,key,server=false){
