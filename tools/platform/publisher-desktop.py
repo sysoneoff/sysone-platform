@@ -7,6 +7,8 @@ import subprocess
 import threading
 import queue
 import json
+import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 CLI = ROOT / "tools" / "platform" / "distribution-publish.mjs"
@@ -56,24 +58,84 @@ def command(action, args):
         raise ValueError("SYSONE repository to‘liq yuklanmagan.")
     return [node, str(CLI), action, *args]
 
+def config_path():
+    if os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return base / "SysOne" / "publisher.json"
+
+def load_settings(path=None):
+    try:
+        data = json.loads((path or config_path()).read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return {}
+        return {k: v for k, v in data.items() if k in {"key", "repos"} and isinstance(v, str) and len(v) <= 4096}
+    except (OSError, ValueError):
+        return {}
+
+def save_settings(values, path=None):
+    target = path or config_path()
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # Store paths/repository names only, never key contents or auth tokens.
+    data = {k: values[k] for k in ("key", "repos") if isinstance(values.get(k), str)}
+    fd, tmp = tempfile.mkstemp(prefix=".publisher-", dir=target.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as file:
+            json.dump(data, file, ensure_ascii=False)
+        os.replace(tmp, target)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+def suggested_entry(source):
+    try:
+        files = sorted(p for p in Path(source).iterdir() if p.is_file() and not p.is_symlink() and p.suffix == ".exe")
+        return str(files[0]) if len(files) == 1 else ""
+    except OSError:
+        return ""
+
 def main():
     import tkinter as tk
     from tkinter import ttk, filedialog, messagebox
     root = tk.Tk()
     root.title("SYSONE · Distribution Publisher")
-    root.geometry("830x680")
-    root.minsize(650, 560)
-    frame = ttk.Frame(root, padding=20)
+    root.geometry("960x730")
+    root.minsize(800, 660)
+    root.configure(bg="#0c1019")
+    root.option_add("*Font", "TkDefaultFont 10")
+    style = ttk.Style(root)
+    style.theme_use("clam")
+    bg, panel, fg, muted, accent = "#0c1019", "#161e2d", "#eef2f9", "#a1aec1", "#346cdd"
+    style.configure(".", background=bg, foreground=fg, bordercolor="#27344a", darkcolor=panel, lightcolor=panel)
+    style.configure("TFrame", background=bg)
+    style.configure("TLabel", background=bg, foreground=fg)
+    style.configure("Muted.TLabel", foreground=muted)
+    style.configure("TEntry", fieldbackground=panel, foreground=fg, insertcolor=fg, padding=7)
+    style.map("TEntry", fieldbackground=[("disabled", "#101622")], foreground=[("disabled", muted)])
+    style.configure("TButton", background=panel, foreground=fg, padding=(12, 8), relief="flat")
+    style.map("TButton", background=[("active", "#25344d")], foreground=[("disabled", "#657085")])
+    style.configure("Primary.TButton", background=accent, foreground="#ffffff", padding=(16, 9))
+    style.map("Primary.TButton", background=[("active", "#447cee"), ("disabled", panel)], foreground=[("disabled", muted)])
+    style.configure("Horizontal.TProgressbar", background=accent, troughcolor=panel, bordercolor=bg)
+    frame = ttk.Frame(root, padding=24)
     frame.pack(fill="both", expand=True)
     frame.columnconfigure(1, weight=1)
     ttk.Label(frame, text="SYSONE · Product Publisher", font=("Segoe UI", 20, "bold")).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 8))
-    ttk.Label(frame, text="Bepul Windows mahsuloti · Ishonchli operator uchun", wraplength=700).grid(row=1, column=0, columnspan=3, sticky="w")
+    ttk.Label(frame, text="ABYSS / DISTRIBUTION  ·  Bepul Windows mahsuloti", style="Muted.TLabel", wraplength=700).grid(row=1, column=0, columnspan=3, sticky="w")
     fields = {
         "product": "Mahsulot ID", "version": "Versiya", "source": "Eksport papkasi",
         "entry": "Asosiy EXE", "output": "Yangi chiqish papkasi",
         "key": "Mahalliy RSA kaliti", "repos": "GitHub OWNER/REPO (vergul bilan)"
     }
-    variables = {name: tk.StringVar(value="1.0.0" if name == "version" else "") for name in fields}
+    saved = load_settings()
+    variables = {name: tk.StringVar(value=saved.get(name, "1.0.0" if name == "version" else "")) for name in fields}
+    def suggest_output(*_):
+        product, version, source = (variables[k].get().strip() for k in ("product", "version", "source"))
+        if source and ID.fullmatch(product) and VERSION.fullmatch(version) and not variables["output"].get():
+            variables["output"].set(str(Path(source).expanduser().parent / (product + "-" + version + "-sysone")))
+    for key in ("product", "version"):
+        variables[key].trace_add("write", suggest_output)
     controls = []
     def choose(name):
         if name == "source":
@@ -84,6 +146,9 @@ def main():
             result = filedialog.askopenfilename(filetypes=[("EXE", "*.exe")] if name == "entry" else [("RSA PEM", "*.pem"), ("All files", "*")])
         if result:
             variables[name].set(result)
+            if name == "source":
+                variables["entry"].set(suggested_entry(result))
+                suggest_output()
     for row, (name, label) in enumerate(fields.items(), start=2):
         ttk.Label(frame, text=label).grid(row=row, column=0, sticky="w", padx=(0, 12), pady=4)
         widget = ttk.Entry(frame, textvariable=variables[name])
@@ -96,13 +161,17 @@ def main():
     ttk.Label(frame, text="Faqat tarqatishga ruxsat berilgan eksport fayllarini tanlang. GitHub relizlari ochiq. Maxfiy kalitni hech kimga yubormang.", wraplength=720).grid(row=9, column=0, columnspan=3, sticky="w", pady=8)
     actions = ttk.Frame(frame)
     actions.grid(row=10, column=0, columnspan=3, sticky="ew")
-    log = tk.Text(frame, height=9, wrap="word", state="disabled")
-    log.grid(row=11, column=0, columnspan=3, sticky="nsew", pady=10)
-    frame.rowconfigure(11, weight=1)
+    progress = ttk.Progressbar(frame, mode="indeterminate")
+    progress.grid(row=11, column=0, columnspan=3, sticky="ew", pady=(12, 0))
+    log = tk.Text(frame, height=8, wrap="word", state="disabled", bg=panel, fg=fg, insertbackground=fg, relief="flat", padx=12, pady=10)
+    log.grid(row=12, column=0, columnspan=3, sticky="nsew", pady=10)
+    frame.rowconfigure(12, weight=1)
     events = queue.Queue()
-    state = {"busy": False, "prepared": None, "uploaded": False}
+    state = {"busy": False, "prepared": None, "uploaded": False, "auto": False, "started": 0.0}
     status = tk.StringVar(value="Tayyorlash uchun maydonlarni to‘ldiring.")
-    ttk.Label(frame, textvariable=status, wraplength=720).grid(row=12, column=0, columnspan=3, sticky="w")
+    ttk.Label(frame, textvariable=status, wraplength=820).grid(row=13, column=0, columnspan=3, sticky="w")
+    elapsed = tk.StringVar(value="")
+    ttk.Label(frame, textvariable=elapsed, style="Muted.TLabel").grid(row=14, column=0, columnspan=3, sticky="w")
     def append(line):
         log.configure(state="normal")
         log.insert("end", line + "\n")
@@ -115,13 +184,18 @@ def main():
         upload.configure(state="normal" if state["prepared"] and not state["busy"] and not state["uploaded"] else "disabled")
         copy.configure(state="normal" if state["uploaded"] and not state["busy"] else "disabled")
         reset.configure(state="disabled" if state["busy"] else "normal")
+        automatic.configure(state="disabled" if state["busy"] or state["prepared"] else "normal")
+        remember.configure(state="disabled" if state["busy"] else "normal")
     def start(action, args):
         cmd = command(action, args)
         if action == "upload" and not shutil.which("gh"):
             raise ValueError("GitHub CLI (gh) kerak.")
         state["busy"] = True
+        state["started"] = time.monotonic()
+        progress.configure(mode="indeterminate")
+        progress.start(15)
         refresh()
-        status.set("Paket tayyorlanmoqda…" if action == "prepare" else "GitHub’ga yuklanmoqda…")
+        status.set("1/2 · Paketlash va imzolash…" if action == "prepare" else "2/2 · GitHub’ga yuklash va tekshirish…")
         def work():
             try:
                 # No shell, no credentials in process arguments except a local key path.
@@ -136,6 +210,23 @@ def main():
                 events.put(("log", str(exc)))
                 events.put(("done", action, -1, args))
         threading.Thread(target=work, daemon=True).start()
+    def remember_click():
+        try:
+            save_settings({k: variables[k].get() for k in ("key", "repos")})
+            status.set("Faqat kalit manzili va repository nomlari mahalliy saqlandi.")
+        except OSError as exc:
+            messagebox.showerror("Xatolik", str(exc))
+    def automatic_click():
+        try:
+            args = plan({k:v.get() for k,v in variables.items()})
+            if not shutil.which("gh"):
+                raise ValueError("GitHub CLI (gh) kerak.")
+            if messagebox.askyesno("Paketlash va yuklash", "Tasdiqlangan eksportni imzolash va GitHub’da ochiq relizlar yaratishga rozimisiz?"):
+                state["auto"] = True
+                start("prepare", args)
+        except Exception as exc:
+            state["auto"] = False
+            messagebox.showerror("Xatolik", str(exc))
     def prepare_click():
         try:
             args = plan({k:v.get() for k,v in variables.items()})
@@ -156,16 +247,25 @@ def main():
         root.clipboard_append(str(envelope))
         status.set("Manifest manzili nusxalandi. Admin Center → Product Publisher → Tarqatish.")
     def reset_click():
-        state.update(prepared=None, uploaded=False)
+        state.update(prepared=None, uploaded=False, auto=False)
+        variables["output"].set("")
+        elapsed.set("")
+        progress.stop()
+        progress.configure(mode="determinate", value=0)
         status.set("Yangi paket uchun maydonlarni tahrirlang.")
         refresh()
     prepare = ttk.Button(actions, text="1. Paketlash va imzolash", command=prepare_click)
     upload = ttk.Button(actions, text="2. GitHub’ga yuklash", command=upload_click)
     copy = ttk.Button(actions, text="3. Manifest manzilini nusxalash", command=copy_click)
     reset = ttk.Button(actions, text="Yangi paket", command=reset_click)
-    for button in (prepare, upload, copy, reset):
+    automatic = ttk.Button(actions, text="Paketlash + yuklash", command=automatic_click, style="Primary.TButton")
+    remember = ttk.Button(frame, text="Sozlamalarni saqlash", command=remember_click)
+    remember.grid(row=8, column=2, padx=(8, 0))
+    for button in (automatic, prepare, upload, copy, reset):
         button.pack(side="left", padx=(0, 6))
     def poll():
+        if state["busy"]:
+            elapsed.set("Bosqich vaqti: " + str(int(time.monotonic() - state["started"])) + " s")
         while True:
             try:
                 event = events.get_nowait()
@@ -176,13 +276,24 @@ def main():
                 continue
             _, action, code, args = event
             state["busy"] = False
+            progress.stop()
+            progress.configure(mode="determinate", value=0)
             if code == 0 and action == "prepare" and (Path(args[4]) / "envelope.json").is_file():
                 state["prepared"] = args
-                status.set("Paket tayyor. GitHub’ga yuklash mumkin.")
+                progress.configure(value=50)
+                status.set("1/2 · Paket tayyor. GitHub’ga yuklash mumkin.")
+                if state["auto"]:
+                    state["auto"] = False
+                    try:
+                        start("upload", [args[4], args[5]])
+                    except Exception as exc:
+                        status.set("Yuklash boshlanmadi: " + str(exc))
             elif code == 0 and action == "upload":
                 state["uploaded"] = True
-                status.set("Relizlar nashr qilindi. Faqat envelope.json faylini Admin Center’da biriktiring.")
+                progress.configure(value=100)
+                status.set("2/2 · Relizlar nashr qilindi. Faqat envelope.json faylini Admin Center’da biriktiring.")
             else:
+                state["auto"] = False
                 status.set("Jarayon muvaffaqiyatsiz. Jurnalni tekshiring; qisman yaratilgan fayl yoki relizlarni qo‘lda tekshiring.")
             refresh()
         root.after(100, poll)

@@ -48,6 +48,8 @@ if(action==='plan'){
    const bytes=await readFile(file);
    if(bytes.length!==size||createHash('sha256').update(bytes).digest('hex')!==digest)throw Error('Corrupt part '+digest);
  }
+ const total=groups.size*repositories.length;let checked=0,published=0;
+ console.log('Upload: '+total+' repository/tag groups.');
  for(const repo of repositories){
    const info=JSON.parse(gh(['repo','view',repo,'--json','visibility']));
    if(info.visibility!=='PUBLIC')throw Error('Direct distribution requires a public release repository: '+repo);
@@ -61,9 +63,10 @@ if(action==='plan'){
      for(let i=0;i<names.length;i+=20)gh(['release','upload',tag,...names.slice(i,i+20).map(n=>path.join(output,'objects',n)),'--repo',repo,'--clobber']);
      const assets=JSON.parse(gh(['release','view',tag,'--repo',repo,'--json','assets'])).assets;
      for(const [name,size] of parts)if(!assets.some(a=>a.name===name&&a.size===size))throw Error('Remote asset missing or size mismatch: '+name);
+     console.log('Verified groups: '+(++checked)+'/'+total+' · '+repo+'/'+tag);
    }
  }
  // Publish only once every selected storage target has all required parts.
- for(const repo of repositories)for(const tag of groups.keys())gh(['release','edit',tag,'--repo',repo,'--draft=false']);
+ for(const repo of repositories)for(const tag of groups.keys()){gh(['release','edit',tag,'--repo',repo,'--draft=false']);console.log('Published groups: '+(++published)+'/'+total+' · '+repo+'/'+tag);}
  console.log('All selected release targets published. Register envelope.json in Owner Center.');
 }else throw Error('Usage: plan | prepare | prepare-encrypted | upload');

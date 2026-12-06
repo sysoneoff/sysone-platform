@@ -41,6 +41,16 @@ class PublisherTests(unittest.TestCase):
         key.write_text("secret")
         with self.assertRaises(ValueError):
             publisher.plan(dict(self.v, key=str(key)))
+    def test_settings_only_store_path_and_repository(self):
+        target = Path(self.tmp.name) / "config" / "publisher.json"
+        publisher.save_settings(dict(self.v, token="secret"), target)
+        self.assertEqual(publisher.load_settings(target), {"key": self.v["key"], "repos": self.v["repos"]})
+        target.write_text("invalid json")
+        self.assertEqual(publisher.load_settings(target), {})
+    def test_suggest_single_exe(self):
+        self.assertEqual(publisher.suggested_entry(self.src), str(self.src / "Game.exe"))
+        (self.src / "Other.exe").write_bytes(b"test")
+        self.assertEqual(publisher.suggested_entry(self.src), "")
     def test_duplicate_targets(self):
         with self.assertRaises(ValueError):
             publisher.plan(dict(self.v, repos="sysoneoff/dist,SysOneOff/Dist"))
