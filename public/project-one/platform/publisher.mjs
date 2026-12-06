@@ -24,10 +24,43 @@ export function productPayload(input,base,mode,attachment,stage){
  }else if(stage==='live')throw Error('Tarqatish turini tanlang.');
  return record;
 }
+// Clipboard handoff accepts only public signed envelope data. Signature and scope
+// are verified by the existing server distribution endpoint.
+export function parsePublicEnvelope(text){
+ if(typeof text!=='string'||text.length>1500000)throw Error('Manifest hajmi yaroqsiz.');
+ let e,m;
+ try{
+   e=JSON.parse(text);
+   if(!e||Object.keys(e).sort().join(',')!=='manifest,signature'||typeof e.manifest!=='string'||typeof e.signature!=='string'||e.manifest.length>1400000||e.signature.length>2048)throw Error();
+   m=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(e.manifest),ch=>ch.charCodeAt(0))));
+ }catch{throw Error('Imzolangan ochiq manifest topilmadi.');}
+ if(m?.runtime!=='windows.exe/1'||m.encryption!==undefined||! /^[A-Za-z0-9][\w-]{0,95}$/.test(m.product)||typeof m.version!=='string'||! /^[A-Za-z0-9][\w.-]{0,63}$/.test(m.version)||m.distribution?.provider!=='github-releases')throw Error('Faqat bepul Windows manifesti qabul qilinadi.');
+ return {envelope:e,product:m.product,version:m.version};
+}
+export async function saveImportedDraft(request, imported, previous, metadata, check=()=>{}){
+ const p=imported.product;
+ if(previous&&(previous.product!==p||previous.price!==0))throw Error('Pullik yoki boshqa mahsulotni bu usulda o‘zgartirib bo‘lmaydi.');
+ const details={product:p,name:previous?.name??metadata.name,about:previous?.about??metadata.about,kind:previous?.kind??metadata.kind,price:'0',url:'',keyHash:''};
+ const base=previous?.revision??0;
+ const draft=productPayload(details,base,'windows',null,'draft');
+ check();
+ // Existing catalogue record is required by the registry. If a new import fails,
+ // the initial private draft remains available for retry; no live change.
+ let revision=base;
+ if(!previous){
+   const created=await request('owner/catalog',draft);
+   revision=created.revision;
+ }
+ check();
+ const result=await request('owner/distribution',imported.envelope);
+ if(result.product!==p||result.encrypted||result.version!==imported.version)throw Error('Server manifestni mos deb tasdiqlamadi.');
+ check();
+ return request('owner/catalog',productPayload(details,revision,'windows',{product:p,digest:result.digest,encrypted:false},'draft'));
+}
 const modeOf=x=>x?.external_url?'external':x?.package_runtime==='windows.exe/1'?'windows':x?.package_digest?'package':'none';
 const attachmentOf=x=>x?.external_url?{externalRevision:x.revision,url:x.external_url}:x?.package_digest?{product:x.product,digest:x.package_digest,runtime:x.package_runtime,version:x.package_version,encrypted:!!x.package_encrypted}:null;
 export async function publisher(go){
- const root=el('section',{class:'publisher'}),head=el('div',{class:'publisherHead'},el('div',{},el('span',{class:'eyebrow'},'SYSONE / OWNER'),el('h2',{},'Product Publisher'),el('p',{class:'muted'},'Mahsulotlar, tarqatish manbalari va nashrlar.'))),
+ const root=el('section',{class:'publisher'}),head=el('div',{class:'publisherHead'},el('div',{},el('span',{class:'eyebrow'},state.me?.scopes?.includes('owner')?'SYSONE / OWNER':'SYSONE / ADMIN'),el('h2',{},'Product Publisher'),el('p',{class:'muted'},'Mahsulotlar, tarqatish manbalari va nashrlar.'))),
  workspace=el('div',{class:'publisherWorkspace'}),rail=el('aside',{class:'publisherRail'}),main=el('div',{class:'publisherMain'}),feedback=el('p',{class:'publisherFeedback',role:'status'});
  root.append(head,feedback,workspace);workspace.append(rail,main);
  let products=[],offset=null,zeroCost=false,selected=null,dirty=false,loading=false,filter='all';
@@ -47,7 +80,49 @@ export async function publisher(go){
  const filters=el('select',{ariaLabel:'Holat filtri'},[['all','Barchasi'],['public','Store’da'],['draft','Qoralama'],['hidden','Yashirilgan']].map(([value,label])=>el('option',{value},label)));
  search.addEventListener('input',renderRail);filters.addEventListener('change',()=>{filter=filters.value;renderRail();});
  rail.append(btn('+ Yangi mahsulot',()=>switchTo(null),{class:'primary'}),search,filters,stats,entries,more);
- head.append(btn('← Owner Center',async()=>{if(await confirmDiscard())await go('owner');}));
+ const account=state.me?.profile?.id;
+ function checkImport(){if(!root.isConnected||state.me?.profile?.id!==account||!state.me?.scopes?.includes('catalog.write'))throw Error('Hisob yoki boshqaruv sahifasi o‘zgardi.');}
+ let importing=false;
+ const importButton=btn('Manifestni import qilish',async()=>{
+   if(importing)return;
+   importing=true;importButton.disabled=true;
+   try{
+     checkImport();
+     if(!navigator.clipboard?.readText)throw Error('Clipboard mavjud emas. envelope.json faylini tanlash usulidan foydalaning.');
+     const imported=parsePublicEnvelope(await navigator.clipboard.readText());
+     checkImport();
+     if(!(await confirmDiscard()))return;
+     const history=await api('owner/catalog-history/'+imported.product);
+     checkImport();
+     const previous=history.items[0]||null;
+     if(previous?.price!==undefined&&previous.price!==0)throw Error('Bu mahsulot pullik. Bepul import orqali o‘zgartirilmaydi.');
+     const name=el('input',{type:'text',maxLength:120,value:previous?.name||imported.product});
+     const kind=el('select',{},Object.entries(kinds).map(([value,label])=>el('option',{value},label)));
+     const about=el('textarea',{maxLength:4000,rows:3});about.value=previous?.about||'';
+     if(previous){kind.value=previous.kind;name.readOnly=true;kind.disabled=true;about.readOnly=true;}
+     const status=el('p',{role:'status',class:'muted'});
+     const save=btn('Qoralamaga biriktirish',async()=>{
+       if(importing)return;
+       importing=true;save.disabled=true;cancel.disabled=true;importButton.disabled=true;
+       try{
+         checkImport();
+         const saved=await saveImportedDraft(api,imported,previous,{name:name.value,kind:kind.value,about:about.value},checkImport);
+         checkImport();
+         await reload();checkImport();
+         const h=await api('owner/catalog-history/'+saved.product);checkImport();
+         const row=h.items.find(x=>x.revision===saved.revision);
+         if(!row)throw Error('Qoralama saqlandi. Ro‘yxatni yangilang.');
+         const latest=products.find(x=>x.product===saved.product)||row;
+         if(latest.revision!==saved.revision)throw Error('Mahsulot boshqa sessiyada tahrirlandi. Ro‘yxatni yangilang.');
+         close();renderEditor({...row,live_revision:latest.live_revision}, {...row,live_revision:latest.live_revision}, 'windows',3);
+         message('Manifest tekshirildi va qoralamaga biriktirildi. Store’ga nashr qilishni alohida tasdiqlang.');
+       }catch(e){status.textContent=e.message;}finally{importing=false;save.disabled=false;cancel.disabled=false;importButton.disabled=false;}
+     },{class:'primary'});
+     const cancel=btn('Bekor qilish',close);
+     sheet('Windows paketini import qilish',el('p',{},imported.product+' · '+imported.version+' · 0 SB'),el('p',{},previous?'Mavjud mahsulot uchun yangi qoralama. Joriy Store nashri o‘zgarmaydi.':'Yangi mahsulot uchun qoralama yaratiladi.'),el('label',{},'Nomi',name),el('label',{},'Mahsulot turi',kind),el('label',{},'Tavsif',about),save,cancel,status);
+   }catch(e){message(e.message);}finally{importing=false;importButton.disabled=false;}
+ });
+ head.append(importButton,btn(state.me?.scopes?.includes('owner')?'← Owner Center':'← Admin Center',async()=>{if(await confirmDiscard())await go('owner');}));
  function renderEditor(record,latest=record,preferredMode=null,initialStep=0){
    selected=latest?.product||null;dirty=false;renderRail();main.replaceChildren();
    const base=latest?.revision||0;

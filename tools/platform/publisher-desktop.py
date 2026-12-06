@@ -9,6 +9,7 @@ import queue
 import json
 import tempfile
 import time
+import webbrowser
 
 ROOT = Path(__file__).resolve().parents[2]
 CLI = ROOT / "tools" / "platform" / "distribution-publish.mjs"
@@ -243,9 +244,19 @@ def main():
             messagebox.showerror("Xatolik", str(exc))
     def copy_click():
         envelope = Path(state["prepared"][4]) / "envelope.json"
-        root.clipboard_clear()
-        root.clipboard_append(str(envelope))
-        status.set("Manifest manzili nusxalandi. Admin Center → Product Publisher → Tarqatish.")
+        try:
+            if envelope.stat().st_size > 1500000:
+                raise ValueError("Manifest hajmi limitdan oshdi.")
+            data = json.loads(envelope.read_text(encoding="utf-8"))
+            if set(data) != {"manifest", "signature"} or not all(isinstance(v, str) for v in data.values()):
+                raise ValueError("Faqat ochiq imzolangan envelope.json uzatiladi.")
+            root.clipboard_clear()
+            root.clipboard_append(json.dumps(data, separators=(",", ":")))
+            root.update_idletasks()
+            status.set("Manifest nusxalandi. Product Publisher → Manifestni import qilish. Ushbu oynani ochiq qoldiring.")
+            webbrowser.open("https://sysone.top/project-one/platform/?view=owner&section=publisher")
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("Xatolik", str(exc))
     def reset_click():
         state.update(prepared=None, uploaded=False, auto=False)
         variables["output"].set("")
@@ -256,7 +267,7 @@ def main():
         refresh()
     prepare = ttk.Button(actions, text="1. Paketlash va imzolash", command=prepare_click)
     upload = ttk.Button(actions, text="2. GitHub’ga yuklash", command=upload_click)
-    copy = ttk.Button(actions, text="3. Manifest manzilini nusxalash", command=copy_click)
+    copy = ttk.Button(actions, text="3. SysOne’ga uzatish", command=copy_click)
     reset = ttk.Button(actions, text="Yangi paket", command=reset_click)
     automatic = ttk.Button(actions, text="Paketlash + yuklash", command=automatic_click, style="Primary.TButton")
     remember = ttk.Button(frame, text="Sozlamalarni saqlash", command=remember_click)
@@ -291,7 +302,7 @@ def main():
             elif code == 0 and action == "upload":
                 state["uploaded"] = True
                 progress.configure(value=100)
-                status.set("2/2 · Relizlar nashr qilindi. Faqat envelope.json faylini Admin Center’da biriktiring.")
+                status.set("2/2 · Relizlar nashr qilindi. SysOne’ga uzatish tugmasini bosing.")
             else:
                 state["auto"] = False
                 status.set("Jarayon muvaffaqiyatsiz. Jurnalni tekshiring; qisman yaratilgan fayl yoki relizlarni qo‘lda tekshiring.")

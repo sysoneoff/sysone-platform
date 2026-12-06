@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {productPayload} from '../../public/project-one/platform/publisher.mjs';
+import {productPayload,parsePublicEnvelope,saveImportedDraft} from '../../public/project-one/platform/publisher.mjs';
 const v={product:'game',name:'Game',about:'Description',kind:'GAME',price:'0',url:'',keyHash:''};
 test('Publisher supports draft, signed Windows publication and new revision without payload proxy',()=>{
  assert.equal(productPayload(v,0,'none',null,'draft').base,0);
@@ -17,4 +17,24 @@ test('Publisher preserves existing external credentials by same-product revision
  const payload=productPayload({...v,url},5,'external',previous,'live');
  assert.equal(payload.externalRevision,2);assert.equal(payload.external,undefined);
  assert.throws(()=>productPayload({...v,url:url+'/new'},5,'external',previous,'live'));
+});
+
+const publicText=(extra={})=>JSON.stringify({manifest:Buffer.from(JSON.stringify({product:'game',version:'1.0.0',runtime:'windows.exe/1',distribution:{provider:'github-releases',repositories:['org/repo']},...extra})).toString('base64'),signature:'test'});
+test('Clipboard accepts only public Windows envelopes, never content keys',()=>{
+ const data=parsePublicEnvelope(publicText());assert.equal(data.product,'game');assert.equal(data.version,'1.0.0');
+ assert.throws(()=>parsePublicEnvelope(publicText({encryption:{}})));
+ assert.throws(()=>parsePublicEnvelope(JSON.stringify({...JSON.parse(publicText()),contentKey:'secret'})));
+ assert.throws(()=>parsePublicEnvelope(publicText({product:'../invalid'})));
+});
+test('Import creates a private draft, registers the signed package, and attaches without publishing',async()=>{
+ const calls=[];const request=async(path,body)=>{calls.push([path,body]);return path==='owner/distribution'?{product:'game',version:'1.0.0',digest:'a'.repeat(64),encrypted:false}:{product:'game',revision:calls.length===1?1:2,state:'draft'};};
+ await saveImportedDraft(request,parsePublicEnvelope(publicText()),null,{name:'Game',about:'',kind:'GAME'});
+ assert.deepEqual(calls.map(c=>c[0]),['owner/catalog','owner/distribution','owner/catalog']);
+ assert.equal(calls[0][1].state,'draft');assert.equal(calls[2][1].state,'draft');assert.equal(calls[2][1].base,1);assert.equal(calls[2][1].package,'a'.repeat(64));
+});
+test('Import rejects paid products and stops on failed scope or signature',async()=>{
+ let count=0;const request=async()=>{count++;throw Error('denied');};
+ const imported=parsePublicEnvelope(publicText()),previous={product:'game',revision:2,price:5,name:'Game',kind:'GAME',about:''};
+ await assert.rejects(()=>saveImportedDraft(request,imported,previous,{}));assert.equal(count,0);
+ await assert.rejects(()=>saveImportedDraft(request,imported,{...previous,price:0},{}));assert.equal(count,1);
 });
