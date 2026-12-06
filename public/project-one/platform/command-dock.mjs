@@ -1,8 +1,7 @@
-import { $, state, el, btn, glyph, tr, api, fmt } from './ui.mjs';
+import { $, state, el, btn, glyph, tr, api, fmt,changePreferences } from './ui.mjs';
+import {devicePrefs,isDockKey} from './settings-prefs.mjs';
 import { cue } from './sound.mjs';
-export function dockShortcut(e) {
-  return e.key==='F8'&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.isComposing&&!e.defaultPrevented;
-}
+export function dockShortcut(e,shortcut='F8') {return isDockKey(e,shortcut);}
 export function dockMove(index,delta,count){return count>0?(index+delta+count)%count:0;}
 export function dockModules(signed,owner,runtime){
   if(runtime)return ['return','audio','network'];
@@ -34,7 +33,7 @@ function initialize(){
   rail=el('div',{class:'dockRail',role:'group',ariaLabel:tr('center')});
   dialog=el('dialog',{id:'commandDock','aria-labelledby':'dockTitle'},
     el('div',{class:'dockTop'},el('div',{class:'dockIdentity'},el('img',{src:'../assets/brand/white.svg',alt:''}),el('div',{},el('span',{class:'dockKicker'},'SYSONE / COMMAND DOCK'),el('h2',{id:'dockTitle'},tr('center')))),action(glyph('close'),()=>closeDock(),{class:'dockClose',ariaLabel:word('close')})),
-    panel,status,rail,el('div',{class:'dockFooter'},el('span',{},el('kbd',{},'← →'),' ',word('select'),' · ',el('kbd',{},'Enter'),' ',tr('open')),el('span',{},el('kbd',{},'F8'),' / ',el('kbd',{},'Esc'),' ',word('close'))));
+    panel,status,rail,el('div',{class:'dockFooter'},el('span',{},el('kbd',{},'← →'),' ',word('select'),' · ',el('kbd',{},'Enter'),' ',tr('open')),el('span',{},el('kbd',{'data-dock-shortcut':''},devicePrefs().shortcut),' / ',el('kbd',{},'Esc'),' ',word('close'))));
   document.body.append(dialog);
   dialog.addEventListener('cancel',e=>{e.preventDefault();closeDock();});
   dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeDock();}});
@@ -61,12 +60,7 @@ function renderPanel(){
   const current=()=>dockOpen()&&epoch===session&&request===ticket;
   const link=(route=key,label=tr('open'))=>body.append(action([label,glyph('arrow')],()=>go(route),{class:'dockAction primaryDockAction'}));
   async function pref(name,value){
-    const account=state.me?.profile?.id;
-    if(account)await api('settings',{[name]:value});
-    if(account!==state.me?.profile?.id)return;
-    state.pref[name]=value;localStorage.setItem(name==='mute'?'so-mute':'so-motion',value?'1':'0');
-    if(name==='motion')document.body.classList.toggle('reduced',value);
-    if(name==='mute'&&$('#music'))$('#music').muted=value;
+    await changePreferences({[name]:value});
     if(current()){renderPanel();panel.querySelector('button')?.focus({preventScroll:true});}
   }
   switch(key){

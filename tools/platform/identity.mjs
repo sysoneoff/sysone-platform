@@ -213,6 +213,20 @@ export async function identity(c) {
     ]);
     return { revoked: true };
   }
+  if (path === 'settings/profile') {
+    const u=asUser(c);
+    if (method==='POST') {
+      if (!b || typeof b!=='object' || Array.isArray(b) || Object.keys(b).length!==1 || !Object.hasOwn(b,'name')) fail(400,'invalid_setting');
+      const name=str(b.name,1,80);
+      if (/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(name)) fail(400,'invalid_text');
+      await limit(db,'profile-name:'+u,10,3600);
+      await db.batch([sql('UPDATE users SET name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',name,u),audit(u,'profile.rename',u)]);
+    } else if(method!=='GET') fail(405,'method_not_allowed');
+    const profile=await db.first('SELECT id,name,email,created_at FROM users WHERE id=?',u);
+    const accounts=await db.all('SELECT DISTINCT provider FROM auth_accounts WHERE user_id=? ORDER BY provider',u);
+    const factor=await db.first('SELECT user_id FROM so_factors WHERE user_id=?',u);
+    return {profile,providers:accounts.map(a=>a.provider),factorEnrolled:!!factor};
+  }
   if (path === 'settings') {
     const u = asUser(c);
     await db.batch([

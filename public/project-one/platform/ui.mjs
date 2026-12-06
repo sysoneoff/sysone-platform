@@ -1,4 +1,5 @@
 import { glyphs } from '../icons.mjs';
+import {guestPrefs,saveGuestPrefs,applyAccountPrefs} from './settings-prefs.mjs';
 export const $ = (s) => document.querySelector(s);
 export const state = {
   me: null,
@@ -363,13 +364,18 @@ export async function refresh() {
     state.locale = pref.locale;
   } else {
     state.lib = [];
-    state.pref = {};
+    state.pref = guestPrefs();
     state.facts = {};
-    state.locale = localStorage.getItem('so-language') || 'uz';
+    state.locale = state.pref.locale;
   }
   document.documentElement.lang = state.locale;
-  document.body.classList.toggle('reduced', !!state.pref.motion);
-  document.body.classList.toggle('contrast', !!state.pref.contrast);
+  applyAccountPrefs(state.pref);
+}
+export async function changePreferences(delta) {
+  const account=state.me?.profile?.id;
+  const next=account?await api('settings',delta):saveGuestPrefs(delta);
+  if(account!==state.me?.profile?.id)throw Error('Hisob o‘zgardi.');
+  state.pref=next;state.locale=next.locale;document.documentElement.lang=state.locale;applyAccountPrefs(next);return next;
 }
 export function fileDownload(name, blob) {
   const url = URL.createObjectURL(blob),

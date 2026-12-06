@@ -1105,3 +1105,52 @@ main.authPage {padding:22px 16px;color:#f7f7f8}
 @media(max-width:600px){#commandDock{width:calc(100vw - 16px);bottom:8px;padding:15px 13px 12px;border-radius:20px}.dockPanel{padding:14px;gap:12px;margin-top:14px}.dockPanelIcon{width:42px;height:42px;border-radius:12px}.dockPanel h3{font-size:19px}.dockPanelIcon .glyph{width:24px;height:24px}.dockRail{gap:4px}#commandDock .dockItem{width:72px;height:68px}.dockFooter{font-size:10px}}
 @media(prefers-reduced-motion:reduce){#commandDock[open],#commandDock::backdrop{animation:none}#commandDock .dockItem{transition:none}}
 body.reduced #commandDock[open],body.reduced #commandDock::backdrop{animation:none}
+
+/* ABYSS settings: actual local effect controls and responsive navigation. */
+.workspace{font-size:calc(1em * var(--type-scale,1) * var(--ui-scale,1))}
+.consoleRow{--portrait-w:calc(clamp(86px,12.1vw,168px)*var(--card-scale,1))}
+@media(max-width:650px){.consoleRow{--portrait-w:calc(clamp(82px,24vw,125px)*var(--card-scale,1))}}
+@media(max-height:520px){.consoleRow{--portrait-w:calc(clamp(68px,11vw,116px)*var(--card-scale,1))}}
+#wall::before,#wall::after{filter:brightness(var(--light-level, .8))}
+body[data-rays=false] #wall::before,body[data-rays=false] #wall::after{animation:none}
+body[data-particles=false] #particles{display:none}
+.authPanel,#commandDock{backdrop-filter:blur(var(--glass-blur,20px));-webkit-backdrop-filter:blur(var(--glass-blur,20px))}
+.consoleRow .tile.systemTile{backdrop-filter:blur(calc(var(--glass-blur,20px)/2));-webkit-backdrop-filter:blur(calc(var(--glass-blur,20px)/2))}
+main.settingsPage{display:flex;flex-direction:column;overflow:hidden;padding:12px clamp(16px,4vw,70px) 16px}
+main.settingsPage .pageHead{flex:none;margin:0 0 14px}
+main.settingsPage .pageHead h1{font-size:clamp(25px,3vw,42px)}
+main.settingsPage .pane{min-height:0;flex:1;max-width:none;display:flex;padding:0}
+.settingsShell{display:grid;grid-template-columns:minmax(195px,252px) minmax(0,1fr);gap:18px;width:100%;min-height:0;max-width:1360px;margin-inline:auto}
+.settingsSidebar,.settingsContent{min-width:0;min-height:0;border:1px solid #ffffff1f;background:linear-gradient(145deg,#222225b8,#101013e8);border-radius:20px;box-shadow:0 10px 36px #0003}
+.settingsSidebar{display:flex;flex-direction:column;padding:12px}
+.settingsSearch{display:flex;align-items:center;gap:8px;border:1px solid #ffffff24;background:#0003;border-radius:10px;padding:9px;margin-bottom:10px}
+.settingsSearch .glyph{width:17px;height:17px;flex:none;color:#b6b6c0}
+.settingsSearch input{width:100%;min-width:0;background:none;border:0;outline:none;padding:0;font-size:12px;color:#fff}
+.settingsNav{display:flex;flex-direction:column;gap:4px;overflow:auto;min-height:0;scrollbar-width:thin}
+.settingsNavItem{display:flex;gap:10px;align-items:center;padding:11px 10px;border:1px solid transparent;border-radius:10px;background:none;color:#c5c5cc;text-align:left;font-size:13px;line-height:1.3}
+.settingsNavItem span{flex:1}.settingsNavItem .glyph{width:18px;height:18px;flex:none}.settingsNavItem .glyph:last-child{width:12px;opacity:.5}
+.settingsNavItem[aria-current=page]{background:#ffffff16;color:white;border-color:#ffffff29}
+.settingsContent{overflow:auto;padding:clamp(16px,2vw,28px);scrollbar-width:thin}
+.settingsHeading{display:flex;gap:14px;align-items:center;margin-bottom:6px}
+.settingsHeadingIcon{display:grid;place-items:center;width:48px;height:48px;flex:none;border-radius:14px;background:#ffffff0e;border:1px solid #ffffff24}
+.settingsHeadingIcon .glyph{width:25px;height:25px}.settingsHeading h2{margin:0;font-size:clamp(20px,2.5vw,30px);font-weight:650;letter-spacing:-.035em}
+.settingsHeading p{margin:2px 0;color:#a9a9b2;font-size:10px;letter-spacing:.15em}
+.settingsStatus{min-height:17px;margin:4px 0;font-size:12px;color:#c9e4ce}
+.settingsBody{display:grid;gap:16px}
+.settingsGroup{border:1px solid #ffffff15;border-radius:14px;background:#ffffff04;padding:0 14px}
+.settingsGroup h3{margin:0;padding:13px 2px 10px;font-size:11px;text-transform:uppercase;letter-spacing:.13em;color:#bdbdc5;font-weight:600}
+.settingsRow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:62px;padding:12px 2px;border-top:1px solid #ffffff10}
+.settingsRowText{display:grid;gap:4px;min-width:0;flex:1}.settingsRowText strong{font-size:14px;font-weight:550;color:#f5f5f7}.settingsRowText small,.settingsNote{font-size:12px;color:#b6b6bf;line-height:1.45;overflow-wrap:anywhere}
+.settingsControl{display:flex;align-items:center;justify-content:flex-end;min-width:0;max-width:56%;text-align:right}
+.settingsValue{font-size:13px;overflow-wrap:anywhere;color:#e4e4eb}
+.settingsUnavailable{font-size:11px;color:#aaaab2;padding:6px 8px;border:1px solid #ffffff17;border-radius:7px}
+.settingsButton{font-size:12px;padding:9px 13px;background:#ffffff0c;border:1px solid #ffffff22;border-radius:8px;color:#f5f5f7;white-space:normal}
+.settingsControl select{max-width:100%;font-size:12px;padding:8px;border:1px solid #ffffff29;background:#202025;color:#f5f5f7;border-radius:8px}
+.settingsControl .settingsToggle{appearance:none;flex:none;position:relative;width:42px;height:24px;margin:0;border:1px solid #ffffff30;border-radius:99px;background:#505057;cursor:pointer}
+.settingsToggle::before{content:'';position:absolute;width:16px;height:16px;left:3px;top:3px;background:white;border-radius:50%;transition:transform 160ms}
+.settingsControl .settingsToggle:checked{background:#dedee2;border-color:#dedee2}.settingsToggle:checked::before{background:#161619;transform:translateX(18px)}
+.settingsSlider{display:flex;gap:9px;align-items:center;width:min(220px,100%)}.settingsSlider input{width:min(145px,100%);min-width:45px;accent-color:#eee}.settingsSlider output{font-size:11px;min-width:35px}
+.settingsPresets{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}.settingsPresets button{font-size:11px;padding:7px 9px}.settingsPresets button[aria-pressed=true]{background:#eee;color:#151518}
+.settingsNote{margin:12px 2px}
+@media(max-width:720px){main.settingsPage{overflow:auto}.settingsShell{display:flex;flex-direction:column}.settingsSidebar{flex:none}.settingsNav{flex-direction:row;overflow:auto}.settingsNavItem{white-space:nowrap;flex:none}.settingsNavItem .glyph:last-child{display:none}.settingsContent{overflow:visible}.settingsRow{align-items:flex-start}.settingsControl{max-width:52%}main.settingsPage .pane{display:block;overflow:visible}}
+@media(max-width:390px){.settingsRow{flex-direction:column}.settingsControl{max-width:100%;width:100%;justify-content:flex-start;text-align:left}}

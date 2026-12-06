@@ -1,5 +1,6 @@
 import { ASSETS, DEFAULT, validate } from '../model.mjs';
 import { $, state, el } from './ui.mjs';
+import {devicePrefs} from './settings-prefs.mjs';
 export function asset(ref) {
   if (typeof ref !== 'string') return '';
   if (/^media:[a-f0-9]{64}$/.test(ref))
@@ -124,9 +125,9 @@ export async function boot(initializer) {
   workspace.inert = true;
   const animate = async () => {
     if (!play) {box.classList.add('bootStill');return;}
-    if (settings.sound && localStorage.getItem('so-mute') !== '1') {
+    if (settings.sound && devicePrefs().bootSound && localStorage.getItem('so-mute') !== '1') {
       const audio = new Audio(asset(settings.audio) || './assets/startup.ogg');
-      audio.volume = 0.35;
+      audio.volume = 0.35*devicePrefs().volume/100;
       audio.play().catch(()=>{});
     }
     try {await Promise.race([img.decode(),sleep(1200)]);} catch {}

@@ -19,7 +19,7 @@ export async function openExternalProduct(product) {
     shell = document.querySelector('.workspace');
     const frame = el('iframe', {title:product, name:'external-' + uid(), referrerPolicy:'no-referrer'});
     frame.setAttribute('allow', "camera 'none'; microphone 'none'; geolocation 'none'; display-capture 'none'");
-    layer = el('section', {id:'productRuntime', ariaLabel:product}, frame, el('div',{class:'runtimeDockTools'},btn('F8 · Boshqaruv markazi',()=>document.dispatchEvent(new Event('sysone:control-center'))),btn('Yopish ×',shutdown,{ariaLabel:'Mahsulotni yopish'})));
+    layer = el('section', {id:'productRuntime', ariaLabel:product}, frame, el('div',{class:'runtimeDockTools'},btn('Boshqaruv markazi',()=>document.dispatchEvent(new Event('sysone:control-center'))),btn('Yopish ×',shutdown,{ariaLabel:'Mahsulotni yopish'})));
     const form = el('form', {method:'POST', action:'/api/v1/external/frame', target:frame.name});
     form.hidden = true;
     for (const [name,value] of Object.entries({product,ticket:permit.ticket})) form.append(el('input', {type:'hidden',name,value}));
@@ -72,7 +72,7 @@ export async function openWebProduct(product) {
     prev?.focus?.({ preventScroll: true });
   }
   toolbar.append(
-    btn('Boshqaruv markazi · F8',()=>document.dispatchEvent(new Event('sysone:control-center'))),
+    btn('Boshqaruv markazi',()=>document.dispatchEvent(new Event('sysone:control-center'))),
     btn('Mahsulotga qaytish', toggle),
     btn('Mahsulotni yopish', shutdown),
   );

@@ -1,3 +1,4 @@
+import { settingsPage } from './settings-page.mjs';
 import { savedLists, readList, storeList, deleteList } from './playlists.mjs';
 import { rooms } from './party.mjs';
 import { openWebProduct, openExternalProduct } from './runtime.mjs';
@@ -131,6 +132,7 @@ export async function screen(name, go, params = {}) {
       'Hisobga kirish kerak',
       'Ushbu bo‘lim shaxsiy hisobingizga bog‘langan.',
     );
+  if (name === 'settings') return settingsPage(go,params);
   if (name === 'signin') {
     let mode=params.mode==='register'?'register':'login';
     const panel=el('section',{class:'authPanel','aria-labelledby':'authTitle'});
@@ -427,79 +429,6 @@ export async function screen(name, go, params = {}) {
       ...a.leaderboard.map((x, i) =>
         item(i + 1 + '. ' + x.name, fmt(x.xp) + ' XP'),
       ),
-    );
-  }
-  if (name === 'settings') {
-    const v = await api(name);
-    return list(
-      form(
-        [
-          [
-            'locale',
-            'Til',
-            'select',
-            v.locale,
-            [
-              ['uz', 'O‘zbekcha'],
-              ['uz-Cyrl', 'Ўзбекча'],
-              ['ru', 'Русский'],
-              ['en', 'English'],
-            ],
-          ],
-          ...['motion', 'contrast', 'mute', 'dnd'].map(
-            (k, i) => [
-              k,
-              [
-                'Harakatni kamaytirish',
-                'Yuqori kontrast',
-                'Ovozni o‘chirish',
-                'Bezovta qilmang',
-                'Saqlanmalarni bulutga yuborishga ruxsat',
-                'Profilni qidiruvda ko‘rsatish',
-              ][i],
-              'checkbox',
-              !!v[k],
-            ],
-          ),
-        ],
-        'Sozlamalarni saqlash',
-        async (x) => {
-          await api(name, x);
-          localStorage.setItem('so-motion', x.motion ? '1' : '0');
-          localStorage.setItem('so-mute', x.mute ? '1' : '0');
-          $('#music').muted = x.mute;
-          await refresh();
-          await reload();
-          notify('Sozlamalar saqlandi.');
-        },
-      ),
-      btn('Qurilmalar va sessiyalar', () => go('devices')),
-      window.chrome?.webview
-        ? btn('O‘rnatish diskini tanlash', () =>
-            window.chrome.webview.postMessage({ kind: 'storage' }),
-          )
-        : null,
-      state.me?.password
-        ? btn('Parol o‘rnatish yoki tiklash', () =>
-            sheet(
-              'Parolni yangilash',
-              el(
-                'p',
-                {},
-                'Email kodi orqali kirganingizdan keyin 10 daqiqa ichida yangilang. Boshqa sessiyalar tugatiladi.',
-              ),
-              form(
-                [['password', 'Yangi parol (kamida 12 belgi)', 'password']],
-                'Saqlash',
-                async (v) => {
-                  await api('auth/password', v);
-                  await refresh();
-                  await reload();
-                },
-              ),
-            ),
-          )
-        : null,
     );
   }
   if (name === 'devices') {

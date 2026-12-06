@@ -54,13 +54,13 @@ export function startScene(canvas) {
     return document.hidden || document.body.classList.contains('booting') || !!document.querySelector('#productRuntime');
   }
   function particlePaused() {
-    return pausedScene() || reduced() || document.body.dataset.route === 'signin';
+    return pausedScene() || reduced() || document.body.dataset.particles==='false' || document.body.dataset.route === 'signin';
   }
   function tick(now) {
     frame = 0;
     if (document.hidden) return;
     const paused = particlePaused();
-    if (!paused && now - last >= 33) {
+    if (!paused && now - last >= 1000/Number(document.body.dataset.particleFps||30)-1) {
       time += Math.min(.05, (now - last) / 1000 || 0);
       last = now; draw();
     }
@@ -71,14 +71,14 @@ export function startScene(canvas) {
     frame = 0; last = performance.now();
     document.body.dataset.scenePaused = String(pausedScene());
     resize();
-    if(document.body.dataset.route !== 'signin') draw();
+    if(document.body.dataset.route !== 'signin' && document.body.dataset.particles!=='false') draw();
     if (!particlePaused())
       frame = requestAnimationFrame(tick);
   }
   window.addEventListener('resize', sync);
   document.addEventListener('visibilitychange', sync);
   motion.addEventListener('change', sync);
-  new MutationObserver(sync).observe(document.body, {attributes:true,attributeFilter:['class','data-route']});
+  new MutationObserver(sync).observe(document.body, {attributes:true,attributeFilter:['class','data-route','data-particles','data-particle-fps']});
   // Runtime is mounted/unmounted directly under body; resume after returning from a product.
   new MutationObserver(sync).observe(document.body, {childList:true});
   sync();

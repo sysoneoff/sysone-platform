@@ -18,6 +18,7 @@ import { boot, loadDesign, asset, showWallpaper, updateNativeIcon } from './desi
 import { screen, detail, stopMusic } from './screens.mjs';
 import { owner } from './owner.mjs';
 import { cue } from './sound.mjs';
+import {devicePrefs,applyDevicePrefs} from './settings-prefs.mjs';
 import { toggleDock, closeDock, dockOpen, dockShortcut, moveDock } from './command-dock.mjs';
 import { carouselOffset, startScene, homeProducts, wheelPixels, isConsoleRoute, libraryStatus, SHELL_MOTION, shellBoxTransform, navigationMotion } from './scene.mjs';
 const homeRoutes = new Set(['home','apps','games']);
@@ -129,7 +130,7 @@ function shell(name) {
       {'data-route-key':n.key,'data-shell-key':'nav:'+n.key})));
     footer.replaceChildren(
       el('span',{class:'hint','data-shell-key':'footer-hint'},el('kbd',{},'← →'),' Tanlash · Mouse scroll　',el('kbd',{},'Enter'),' Ochish'),
-      btn([el('kbd',{},'F8'),' '+tr('center')],center,{'data-shell-key':'footer-center'})
+      btn([el('kbd',{'data-dock-shortcut':''},devicePrefs().shortcut),' '+tr('center')],center,{'data-shell-key':'footer-center'})
     );
     shell.signature = signature;
   }
@@ -156,7 +157,7 @@ function shell(name) {
   const tick = () => {
     const clock = $('.clock');
     if (clock) clock.textContent = new Intl.DateTimeFormat(state.locale,{
-      hour:'2-digit',minute:'2-digit',hour12:false,
+      hour:'2-digit',minute:'2-digit',hour12:devicePrefs().clock==='12',
     }).format(new Date());
   };
   tick();
@@ -363,7 +364,7 @@ async function navigate(name, params = {}) {
   shell(name);
   const main = $('#page');
   main.className =
-    name === 'signin' ? 'authPage' : name === 'library' ? 'home consoleHome consoleLibrary' : homeRoutes.has(name) ? 'home consoleHome' : ['welcome','profiles'].includes(name) ? 'welcomePage' : '';
+    name === 'settings' ? 'settingsPage' : name === 'signin' ? 'authPage' : name === 'library' ? 'home consoleHome consoleLibrary' : homeRoutes.has(name) ? 'home consoleHome' : ['welcome','profiles'].includes(name) ? 'welcomePage' : '';
   main.replaceChildren();
   main.scrollTop = 0;
   if (isConsoleRoute(name)) {
@@ -388,7 +389,7 @@ async function navigate(name, params = {}) {
     }
     return;
   }
-  const custom = state.edition?.pages.find((x) => x.id === name);
+  const custom = name==='settings'?null:state.edition?.pages.find((x) => x.id === name);
   const title =
     custom?.title || getNav().find((n) => n.key === name)?.label || label(name);
   const head = el(
@@ -440,7 +441,7 @@ async function navigate(name, params = {}) {
 $('#homeBrand').onclick = () => go('home');
 $('#sheetClose').onclick = close;
 document.addEventListener('keydown', (e) => {
-  if (dockShortcut(e)) {
+  if (dockShortcut(e,devicePrefs().shortcut)) {
     if (transitioning || document.body.classList.contains('booting') || !$('#boot').hidden || $('#sheet').open ||
         e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return;
     e.preventDefault();
@@ -485,7 +486,7 @@ $('#page').addEventListener('wheel', e => {
   if (wheelRoute !== state.route || now-wheelTime > 180 || Math.sign(delta) !== Math.sign(wheelTotal)) wheelTotal = 0;
   wheelRoute = state.route;
   wheelTime = now;
-  wheelTotal += delta;
+  wheelTotal += delta * devicePrefs().wheel / 100;
   if (Math.abs(wheelTotal) >= 32 && now-wheelStep >= 100) {
     state.move(Math.sign(wheelTotal));
     wheelTotal = 0;
@@ -574,6 +575,8 @@ window.addEventListener(
   },
   { once: true },
 );
+applyDevicePrefs();
+document.addEventListener('sysone:device-settings',()=>{state.resize?.();const c=$('.clock');if(c)c.textContent=new Intl.DateTimeFormat(state.locale,{hour:'2-digit',minute:'2-digit',hour12:devicePrefs().clock==='12'}).format(new Date());});
 startScene($('#particles'));
 await boot(async () => {
   await Promise.all([
