@@ -45,10 +45,10 @@ export async function publisher(go){
  search.addEventListener('input',renderRail);filters.addEventListener('change',()=>{filter=filters.value;renderRail();});
  rail.append(btn('+ Yangi mahsulot',()=>switchTo(null),{class:'primary'}),search,filters,stats,entries,more);
  head.append(btn('← Owner Center',async()=>{if(await confirmDiscard())await go('owner');}));
- function renderEditor(record,latest=record){
+ function renderEditor(record,latest=record,preferredMode=null,initialStep=0){
    selected=latest?.product||null;dirty=false;renderRail();main.replaceChildren();
    const base=latest?.revision||0;
-   let mode=modeOf(record),attachment=attachmentOf(record),busy=false,stage=0;
+   let mode=preferredMode||modeOf(record),attachment=attachmentOf(record),busy=false,stage=0;
    const input={};
    const steps=['01 · Ma’lumotlar','02 · Tarqatish','03 · Nashr'];
    const nav=el('div',{class:'publisherSteps',role:'group',ariaLabel:'Nashr bosqichlari'});
@@ -88,7 +88,7 @@ export async function publisher(go){
      if(manifest.product!==latest.product||manifest.runtime!=='windows.exe/1')throw Error('Manifest ID yoki Runtime mos emas.');
      const result=await api('owner/distribution',envelope);attachment={product:result.product,digest:result.digest,version:result.version,runtime:'windows.exe/1'};dirty=true;status.textContent='Imzo serverda tekshirildi. Qoralamani saqlang.';renderAttachment();
    }catch(e){status.textContent=e.message;}finally{file.value='';file.disabled=false;modeSelect.disabled=false;locked(false);}});
-   attachArea.append(attachmentInfo,file,el('p',{class:'muted'},'Windows uchun Publisher CLI orqali GitHub Releases’ga yuklang. Bu sahifaga faqat envelope.json keladi.'),mode==='package'?null:null);
+   attachArea.append(attachmentInfo,file,el('p',{class:'muted'},'Windows uchun Publisher CLI orqali GitHub Releases’ga yuklang. Bu sahifaga faqat envelope.json keladi.'));
    panels[1].append(el('label',{},'Tarqatish turi',modeSelect),attachArea,externalArea,el('p',{class:'muted'},zeroCost?'Zero-cost faol: ichki paket saqlash xizmati bloklangan.':'Ichki imzolangan paketlar uchun avvalgi katalog vositasi mavjud.'));
    const preview=el('div',{class:'publisherPreview'}),checks=el('div',{class:'publisherChecks'});
    panels[2].append(el('h3',{},'Store ko‘rinishi · matnli preview'),preview,checks,el('p',{class:'muted'},'Manifest imzosi nashr vaqtida serverda tekshiriladi. Tashqi server fayllarining mavjudligi va real Windows ishga tushishi alohida sinovdan o‘tishi kerak.'));
@@ -103,10 +103,9 @@ export async function publisher(go){
      await reload();
      const history=await api('owner/catalog-history/'+result.product);
      const updated=history.items[0],overview=products.find(x=>x.product===result.product);
-     const merged={...updated,live_revision:overview?.live_revision||(stage==='live'?result.revision:null)};
+     const merged={...updated,live_revision:overview?.live_revision||(stage==='live'?result.revision:stage==='draft'?latest?.live_revision||null:null)};
      if(!overview){products.unshift(merged);renderRail();}
-     renderEditor(merged);
-     if(stage==='draft'&&mode==='windows')show(1);
+     renderEditor(merged,merged,stage==='draft'?mode:null,stage==='draft'?1:0);
    }
    const back=action('← Oldingi',()=>show(stage-1)),next=action('Keyingi →',()=>{if(stage===0)productPayload(values(),base,'none',null,'draft');show(stage+1);});
    const draft=action('Qoralama saqlash',()=>persist('draft'));
@@ -114,7 +113,7 @@ export async function publisher(go){
    steps.forEach((x,i)=>nav.append(action(x,()=>show(i))));
    if(latest)title.append(action('Nashrlar tarixi',async()=>{if(!(await confirmDiscard()))return;await showHistory(latest);}));
    if(latest?.live_revision)title.append(action('Store’dan yashirish',async()=>{sheet('Mahsulot Store’dan yashirilsinmi?',el('p',{},'Yangi xaridlar to‘xtaydi. Mavjud egalik yozuvlari o‘chirilmaydi.'),btn('Yashirish',async()=>{close();if(busy)return;locked(true);try{await persist('hidden');}catch(e){status.textContent=e.message;}finally{locked(false);}}),btn('Bekor qilish',close));}));
-   foot.append(back,next,draft,publish,status);main.append(title,nav,body,foot);renderAttachment();show(0);
+   foot.append(back,next,draft,publish,status);main.append(title,nav,body,foot);renderAttachment();show(initialStep);
  }
  async function showHistory(latest){
    const history=el('div',{class:'publisherHistory'});let before=2147483647;
