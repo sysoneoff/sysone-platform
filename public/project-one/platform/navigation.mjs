@@ -3,7 +3,7 @@ export function routeSnapshot(route,params={},railKey=null){
  if(!route)return null;
  const safe={};
  if(route==='settings'&&typeof params.section==='string'&&/^[a-z]{1,24}$/.test(params.section))safe.section=params.section;
- if(route==='owner'&&['design','publisher','achievements','distribution','storage','design-history','legacy-catalog','multiplayer','tickets','audit','admins','verify'].includes(params.section)){
+ if(route==='owner'&&['design','publisher','achievements','distribution','storage','design-history','legacy-catalog','multiplayer','tickets','audit','admins','billing','verify'].includes(params.section)){
   safe.section=params.section;
   if(safe.section==='achievements'&&typeof params.product==='string'&&/^[A-Za-z0-9][\w-]{0,95}$/.test(params.product))safe.product=params.product;
  }

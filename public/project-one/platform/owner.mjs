@@ -355,6 +355,18 @@ export async function owner(go, params = {}) {
         }),
       ),
     );
+  if(params.section==='billing'){
+    if(!has('finance.manage'))return empty('Moliya boshqaruvi vakolati kerak');
+    const data=await api('owner/billing');
+    const money=n=>new Intl.NumberFormat('uz').format(n);
+    const labels={pending:'Kutilmoqda',prepared:'Tasdiq kutilmoqda',paid:'Tasdiqlangan',cancelled:'Bekor qilingan',expired:'Muddati tugagan'};
+    return el('section',{class:'sectionArticle'},el('h2',{},'Payment Center'),
+      el('p',{class:'muted'},data.mode==='sandbox'?'CLICK sandbox · sinov summalari, haqiqiy tushum emas':'Real to‘lovlar o‘chiq'),
+      btn('Yangilash',()=>go('owner',{section:'billing'})),
+      el('h3',{},'To‘lovlar holati'),list(data.totals.length?data.totals.map(t=>item(labels[t.state]||t.state,money(t.count)+' ta · '+money(t.uzs)+' UZS · '+money(t.sb)+' SB')):empty('To‘lovlar yo‘q')),
+      el('h3',{},'Bucks paketlari'),list(data.offers.length?data.offers.map(o=>item(o.id,money(o.sb)+' SB · '+money(o.uzs)+' UZS',[btn(o.enabled?'O‘chirish':'Yoqish',async()=>{await api('owner/offer-status',{id:o.id,enabled:!o.enabled});await go('owner',{section:'billing'});})])):empty('Paketlar yo‘q')),
+      el('h3',{},'So‘nggi 50 ta buyurtma'),list(data.items.length?data.items.map(p=>item(p.id,(labels[p.state]||p.state)+' · '+money(p.sb)+' SB · '+money(p.uzs)+' UZS')):empty('Buyurtmalar yo‘q')));
+  }
   if(params.section==='admins')return has('owner')?adminManager():empty('Owner vakolati kerak');
   if(params.section==='design-history')return has('design.publish')?history(go):empty('Dizayn boshqaruvi vakolati kerak');
   if(params.section==='legacy-catalog')return has('catalog.write')?catalogEditor(go):empty('Katalog boshqaruvi vakolati kerak');
@@ -392,6 +404,10 @@ export async function owner(go, params = {}) {
   group('catalog','Mahsulotlar','Katalog, tarqatish va multiplayer.');
   if (has('finance.manage'))
     ops.push(
+      btn('Payment Center · To‘lovlar',()=>go('owner',{section:'billing'})),
+      action('Bucks paketi yaratish','owner/offer',[
+        ['id','Paket ID'],['uzs','Narx (UZS)','number',1000],['sb','SB miqdori','number',1],['enabled','Faol','checkbox',false],
+      ]),
       action('Promokod chiqarish', 'owner/promo', [
         ['amount', 'Bir kod qiymati (SB)', 'number', 1],
         ['cap', 'Ishlatishlar limiti', 'number', 1],

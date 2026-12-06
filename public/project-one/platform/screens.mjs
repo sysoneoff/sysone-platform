@@ -382,7 +382,14 @@ export async function screen(name, go, params = {}) {
       btn(tr('signin'), () => go('signin')),
     );
   if (name === 'wallet') {
-    const [w, orders] = await Promise.all([api('wallet'), api('orders')]);
+    const [w, orders, payments] = await Promise.all([api('wallet'), api('orders'),api('topups')]);
+    const labels={pending:'Kutilmoqda',prepared:'Tasdiq kutilmoqda',paid:'Tasdiqlangan',cancelled:'Bekor qilingan',expired:'Muddati tugagan'};
+    const account=state.me?.profile?.id;
+    const paymentText=p=>fmt(p.sb)+' SB · '+fmt(p.uzs)+' UZS · '+(labels[p.state]||p.state);
+    async function showPayment(p){
+      if(state.me?.profile?.id!==account)return;
+      sheet('To‘lov buyurtmasi',item(p.id,paymentText(p)),el('p',{class:'muted'},'Sandbox buyurtmasi. Haqiqiy pul to‘lamang.'),btn('Holatni tekshirish',async()=>{const fresh=await api('topups/'+p.id);if(state.me?.profile?.id===account)await showPayment(fresh);}));
+    }
     const nodes = [
       el('div', { class: 'balance' }, fmt(w.paid + w.bonus) + ' SB'),
       el(
@@ -400,18 +407,24 @@ export async function screen(name, go, params = {}) {
         ),
       ),
     ];
+    nodes.push(el('p',{class:'muted'},payments.mode==='sandbox'?'CLICK · Sinov rejimi. Haqiqiy to‘lovlar qabul qilinmaydi.':'Balansni pul orqali to‘ldirish hozircha yopiq.'));
+    const requests=new Map(),busy=new Set();
     for (const o of w.offers || [])
       nodes.push(
         btn(fmt(o.sb) + ' SB · ' + fmt(o.uzs) + ' UZS', async () => {
-          const result = await api('topups', { offer: o.id, key: uid() });
-          sheet(
-            'To‘lov buyurtmasi',
-            item(result.id, result.state + ' · ' + fmt(result.uzs) + ' UZS'),
-          );
+          if(busy.has(o.id)||state.me?.profile?.id!==account)return;
+          busy.add(o.id);if(!requests.has(o.id))requests.set(o.id,uid());
+          try{
+            const result=await api('topups',{offer:o.id,key:requests.get(o.id)});
+            requests.delete(o.id);
+            if(state.me?.profile?.id===account)await showPayment(result);
+          }finally{busy.delete(o.id);}
         }),
       );
     return list(
       ...nodes,
+      payments.items.length?el('h2',{},'Balans to‘ldirish tarixi'):null,
+      ...payments.items.map(p=>item(p.id,paymentText(p),[btn('Holat',async()=>showPayment(await api('topups/'+p.id)))])),
       orders.items.length ? el('h2', {}, 'Xaridlar') : null,
       ...orders.items.map((p) =>
         item(p.product, p.status + ' · ' + fmt(p.price) + ' SB'),
