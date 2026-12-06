@@ -48,16 +48,16 @@ def run_case(godot, mode):
                             if mode == "oversized":
                                 client.sendall(b"x" * 8192)
                                 return
-                            reply = {"v": 1, "id": "wrong" if mode == "wrong-id" else request["id"], "ok": True,
-                                     "context": {"product": "sdk-fixture", "version": "1.0",
+                            reply = {"v": 1, "id": "wrong" if mode == "wrong-id" else request["id"], "ok": mode != "denied",
+                                     "context": {"product": "other-game" if mode == "wrong-context" else "sdk-fixture", "version": "1.0",
                                                  "player": "a" * 64, "saveDirectory": directory,
                                                  "runtime": "windows.exe/1"}}
                             raw = json.dumps(reply).encode("utf-8") + b"\n"
                             for part in (raw[:17], raw[17:81], raw[81:]):
                                 client.sendall(part)
-                                time.sleep(0.025)
-                            # Keep the connection open until client consumes LF.
-                            client.recv(1)
+                                if part != raw[81:]:
+                                    time.sleep(0.025)
+                            # Match the native host: close immediately after the complete response.
                 except (OSError, ValueError, AssertionError) as exc:
                     errors.append(type(exc).__name__)
 
@@ -79,7 +79,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--godot", default="godot")
     args = parser.parse_args()
-    for mode in ("fragmented", "wrong-id", "oversized", "closed", "absent", "malformed"):
+    for mode in ("fragmented", "wrong-id", "wrong-context", "denied", "oversized", "closed", "absent", "malformed"):
         run_case(args.godot, mode)
 
 if __name__ == "__main__":

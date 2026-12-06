@@ -12,7 +12,7 @@ var _status := "initializing"
 var _port := 0
 var _nonce := ""
 var _busy := false
-var _timer: Timer
+var _timer: SceneTreeTimer
 var _generation := 0
 var _expected_product := ""
 var _expected_save := ""
@@ -36,17 +36,20 @@ func _ready() -> void:
 		return
 	_port = int(port_text)
 	_nonce = nonce
-	_timer = Timer.new()
-	_timer.wait_time = HEARTBEAT_SECONDS
-	_timer.ignore_time_scale = true
-	_timer.timeout.connect(_heartbeat)
-	add_child(_timer)
-	_timer.start()
+	_schedule_heartbeat()
 	call_deferred("refresh_context")
 
+func _schedule_heartbeat() -> void:
+	if _port == 0 or not is_inside_tree():
+		return
+	_timer = get_tree().create_timer(HEARTBEAT_SECONDS, true, false, true)
+	_timer.timeout.connect(_heartbeat, CONNECT_ONE_SHOT)
+
 func _heartbeat() -> void:
+	_timer = null
 	if not _busy:
 		refresh_context()
+	_schedule_heartbeat()
 
 func _set_status(value: String) -> void:
 	if _status != value:
@@ -111,8 +114,9 @@ func refresh_context() -> bool:
 
 func _exit_tree() -> void:
 	_generation += 1
-	if is_instance_valid(_timer):
-		_timer.stop()
+	if is_instance_valid(_timer) and _timer.timeout.is_connected(_heartbeat):
+		_timer.timeout.disconnect(_heartbeat)
+	_timer = null
 	_context.clear()
 	_nonce = ""
 	_port = 0

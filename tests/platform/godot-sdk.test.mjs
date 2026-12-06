@@ -10,6 +10,7 @@ test('Godot SDK uses bounded cooperative loopback transport',()=>{
  assert.doesNotMatch(t,/\.put_data\(|\.get_data\(|HTTPRequest|print\(/);
  assert.match(t,/reply.get\("id"\) != request_id/);
  assert.match(s,/HEARTBEAT_SECONDS := 15\.0/);
+ assert.match(s,/create_timer\(HEARTBEAT_SECONDS, true, false, true\)/);
  assert.match(s,/_context.clear\(\)\n\t_set_status\("disconnected"\)/);
  assert.match(s,/OS.has_feature\("editor"\) and OS.is_debug_build\(\)/);
  assert.match(s,/if no_runtime:/);
@@ -21,5 +22,5 @@ test('Godot addon installation and isolated fixture exist',()=>{
  assert.match(p,/if existing == ""/);
  assert.match(g,/SysOne="\*res:\/\/addons\/sysone\/sysone.gd"/);
  assert.match(r,/--headless/);
- assert.match(r,/"fragmented", "wrong-id", "oversized", "closed", "absent", "malformed"/);
+ assert.match(r,/"fragmented", "wrong-id", "wrong-context", "denied", "oversized", "closed", "absent", "malformed"/);
 });
