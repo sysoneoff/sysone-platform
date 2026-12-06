@@ -309,10 +309,14 @@ test('Isolated platform via HTTP and physical SQLite/object storage', async (t) 
         sb: 15,
         enabled: true,
       });
-      const top = await ok('topups', alice.c, {
-        offer: 'qa-only',
-        key: uuid(),
-      });
+      const request=uuid();
+      const top = await ok('topups', alice.c, {offer:'qa-only',key:request});
+      assert.equal((await ok('topups',alice.c,{offer:'qa-only',key:request})).id,top.id);
+      assert.equal((await ok('topups/'+top.id,alice.c)).state,'pending');
+      assert.equal((await call('topups/'+top.id,bob.c)).status,404);
+      assert.equal((await ok('topups',bob.c)).items.length,0);
+      assert.equal((await call('owner/billing',alice.c)).status,403);
+      assert.equal((await call('owner/offer-status',alice.c,{id:'qa-only',enabled:false})).status,403);
       const v = {
         click_trans_id: '1234',
         click_paydoc_id: '999',
@@ -349,6 +353,8 @@ test('Isolated platform via HTTP and physical SQLite/object storage', async (t) 
         action: '1',
         merchant_prepare_id: String(prep.merchant_prepare_id),
       };
+      assert.equal((await submit({...complete,error:'-9'})).error,-9);
+      assert.equal((await ok('topups/'+top.id,alice.c)).state,'prepared');
       assert.equal((await submit(complete)).error, -7);
       assert.equal((await ok('wallet', alice.c)).paid, 0);
       confirms = true;
@@ -358,6 +364,16 @@ test('Isolated platform via HTTP and physical SQLite/object storage', async (t) 
       ]))
         assert.equal(reply.error, 0);
       assert.equal((await ok('wallet', alice.c)).paid, 15);
+      assert.equal((await submit({...complete,error:'-9'})).error,-4);
+      const history=await ok('topups',alice.c);
+      assert.equal(history.mode,'sandbox');
+      assert.equal(history.items.find(x=>x.id===top.id).state,'paid');
+      const finance=await ok('owner/billing',owner.c);
+      assert.equal(finance.totals.find(x=>x.state==='paid').sb,15);
+      await ok('owner/offer-status',owner.c,{id:'qa-only',enabled:false});
+      assert.ok(!(await ok('wallet',alice.c)).offers.some(o=>o.id==='qa-only'));
+      assert.equal((await ok('topups',alice.c,{offer:'qa-only',key:request})).id,top.id);
+      assert.notEqual((await call('topups',alice.c,{offer:'qa-only',key:uuid()})).status,200);
     },
   );
   await t.test(

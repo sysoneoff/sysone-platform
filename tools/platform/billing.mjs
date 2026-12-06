@@ -15,6 +15,7 @@ import {
   checkAccess,
   audit,
   number,
+  limit,
 } from './common.mjs';
 import { idempotent } from './commerce.mjs';
 export function signature(v, secret) {
@@ -63,6 +64,8 @@ export async function clickEvent(c) {
     return res(-4, 'Other transaction');
   if (v.action === '1' && String(order.prepare_id) !== v.merchant_prepare_id)
     return res(-6, 'Prepare missing');
+  if (!/^-?\d{1,8}$/.test(v.error)) return res(-8, 'Invalid request');
+  if (order.state === 'paid' && v.error !== '0') return res(-4, 'Already paid');
   if (order.state === 'paid')
     return res(0, 'Success', {
       merchant_prepare_id: order.prepare_id,
@@ -75,18 +78,9 @@ export async function clickEvent(c) {
   const signedAt = Date.parse(v.sign_time.replace(' ', 'T') + '+05:00');
   if (!Number.isFinite(signedAt) || Math.abs(Date.now() - signedAt) > 300000)
     return res(-1, 'Time expired');
-  if (!/^-?\d+$/.test(v.error)) return res(-8, 'Invalid request');
-  if (Number(v.error) < 0) {
-    if (order.state === 'prepared')
-      await db.batch([
-        sql(
-          "UPDATE so_topups SET state='cancelled' WHERE id=? AND state='prepared' AND provider_tx=?",
-          order.id,
-          v.click_trans_id,
-        ),
-      ]);
-    return res(-9, 'Cancelled');
-  }
+  // The error field is not included in the Shop signature. No cancellation
+  // mutation based solely on an unsigned error value.
+  if (Number(v.error) < 0) return res(-9, 'Cancelled');
   if (v.error !== '0') return res(-8, 'Invalid request');
   if (v.action === '0') {
     if (order.state === 'prepared')
@@ -124,8 +118,9 @@ export async function clickEvent(c) {
   }
   if (order.state !== 'prepared') return res(-6, 'Prepare missing');
   // A separate merchant lookup must corroborate the signed Shop callback before any credit.
-  if (!(await provider.confirm(v, order)))
-    return res(-7, 'Provider confirmation pending');
+  let confirmed=false;
+  try { confirmed=(await provider.confirm(v,order))===true; } catch {}
+  if (!confirmed) return res(-7, 'Provider confirmation pending');
   try {
     await db.batch([
       guard(
@@ -174,9 +169,11 @@ export function sandboxClick(env) {
     !env.SYSONE_CLICK_SANDBOX_API
   )
     return null;
-  const endpoint = new URL(env.SYSONE_CLICK_SANDBOX_API);
+  let endpoint;
+  try { endpoint = new URL(env.SYSONE_CLICK_SANDBOX_API); } catch { return null; }
   if (
-    endpoint.protocol !== 'https:' ||
+    endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.port || endpoint.search || endpoint.hash || !endpoint.pathname.endsWith('/') ||
+    !/^\d{1,18}$/.test(env.SYSONE_CLICK_SERVICE) ||
     !endpoint.hostname.endsWith('.click.uz') ||
     endpoint.hostname === 'api.click.uz'
   )
@@ -222,9 +219,37 @@ export function sandboxClick(env) {
     },
   };
 }
+const topupProjection = "id,offer,uzs,sb,CASE WHEN state IN ('pending','prepared') AND expires<=unixepoch() THEN 'expired' ELSE state END AS state,expires";
 export async function billing(c) {
   const { path, method, b, db, config } = c;
   if (path === 'billing/click' && method === 'POST') return clickEvent(c);
+  if(path==='topups' && method==='GET'){
+    const u=asUser(c);
+    return {mode:config.click?.mode==='sandbox'?'sandbox':'disabled',items:await db.all('SELECT '+topupProjection+' FROM so_topups WHERE user_id=? ORDER BY rowid DESC LIMIT 100',u)};
+  }
+  if(path.startsWith('topups/')&&method==='GET'){
+    const u=asUser(c),order=id(path.slice('topups/'.length));
+    const result=await db.first('SELECT '+topupProjection+' FROM so_topups WHERE user_id=? AND id=?',u,order);
+    if(!result)fail(404,'topup_missing');
+    return result;
+  }
+  if(path==='owner/billing'&&method==='GET'){
+    await checkAccess(c,'finance.manage');
+    const offset=number(Number(c.url.searchParams.get('offset')||0),0,1000000);
+    return {
+      mode:config.click?.mode==='sandbox'?'sandbox':'disabled',
+      offers:await db.all('SELECT id,uzs,sb,enabled FROM so_topup_offers ORDER BY uzs LIMIT 100'),
+      totals:await db.all("SELECT state,COUNT(*) AS count,COALESCE(SUM(uzs),0) AS uzs,COALESCE(SUM(sb),0) AS sb FROM (SELECT "+topupProjection+" FROM so_topups) GROUP BY state"),
+      items:await db.all('SELECT '+topupProjection+' FROM so_topups ORDER BY rowid DESC LIMIT 50 OFFSET ?',offset),
+    };
+  }
+  if(path==='owner/offer-status'&&method==='POST'){
+    await checkAccess(c,'finance.manage');
+    const offer=id(b.id);
+    if(typeof b.enabled!=='boolean')fail(400,'invalid_option');
+    await db.batch([access(c,'finance.manage'),guard('EXISTS(SELECT 1 FROM so_topup_offers WHERE id=?)',offer),sql('UPDATE so_topup_offers SET enabled=? WHERE id=?',b.enabled?1:0,offer),audit(c.user.id,'offer.status',offer)]);
+    return {id:offer,enabled:b.enabled};
+  }
   if (path === 'owner/offer' && method === 'POST') {
     await checkAccess(c, 'finance.manage');
     const offer = id(b.id);
@@ -243,14 +268,15 @@ export async function billing(c) {
   }
   if (path === 'topups' && method === 'POST') {
     const u = asUser(c);
-    if (!config.click) fail(503, 'merchant_sandbox_unavailable');
+    if (config.click?.mode !== 'sandbox') fail(503, 'merchant_sandbox_unavailable');
     const offer = id(b.offer),
       request = key(b.key),
       order = uuid();
+    await limit(db,'topup:'+u,20,60);
     return idempotent(
       () =>
         db.first(
-          'SELECT id,offer,uzs,sb,state FROM so_topups WHERE user_id=? AND request=?',
+          'SELECT '+topupProjection+' FROM so_topups WHERE user_id=? AND request=?',
           u,
           request,
         ),

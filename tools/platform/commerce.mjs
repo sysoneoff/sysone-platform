@@ -111,8 +111,8 @@ export async function commerce(c) {
         'SELECT real_sb,bonus_sb,kind,ref,created FROM so_ledger WHERE user_id=? ORDER BY rowid DESC LIMIT 100',
         u,
       ),
-      topup: !!c.config.click,
-      offers: c.config.click
+      topup: c.config.click?.mode==='sandbox',
+      offers: c.config.click?.mode==='sandbox'
         ? await db.all(
             'SELECT id,uzs,sb FROM so_topup_offers WHERE enabled=1 ORDER BY uzs',
           )
