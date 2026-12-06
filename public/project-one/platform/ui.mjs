@@ -351,6 +351,7 @@ export const uid = () => crypto.randomUUID();
 export async function refresh() {
   const me = await api('me');
   state.me = me;
+  globalThis.window?.chrome?.webview?.postMessage({kind:'download-account',account:me.profile?.id||''});
   state.online = true;
   if (me.profile) {
     const [lib, pref, activity, wallet] = await Promise.all([

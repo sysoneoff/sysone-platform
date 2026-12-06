@@ -262,7 +262,8 @@ namespace SysOne.ProjectOne
             Envelope envelope,
             Func<string, Task<byte[]>> download,
             System.Threading.CancellationToken cancellation = default(System.Threading.CancellationToken),
-            Action<long,long> progress = null
+            Action<long,long> progress = null,
+            Action<string> phase = null
         )
         {
             var manifest = PackageFormat.Verify(envelope, product, key);
@@ -311,6 +312,7 @@ namespace SysOne.ProjectOne
                             }));
                         }
                     }
+                    phase?.Invoke("installing");
                     var stage = Path.Combine(folder, "install-" + Guid.NewGuid().ToString("N"));
                     Directory.CreateDirectory(stage);
                     try
@@ -371,7 +373,9 @@ namespace SysOne.ProjectOne
                     }
                 }
                 cancellation.ThrowIfCancellationRequested();
+                phase?.Invoke("verifying");
                 VerifyInstalled(ready, product);
+                cancellation.ThrowIfCancellationRequested();
                 var pointer = Path.Combine(folder, "active");
                 if (!File.Exists(pointer) || File.ReadAllText(pointer) != digest)
                     Activate(folder, digest);

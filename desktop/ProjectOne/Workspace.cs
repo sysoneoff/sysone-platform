@@ -154,7 +154,7 @@ namespace SysOne.ProjectOne
                         new { kind = "installed-inventory", request, account, ids }));
         }
 
-        async Task ProductAction(string action, string id)
+        async Task ProductAction(string action, string id, DownloadJob job=null, System.Threading.CancellationToken cancellation=default(System.Threading.CancellationToken), string expectedAccount=null)
         {
             if(action=="pause"){
                 if(downloadCancel==null||downloadingProduct!=id)throw new InvalidOperationException("Faol yuklama yo‘q.");
@@ -166,6 +166,8 @@ namespace SysOne.ProjectOne
             try
             {
                 var envelope = await AuthorizeProduct(id);
+                cancellation.ThrowIfCancellationRequested();
+                if(expectedAccount!=null&&envelope.account!=expectedAccount)throw new InvalidOperationException("Hisob o‘zgardi.");
                 var folder = DataFolder(envelope.account);
                 var trust = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "product-key.json");
                 if (privateStaging)
@@ -189,27 +191,35 @@ namespace SysOne.ProjectOne
                 if (action == "install")
                 {
                     var manifest=PackageFormat.Verify(envelope,id,key);
-                    if(manifest.runtime=="windows.exe/1"){
-                        downloadingProduct=id;downloadCancel=new System.Threading.CancellationTokenSource();
-                        try{
-                            var token=downloadCancel.Token;
-                            int lastProgress=-1;
+                    if(job!=null){job.version=manifest.version;job.phase="download";PublishQueue();}
+                    downloadingProduct=id;downloadCancel=System.Threading.CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+                    try{
+                        var token=downloadCancel.Token;
+                        Action<long,long> progress=(done,total)=>{
+                            if(!IsDisposed&&IsHandleCreated)BeginInvoke((Action)(()=>{
+                                if(job!=null){
+                                    if(activeJob!=job||job.state!="running")return;
+                                    job.done=Math.Max(job.done,done);job.total=total;
+                                }else if(QueueSurface())view.CoreWebView2.PostWebMessageAsJson(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new {kind="download-progress",product=id,done,total}));
+                            }));
+                        };
+                        Action<string> phase=value=>{
+                            if(job!=null&&!IsDisposed&&IsHandleCreated)BeginInvoke((Action)(()=>{if(activeJob==job){job.phase=value;PublishQueue();}}));
+                        };
+                        if(manifest.runtime=="windows.exe/1"){
                             await Task.Run(async()=>{
-                                using(var source=new DirectDownload(manifest))
-                                    await store.Install(id,envelope,h=>source.Get(h,token),token,(done,total)=>{
-                                        if(total<=0)return;
-                                        var percent=(int)(done*100/total);
-                                        int previous;
-                                        do{previous=System.Threading.Volatile.Read(ref lastProgress);if(percent<=previous)return;}
-                                        while(System.Threading.Interlocked.CompareExchange(ref lastProgress,percent,previous)!=previous);
-                                        if(!IsDisposed&&IsHandleCreated)BeginInvoke((Action)(()=>{
-                                            if(!IsDisposed&&SameOrigin(view.Source.AbsoluteUri))view.CoreWebView2.PostWebMessageAsJson(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new {kind="download-progress",product=id,done,total}));
-                                        }));
-                                    });
+                                using(var source=new DirectDownload(manifest,n=>{if(job!=null)System.Threading.Interlocked.Add(ref job.NetworkBytes,n);}))
+                                    await store.Install(id,envelope,h=>source.Get(h,token),token,progress,phase);
                             });
-                        }catch(OperationCanceledException){throw new InvalidOperationException("Yuklama pauzada. Qayta o‘rnatish orqali davom ettiring.");}
-                        finally{downloadCancel.Dispose();downloadCancel=null;downloadingProduct=null;}
-                    }else await store.Install(id,envelope,h=>PrivateGet("/api/v1/packages/"+id+"/objects/"+h,1048576));
+                        }else{
+                            await store.Install(id,envelope,async h=>{
+                                token.ThrowIfCancellationRequested();
+                                var bytes=await PrivateGet("/api/v1/packages/"+id+"/objects/"+h,1048576);
+                                if(job!=null)System.Threading.Interlocked.Add(ref job.NetworkBytes,bytes.Length);
+                                token.ThrowIfCancellationRequested();return bytes;
+                            },token,progress,phase);
+                        }
+                    }finally{downloadCancel.Dispose();downloadCancel=null;downloadingProduct=null;}
                     return;
                 }
                 if (action == "uninstall")

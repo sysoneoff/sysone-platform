@@ -44,8 +44,8 @@ namespace SysOne.ProjectOne
 
         async Task ChangeStorage()
         {
-            if (productBusy || productPanel != null)
-                return;
+            if (productBusy || productPanel != null || queuePumping)
+                throw new InvalidOperationException("Diskni o‘zgartirishdan oldin faol yuklamani pauza qiling.");
             productBusy = true;
             try
             {
@@ -140,6 +140,7 @@ namespace SysOne.ProjectOne
                     foreach (var product in oldProducts)
                         source.Uninstall(Path.GetFileName(product));
                     MessageBox.Show("Paket papkasi almashtirildi.\n" + target, "SysOne");
+                    if(queueAccount==account)PublishQueue();
                 }
             }
             finally

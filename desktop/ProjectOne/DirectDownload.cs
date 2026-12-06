@@ -12,7 +12,8 @@ namespace SysOne.ProjectOne
     {
         readonly HttpClient client = new HttpClient(new HttpClientHandler { AllowAutoRedirect=false, UseCookies=false, UseDefaultCredentials=false }) { Timeout=TimeSpan.FromMinutes(5) };
         readonly PackageManifest manifest;
-        public DirectDownload(PackageManifest manifest){this.manifest=manifest;}
+        readonly Action<int> received;
+        public DirectDownload(PackageManifest manifest,Action<int> received=null){this.manifest=manifest;this.received=received;}
         public async Task<byte[]> Get(string hash,CancellationToken token)
         {
             var expected=manifest.files.SelectMany(f=>f.chunks).FirstOrDefault(c=>c.sha256==hash);
@@ -43,7 +44,7 @@ namespace SysOne.ProjectOne
                                     byte[] buffer=new byte[65536];int n;
                                     while((n=await stream.ReadAsync(buffer,0,buffer.Length,attempt.Token))>0){
                                         if(data.Length+n>expected.bytes)throw new InvalidDataException("Bo‘lak hajmi limitdan oshdi.");
-                                        data.Write(buffer,0,n);
+                                        data.Write(buffer,0,n);received?.Invoke(n);
                                     }
                                     var bytes=data.ToArray();
                                     if(bytes.Length!=expected.bytes||PackageFormat.Digest(bytes)!=hash)throw new InvalidDataException("Bo‘lak nazorat summasi mos emas.");

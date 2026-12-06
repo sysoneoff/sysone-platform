@@ -4,7 +4,7 @@ import {dockAction,dockModules} from '../../public/project-one/platform/command-
 test('Dock opens navigation destinations directly and keeps only real quick controls inline',()=>{
  for(const key of ['home','store','wallet','notifications','owner'])assert.deepEqual(dockAction(key,true),{type:'route',route:key});
  assert.deepEqual(dockAction('profile',false),{type:'route',route:'signin'});
- assert.deepEqual(dockAction('downloads',true),{type:'route',route:'library'});
+ assert.deepEqual(dockAction('downloads',true),{type:'route',route:'downloads'});
  for(const key of ['audio','network','settings','power','multiplayer'])assert.deepEqual(dockAction(key,true),{type:'quick',key});
 });
 test('Runtime dock never navigates away from an active product',()=>{

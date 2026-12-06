@@ -1,3 +1,4 @@
+import {downloadPage,downloadCommand} from './downloads.mjs';
 import {storePage,productHero} from './store.mjs';
 import {readMedia} from './product-media.mjs';
 import {productMediaView,mediaImage} from './product-media-ui.mjs';
@@ -71,13 +72,14 @@ async function productDetail(p, go) {
     actions.push(yes('Tashqi mahsulotni ochish', async () => { close(); await openExternalProduct(p.product); }));
   if (owned && host && p.installable)
     for (const [action, label] of [
-      ['install', 'O‘rnatish / davom ettirish / tiklash'],
-      ...(p.runtime==='windows.exe/1' ? [['pause','Yuklashni pauza qilish']] : [['open','Ishga tushirish']]),
+      ['install', 'O‘rnatish / yangilash / Repair'],
+      ...(p.runtime==='windows.exe/1' ? [] : [['open','Ishga tushirish']]),
       ['rollback', 'Oldingi versiya'],
       ['uninstall', 'Diskdan o‘chirish'],
     ])
       actions.push(
         btn(label, () => {
+          if(action==='install'){downloadCommand('enqueue',p.product);return go('downloads');}
           const send = () => {
             host.postMessage({ kind: 'product', action, product: p.product });
             notify('Launcher amalni bajarmoqda…');
@@ -138,6 +140,7 @@ export async function screen(name, go, params = {}) {
       'Ushbu bo‘lim shaxsiy hisobingizga bog‘langan.',
     );
   if (name === 'settings') return settingsPage(go,params);
+  if (name === 'downloads') return downloadPage(go);
   if (name === 'signin') {
     let mode=params.mode==='register'?'register':'login';
     const panel=el('section',{class:'authPanel','aria-labelledby':'authTitle'});

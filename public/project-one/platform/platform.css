@@ -1331,3 +1331,10 @@ main.storePage,main.storeDetailPage{padding-top:12px}
 @media(min-width:1500px){.storeGrid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}}
 @media(max-width:650px){.storeShell,.storeProductPage{gap:16px}.storeGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.storeFilters input{width:100%;flex-basis:100%}.storeHeroText,.storeProductHeroText{padding:20px}.storeHeroBody,.storeProductHero{min-height:300px}.storeArt-hero::after{background:linear-gradient(0deg,#08080af2,#08080a50)}.storeCategories button{padding:8px 14px}.storeCardInfo{padding:9px}}
 @media(prefers-reduced-motion:reduce){.storeCard{transition:none}.storeCard:hover,.storeCard:focus-visible{transform:none}}
+
+/* Download Manager: account-bound native queue, no browser payload transfer. */
+.downloadsPage .pane{max-width:1250px;width:100%;margin:auto;padding:0;background:transparent;border:0}
+.downloadManager{display:grid;gap:16px;min-width:0}.downloadHead,.downloadActions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.downloadHead{justify-content:space-between}.downloadHead h1{margin:0}
+.downloadDisk,.downloadCard,.downloadOverview>div{background:#151519;border:1px solid #ffffff20;border-radius:12px;padding:16px;min-width:0}.downloadDisk h2{margin:0}.downloadDisk p{overflow-wrap:anywhere}
+.downloadOverview{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.downloadOverview>div{display:grid;gap:7px}.downloadOverview strong{font-size:1.5em}.downloadOverview small{color:var(--muted)}
+.downloadRows{display:grid;gap:12px}.downloadCard{display:grid;gap:10px}.downloadTitle{font-weight:650;overflow-wrap:anywhere}.downloadCard progress{width:100%;height:8px;accent-color:#81a9df}.downloadMetrics,.downloadError{margin:0;font-size:.87em;overflow-wrap:anywhere}.downloadMetrics{color:var(--muted)}.downloadError{color:#f1b6a4}.downloadError:empty{display:none}

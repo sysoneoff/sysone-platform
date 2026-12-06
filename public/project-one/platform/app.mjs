@@ -1,3 +1,4 @@
+import {receiveDownload} from './downloads.mjs';
 import {readMedia} from './product-media.mjs';
 import {
   $,
@@ -65,7 +66,7 @@ const getNav = () =>
         .map((n) => ({ key: n.id, label: n.label, icon: n.icon }))
     : ['home', 'library', 'apps', 'games'].map((key) => ({ key }));
 function label(k) {
-  return k === 'owner'
+  return k === 'downloads' ? 'Download Manager' : k === 'owner'
     ? 'Owner Center'
     : k === 'devices'
       ? 'Qurilmalar'
@@ -395,7 +396,7 @@ async function navigate(name, params = {}, navigation = {}) {
   shell(name);
   const main = $('#page');
   main.className =
-    name === 'store' ? 'storePage' : name === 'product' ? 'storeDetailPage' : name === 'owner' ? 'ownerPage' : name === 'settings' ? 'settingsPage' : name === 'signin' ? 'authPage' : name === 'library' ? 'home consoleHome consoleLibrary' : homeRoutes.has(name) ? 'home consoleHome' : ['welcome','profiles'].includes(name) ? 'welcomePage' : '';
+    name === 'downloads' ? 'downloadsPage' : name === 'store' ? 'storePage' : name === 'product' ? 'storeDetailPage' : name === 'owner' ? 'ownerPage' : name === 'settings' ? 'settingsPage' : name === 'signin' ? 'authPage' : name === 'library' ? 'home consoleHome consoleLibrary' : homeRoutes.has(name) ? 'home consoleHome' : ['welcome','profiles'].includes(name) ? 'welcomePage' : '';
   main.replaceChildren();
   main.scrollTop = 0;
   if (isConsoleRoute(name)) {
@@ -420,7 +421,7 @@ async function navigate(name, params = {}, navigation = {}) {
     }
     return;
   }
-  const custom = ['settings','owner','store','product'].includes(name)?null:state.edition?.pages.find((x) => x.id === name);
+  const custom = ['settings','owner','store','product','downloads'].includes(name)?null:state.edition?.pages.find((x) => x.id === name);
   const title =
     custom?.title || getNav().find((n) => n.key === name)?.label || label(name);
   const head = el(
@@ -437,7 +438,7 @@ async function navigate(name, params = {}, navigation = {}) {
       el('h1', {}, title),
     ),
   );
-  if(!['store','product'].includes(name)&&(name!=='owner'||!['design','publisher'].includes(params.section)))main.append(head);
+  if(!['store','product','downloads'].includes(name)&&(name!=='owner'||!['design','publisher'].includes(params.section)))main.append(head);
   const loading = el('p', { role: 'status', class: 'muted' }, 'Yuklanmoqda…');
   main.append(loading);
   try {
@@ -526,6 +527,8 @@ $('#page').addEventListener('wheel', e => {
 
 window.chrome?.webview?.addEventListener('message', (e) => {
   const d = e.data;
+  if(receiveDownload(d))return;
+  if(d?.kind==='download-finished'){if(d.account===state.me?.profile?.id){requestInventory();notify('Mahsulot o‘rnatildi.');cue('installed');}return;}
   if (d?.kind === 'installed-inventory') {
     if (d.request !== String(inventoryRequest) || d.account !== state.me?.profile?.id || !Array.isArray(d.ids)) return;
     const ids = [...new Set(d.ids.filter(x=>typeof x==='string'))].sort();

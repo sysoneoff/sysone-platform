@@ -37,9 +37,11 @@ namespace SysOne.ProjectOne
         {
             arguments = args;
             verifyTimer.Tick += CheckRuntime;
+            queueTimer.Tick += QueueTick;
             captureTimer.Tick += RecordFrame;
             FormClosing += (_, e) =>
             {
+                QueueClosing();
                 if (productPanel != null)
                     CloseProduct();
             };
@@ -231,6 +233,15 @@ namespace SysOne.ProjectOne
                     await SendInstalledInventory(requestId);
                     return;
                 }
+                if(data["kind"]=="download" && new Uri(e.Source).AbsolutePath.StartsWith("/project-one/platform/",StringComparison.Ordinal)){
+                    try{if(data.TryGetValue("action",out var command)){data.TryGetValue("product",out var downloadId);await QueueCommand(command,downloadId);}}
+                    catch(Exception error){QueueMessage(new {kind="download-error",error=error.Message});}
+                    return;
+                }
+                if(data["kind"]=="download-account" && new Uri(e.Source).AbsolutePath.StartsWith("/project-one/platform/",StringComparison.Ordinal)){
+                    if(queuePumping&&(!data.TryGetValue("account",out var requestedAccount)||requestedAccount!=queueAccount))StopQueue("paused");
+                    return;
+                }
                 if (data["kind"] == "product")
                 {
                     string action,
@@ -253,6 +264,7 @@ namespace SysOne.ProjectOne
                         return;
                     try
                     {
+                        if(queuePumping&&action!="pause")throw new InvalidOperationException("Yuklash navbati faol. Avval uni pauza qiling.");
                         await ProductAction(action, product);
                         view.CoreWebView2.PostWebMessageAsJson(
                             new JavaScriptSerializer().Serialize(
