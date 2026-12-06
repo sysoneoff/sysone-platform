@@ -26,8 +26,8 @@ SetCompressorDictSize 16
 Name "${PRODUCT_NAME}"
 OutFile "${DESTINATION}"
 InstallDir "$LOCALAPPDATA\Programs\SysOne\${PRODUCT_DIR}"
-Icon "${PAYLOAD}/public/project-one/assets/brand/sysone.ico"
-UninstallIcon "${PAYLOAD}/public/project-one/assets/brand/sysone.ico"
+Icon "${PAYLOAD}\public\project-one\assets\brand\sysone.ico"
+UninstallIcon "${PAYLOAD}\public\project-one\assets\brand\sysone.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\SysOne.exe"
 !define MUI_ABORTWARNING
 !insertmacro MUI_PAGE_INSTFILES
@@ -38,7 +38,7 @@ UninstallIcon "${PAYLOAD}/public/project-one/assets/brand/sysone.ico"
 Section "Project One"
   SetShellVarContext current
   SetOutPath "$INSTDIR"
-  File /r "${PAYLOAD}/*"
+  File /r "${PAYLOAD}\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateDirectory "$SMPROGRAMS\${MENU_DIR}"
   CreateShortcut "$SMPROGRAMS\${MENU_DIR}\Project One.lnk" "$INSTDIR\SysOne.exe"

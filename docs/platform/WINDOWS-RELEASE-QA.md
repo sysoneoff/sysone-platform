@@ -12,3 +12,6 @@ Use a clean output folder, Node 24 and .NET SDK plus NSIS. No private key is req
 
 ## Runner prerequisite correction
 The Windows QA runner may lack NSIS. Discover the actual compiler in PATH and both Program Files folders, otherwise install the pinned Chocolatey NSIS 3.12.0 package on the ephemeral runner (normal package checksum validation remains enabled). Check `/VERSION`, export the compiler path for both builds, and fail explicitly if unavailable. Local Windows builds also discover both standard folders or accept an explicit SYSONE_MAKENSIS path. No change to production or installer payload permissions. A successful compilation alone is not a release approval.
+
+## Windows installer input paths
+NSIS 3.12 was successfully provisioned but File /r failed to expand a mixed-separator path despite 125 prepared files. Normalize all compiler paths through Join-Path and GetFullPath and use native backslashes in icon and File directives. Verify required inputs and nonempty installer output; no /nonfatal bypass. Native tests passed 20/20, platform tests 153/153 and net48 compilation had zero errors on the previous run. Full installer and WebView2 tests remain mandatory.

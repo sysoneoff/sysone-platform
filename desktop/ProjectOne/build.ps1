@@ -46,8 +46,18 @@ if ($NSIS) {
 }
 if ($RequireInstaller -and !$NSIS) { throw "NSIS makensis is required. Install NSIS or set SYSONE_MAKENSIS." }
 if ($NSIS) {
-    $installerArgs = @("/DPAYLOAD=$Pack/SysOne", "/DUNINSTALL_FILES=$Pack/uninstall-files.nsh", "/DDESTINATION=$Output/SysOneSetup.exe", "/DRELEASE_VERSION=$Version")
+    # NSIS File /r requires Windows-native path separators for wildcard expansion.
+    $Payload = [IO.Path]::GetFullPath((Join-Path $Pack 'SysOne'))
+    $UninstallFiles = [IO.Path]::GetFullPath((Join-Path $Pack 'uninstall-files.nsh'))
+    $Destination = [IO.Path]::GetFullPath((Join-Path $Output 'SysOneSetup.exe'))
+    $InstallerScript = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'installer.nsi'))
+    foreach ($requiredFile in @((Join-Path $Payload 'SysOne.exe'), (Join-Path $Payload 'public\project-one\assets\brand\sysone.ico'), $UninstallFiles, $InstallerScript)) {
+        if (!(Test-Path -LiteralPath $requiredFile -PathType Leaf)) { throw "Installer input missing: $requiredFile" }
+    }
+    if (Test-Path -LiteralPath $Destination) { throw "Choose a clean installer output." }
+    $installerArgs = @("/DPAYLOAD=$Payload", "/DUNINSTALL_FILES=$UninstallFiles", "/DDESTINATION=$Destination", "/DRELEASE_VERSION=$Version")
     if ($Mode -eq "Online") { $installerArgs += "/DONLINE_RELEASE" }
-    & $NSIS @installerArgs "$PSScriptRoot/installer.nsi"
+    & $NSIS @installerArgs $InstallerScript
     if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
+    if (!(Test-Path -LiteralPath $Destination -PathType Leaf) -or (Get-Item -LiteralPath $Destination).Length -lt 1) { throw "Installer output missing or empty." }
 }
