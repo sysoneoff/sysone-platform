@@ -57,14 +57,15 @@ namespace SysOne.ProjectOne
         {
             if(account==queueAccount)return;
             if(queuePumping)throw new InvalidOperationException("Oldingi hisob yuklamasi to‘xtatilmoqda.");
-            jobs=new List<DownloadJob>();queueAccount=account;
-            var file=QueueFile();
+            var restored=new List<DownloadJob>();
+            var file=Path.Combine(DataFolder(account),"downloads.json");
             if(File.Exists(file)){
                 if(new FileInfo(file).Length>262144)throw new InvalidDataException("Yuklama tarixi hajmi noto‘g‘ri.");
-                jobs=(queueJson.Deserialize<List<DownloadJob>>(File.ReadAllText(file))??new List<DownloadJob>())
-                    .Where(j=>j!=null&&PackageFormat.Id(j.product)&&new[]{"queued","running","paused","completed","failed","cancelled"}.Contains(j.state)).Take(100).ToList();
-                foreach(var j in jobs){if(j.state=="running"||j.state=="queued")j.state="paused";j.speed=0;}
+                restored=(queueJson.Deserialize<List<DownloadJob>>(File.ReadAllText(file))??new List<DownloadJob>())
+                    .Where(j=>j!=null&&PackageFormat.Id(j.product)&&new[]{"queued","running","paused","completed","failed","cancelled"}.Contains(j.state)).GroupBy(j=>j.product).Select(g=>g.First()).Take(100).ToList();
+                foreach(var j in restored){if(j.state=="running"||j.state=="queued")j.state="paused";j.speed=0;}
             }
+            jobs=restored;queueAccount=account;
         }
         bool QueueSurface()=>!closingQueue&&!IsDisposed&&view.Source!=null&&SameOrigin(view.Source.AbsoluteUri)&&view.Source.AbsolutePath.StartsWith("/project-one/platform/",StringComparison.Ordinal);
         void QueueMessage(object message)
@@ -92,8 +93,9 @@ namespace SysOne.ProjectOne
             PublishQueue();
             if(!accountChecking&&now>=nextAccountCheck){
                 accountChecking=true;nextAccountCheck=now.AddSeconds(15);
-                try{if(await QueueAccount()!=queueAccount)StopQueue("paused");}
-                catch{if(activeJob!=null)StopQueue("paused");}
+                var checkedAccount=queueAccount;
+                try{var current=await QueueAccount();if(queueAccount==checkedAccount&&activeJob!=null&&current!=checkedAccount)StopQueue("paused");}
+                catch{if(queueAccount==checkedAccount&&activeJob!=null)StopQueue("paused");}
                 finally{accountChecking=false;}
             }
         }
@@ -116,7 +118,7 @@ namespace SysOne.ProjectOne
                     if(!PackageFormat.Id(id))throw new InvalidDataException("Mahsulot ID yaroqsiz.");
                     var job=jobs.FirstOrDefault(j=>j.product==id);
                     if(action=="enqueue"||action=="resume"){
-                        if(job==activeJob||job?.state=="queued")return;
+                        if(job!=null&&(job==activeJob||job.state=="queued")){PublishQueue();return;}
                         if(productPanel!=null)throw new InvalidOperationException("Avval faol mahsulotni yoping.");
                         if(productBusy&&!queuePumping)throw new InvalidOperationException("Boshqa amal davom etmoqda.");
                         if(job==null){if(action=="resume")throw new InvalidOperationException("Yuklama topilmadi.");if(jobs.Count>=100)throw new InvalidOperationException("Tarix to‘lgan. Yakunlangan yozuvlarni tozalang.");job=new DownloadJob{product=id};jobs.Add(job);}
@@ -149,8 +151,8 @@ namespace SysOne.ProjectOne
                     activeJob=job;queueCancel=new CancellationTokenSource();
                     job.state="running";job.phase="authorize";job.error=null;job.done=0;job.total=0;job.speed=0;job.StopState=null;
                     job.NetworkBytes=job.SampleBytes=0;job.SampleTime=DateTime.UtcNow;nextAccountCheck=DateTime.UtcNow.AddSeconds(15);
-                    SaveQueue();PublishQueue();queueTimer.Start();
                     try{
+                        SaveQueue();PublishQueue();queueTimer.Start();
                         await ProductAction("install",job.product,job,queueCancel.Token,queueAccount);
                         job.state="completed";job.phase="complete";job.done=job.total;
                     }catch(OperationCanceledException){job.state=job.StopState??"paused";job.phase="stopped";}
