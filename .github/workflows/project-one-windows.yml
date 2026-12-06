@@ -7,6 +7,11 @@ on:
     paths:
       - '.github/workflows/project-one-windows.yml'
       - 'desktop/ProjectOne/**'
+      - 'tests/platform/**'
+      - 'sdk/godot/**'
+      - 'tools/platform/**'
+      - 'package.json'
+      - 'package-lock.json'
       - 'tests/runtime/**'
       - 'tests/windows/**'
       - 'tools/project-one/package-windows.mjs'
