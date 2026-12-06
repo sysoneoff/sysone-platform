@@ -18,3 +18,32 @@ test('History is bounded, resets on home, logout or account change and ignores r
  assert.equal(previousRoute([],'signin').name,'profiles');assert.equal(previousRoute([],'profiles').name,'welcome');assert.equal(previousRoute([],'wallet').name,'home');assert.equal(previousRoute([],'home'),null);
 });
 test('Mouse carousel arrows stop at endpoints',()=>{assert.equal(railIndex(0,-1,4),0);assert.equal(railIndex(3,1,4),3);assert.equal(railIndex(1,1,4),2);assert.equal(railIndex(0,1,0),0);});
+
+test('every Owner subsection returns to Owner Center before leaving it',()=>{
+ const home=routeSnapshot('home'),root=routeSnapshot('owner');
+ for(const section of ['design','publisher','achievements','distribution','storage']){
+  const params={section,product:'game-1'},sub=routeSnapshot('owner',params);
+  let stack=recordRoute([],home,'owner');
+  stack=recordRoute(stack,root,'owner',{nextParams:params});
+  assert.deepEqual(stack,[home,root]);
+  assert.equal(previousRoute(stack,'owner',params),root);
+  assert.deepEqual(recordRoute(stack,sub,'owner',{nextParams:params}),stack);
+  assert.deepEqual(recordRoute(stack,sub,'owner'),[home]);
+  stack.pop();
+  assert.deepEqual(recordRoute(stack,sub,'owner',{back:true}),[home]);
+  assert.equal(previousRoute(stack,'owner'),home);
+ }
+});
+test('Owner deep links and account resets preserve parent fallback without losing outside history',()=>{
+ const home=routeSnapshot('home'),params={section:'achievements',product:'game-1',secret:'never'};
+ assert.deepEqual(routeSnapshot('owner',params).params,{section:'achievements',product:'game-1'});
+ assert.deepEqual(routeSnapshot('owner',{section:'untrusted',secret:'never'}).params,{});
+ assert.deepEqual(routeSnapshot('owner',{section:'achievements',product:'../bad'}).params,{section:'achievements'});
+ const history=[home],parent=previousRoute(history,'owner',params);
+ assert.deepEqual(parent,routeSnapshot('owner'));assert.notEqual(parent,history.at(-1));
+ assert.equal(previousRoute(history,'owner'),home);
+ assert.deepEqual(previousRoute([],'owner',{section:'storage'}),routeSnapshot('owner'));
+ assert.deepEqual(recordRoute(history,routeSnapshot('owner',params),'owner',{accountChanged:true}),[]);
+ const nested=routeSnapshot('owner',params);
+ assert.equal(previousRoute(recordRoute([home,routeSnapshot('owner')],nested,'devices'),'devices'),nested);
+});

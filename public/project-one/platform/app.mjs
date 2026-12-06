@@ -31,13 +31,13 @@ import { carouselOffset, startScene, homeProducts, wheelPixels, isConsoleRoute, 
 const homeRoutes = new Set(['home','apps','games']);
 let routeHistory=[], routeParams={}, historyAccount;
 function activeAccount(){return state.me?.profile?.id||null;}
-function backTarget(){return previousRoute(historyAccount===activeAccount()?routeHistory:[],state.route);}
+function backTarget(){return previousRoute(historyAccount===activeAccount()?routeHistory:[],state.route,routeParams);}
 function back(){
   if(dockOpen()){closeDock();return;}
   if($('#sheet').open){close();return;}
   if(transitioning||document.body.classList.contains('booting')||!$('#boot').hidden||$('#productRuntime'))return;
   const target=backTarget();if(!target)return;
-  if(historyAccount===activeAccount()&&routeHistory.length)routeHistory.pop();
+  if(historyAccount===activeAccount()&&routeHistory.at(-1)===target)routeHistory.pop();
   return go(target.name,target.params,{back:true,railKey:target.railKey});
 }
 let inventory = { account: null, ids: [], packages: {} }, inventoryRequest = 0;
@@ -375,7 +375,7 @@ async function navigate(name, params = {}, navigation = {}) {
   const from = state.route;
   const account=activeAccount();
   const current=routeSnapshot(from,{...routeParams,...(from==='settings'?{section:$('#page .settingsShell')?.dataset.section||routeParams.section}:{}),...(from==='signin'?{mode:$('#page .authPanel')?.dataset.mode||routeParams.mode}:{})},selectedRailKey());
-  routeHistory=recordRoute(routeHistory,current,name,{accountChanged:historyAccount!==account,back:!!navigation.back});
+  routeHistory=recordRoute(routeHistory,current,name,{accountChanged:historyAccount!==account,back:!!navigation.back,nextParams:params});
   historyAccount=account;routeParams=params;
   if (homeRoutes.has(from) && name === 'library') lastHomeKey = selectedRailKey();
   const previousKey = navigation.railKey || (from === 'library' && homeRoutes.has(name) ? lastHomeKey : null);
