@@ -288,7 +288,7 @@ async function adminManager(){
       el('strong',{},g.name||g.user_id),
       el('small',{},(g.email||'')+' · ID: '+g.user_id),
       el('small',{},g.scopes.map(k=>adminScopes[k]||k).join(' · ')),
-      el('small',{},g.factor_enrolled?'Vakolat faol · Authenticator sozlangan':'Vakolat faol · Authenticator sozlanmagan')
+      el('small',{},g.scopes.length===1&&g.scopes[0]==='catalog.write'?'Vakolat faol · Oddiy kirish yetarli':g.factor_enrolled?'Vakolat faol · Authenticator sozlangan':'Vakolat faol · Maxsus vakolatlar uchun Authenticator kerak')
     ),btn('Tanlash',()=>{
       editor.querySelector('[name="user"]').value=g.user_id;
       editor.querySelector('[name="scope"]').value=g.scopes[0];
@@ -325,7 +325,7 @@ export function ownerVerification(go,params={}){
   return el('section',{class:'ownerVerification','aria-labelledby':'ownerVerificationTitle'},
     el('div',{class:'ownerVerificationIcon','aria-hidden':'true'},glyph('adminShield')),
     el('span',{class:'eyebrow'},'SYSONE / PROJECT ONE'),
-    el('h1',{id:'ownerVerificationTitle'},'Owner Center'),
+    el('h1',{id:'ownerVerificationTitle'},state.me?.scopes?.includes('owner')?'Owner Center':'Admin Center'),
     el('p',{class:'ownerVerificationSubtitle'},'Xavfsizlik tasdig‘i'),
     el('p',{id:'ownerVerificationHelp'},'Autentifikator ilovangizdagi 6 xonali kodni kiriting.'),
     verification);
@@ -334,8 +334,10 @@ export function ownerVerification(go,params={}){
 export async function owner(go, params = {}) {
   const me = state.me;
   if (!me?.scopes?.length) return empty('Boshqaruv vakolati kerak');
-  if (!me.elevated) return ownerVerification(go,params);
-  const has = (s) => me.scopes.includes(s),
+  const isOwner=me.scopes.includes('owner');
+  const catalogAdmin=!isOwner&&me.scopes.includes('catalog.write');
+  if (!me.elevated && (isOwner || !catalogAdmin || params.section==='verify')) return ownerVerification(go,params.section==='verify'?{}:params);
+  const has = (s) => me.scopes.includes(s) && (me.elevated || (!isOwner && s==='catalog.write')),
     ops = [],sections=[];
   const group=(id,title,description)=>{if(ops.length)sections.push({id,title,description,actions:ops.splice(0)});};
   const action = (label, route, fields) =>
@@ -432,5 +434,9 @@ export async function owner(go, params = {}) {
       btn('Audit jurnali',()=>go('owner',{section:'audit'})),
     );
   group('audit','Xavfsizlik auditi','Boshqaruv amallari tarixi.');
+  if(catalogAdmin&&!me.elevated&&me.scopes.some(s=>s!=='catalog.write')){
+    ops.push(btn('Qo‘shimcha vakolatlarni tasdiqlash',()=>go('owner',{section:'verify'})));
+    group('verify','Qo‘shimcha vakolatlar','Maxsus amallar uchun shaxsiy Authenticator talab qilinadi.');
+  }
   return ownerDashboard(sections,go);
 }

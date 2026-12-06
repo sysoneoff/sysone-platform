@@ -5,7 +5,8 @@ const read=n=>readFileSync(new URL('../../public/project-one/platform/'+n,import
 test('Owner MFA remains mandatory and resumes the requested subsection',()=>{
  const s=read('owner.mjs');
  assert.match(s,/if \(!me\?\.scopes\?\.length\) return empty/);
- assert.match(s,/if \(!me.elevated\) return ownerVerification\(go,params\)/);
+ assert.match(s,/if \(!me.elevated && \(isOwner \|\| !catalogAdmin \|\| params.section==='verify'\)\) return ownerVerification/);
+ assert.match(s,/const catalogAdmin=!isOwner&&me.scopes.includes\('catalog.write'\)/);
  assert.match(s,/await api\('auth\/step-up',v\);\s*await refresh\(\);\s*await go\('owner',params\)/);
  assert.match(s,/code.inputMode='numeric'/);
  assert.match(s,/code.autocomplete='one-time-code'/);

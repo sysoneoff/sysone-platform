@@ -72,7 +72,7 @@ const getNav = () =>
     : ['home', 'library', 'apps', 'games'].map((key) => ({ key }));
 function label(k) {
   return k === 'profile' ? 'Hisob va profil' : k === 'windows-download' ? 'Windows Launcher' : k === 'guide' ? 'Qo‘llanma' : k === 'ticket' ? 'Murojaat' : k === 'downloads' ? 'Download Manager' : k === 'owner'
-    ? 'Owner Center'
+    ? (state.me?.scopes?.includes('owner')?'Owner Center':'Admin Center')
     : k === 'devices'
       ? 'Qurilmalar'
       : k === 'apps'

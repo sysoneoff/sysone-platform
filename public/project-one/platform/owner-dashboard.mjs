@@ -15,7 +15,7 @@ export function ownerDashboard(sections,go){
  const groups=sections.filter(s=>Object.hasOwn(fields,s.id));
  let loading=false;
  async function load(){
-  if(loading||state.me?.profile?.id!==account||!state.me?.elevated)return;
+  if(loading||state.me?.profile?.id!==account||(!state.me?.elevated&&(state.me?.scopes?.includes('owner')||!state.me?.scopes?.includes('catalog.write'))))return;
   loading=true;status.textContent='Ko‘rsatkichlar yangilanmoqda…';
   const results=await Promise.allSettled(groups.map(s=>api('owner/overview/'+s.id)));
   loading=false;

@@ -148,6 +148,13 @@ export function access(ctx, scope) {
     "EXISTS(SELECT 1 FROM so_stepups t JOIN sessions s ON s.id=t.session_id WHERE s.user_id=? AND s.id=? AND datetime(s.expires_at)>datetime('now') AND t.until_time>unixepoch())";
   if (scope === 'owner')
     return guard(owner + ' AND ' + mfa, u, u, ctx.user.session);
+  // A delegated catalog administrator uses their own valid login session.
+  // Owner accounts must always pass step-up, even for catalog operations.
+  if (scope === 'catalog.write') {
+    const login = "EXISTS(SELECT 1 FROM sessions s JOIN users a ON a.id=s.user_id WHERE s.user_id=? AND s.id=? AND a.role<>'OWNER' AND datetime(s.expires_at)>datetime('now') AND NOT EXISTS(SELECT 1 FROM so_children c WHERE c.user_id=a.id))";
+    return guard('(' + owner + ' AND ' + mfa + ') OR (' + granted + ' AND ' + login + ')',
+      u, u, ctx.user.session, u, scope, u, ctx.user.session);
+  }
   const designDelegate =
     scope === 'design.publish' && u === ctx.config?.ownerId ? 1 : 0;
   return guard(
