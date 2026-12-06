@@ -101,7 +101,11 @@ namespace SysOne.ProjectOne
                 return 3;
             int result = 1;
             Application.EnableVisualStyles();
-            using (var launcher = new Launcher(new[] { "--studio", args[0] }))
+            var launchArgs=new[] { "--studio", args[0] };
+            using (var instance=new InstanceGate(launchArgs))
+            {
+            if(!instance.IsPrimary)return 4;
+            using (var launcher = new Launcher(launchArgs,instance))
             {
                 launcher.Shown += async (_, e) =>
                 {
@@ -124,6 +128,7 @@ namespace SysOne.ProjectOne
                     }
                 };
                 Application.Run(launcher);
+            }
             }
             return result;
         }

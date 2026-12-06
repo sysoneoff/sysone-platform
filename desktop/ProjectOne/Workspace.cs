@@ -281,7 +281,7 @@ namespace SysOne.ProjectOne
                 if(m.runtime=="windows.exe/1"){
                     var surface=new Panel{Dock=DockStyle.Fill,BackColor=Color.Black};productPanel.Controls.Add(surface);
                     windowsRuntime=new WindowsExeHost(surface);
-                    await windowsRuntime.Start(Path.Combine(files,m.entry),id,Path.Combine(folder,"Saves",id));
+                    await windowsRuntime.Start(Path.Combine(files,m.entry),id,Path.Combine(folder,"Saves",id),m.version,envelope.account);
                     nextRuntimeMetrics=DateTime.UtcNow;exeTimer.Start();
                 }
                 else if (m.runtime == "native.canvas/1")

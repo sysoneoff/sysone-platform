@@ -31,3 +31,7 @@ window.addEventListener('sysone:ready', async () => {
 ## Paket shartnomasi
 
 `tools/platform/sign-package.mjs` manifest va 1 MiB gacha bo‘laklar chiqaradi. Standart Base64 kodlangan manifest hamda RSA-SHA256 imzo `owner/package` ga yuboriladi. Har bir bo‘lak nomi va mazmuni bir xil SHA-256 ga ega bo‘lishi kerak. Server imzoni nashrdan avval, Launcher esa diskka faollashtirishdan avval tekshiradi. HTTP yo‘llari va sxemalari `openapi.json` da. Alohida sinov mahsulotlari `tests/platform/web-runtime.mjs` va `tests/windows/fixture.mjs` orqali vaqtinchalik papkada yaratiladi. Ushbu misollar yangi foydalanuvchining katalogiga qo‘shilmaydi.
+
+## Windows EXE SDK v1
+
+The signed `windows.exe/1` runtime now exposes the bounded local SDK protocol described in [sdk/windows/README.md](../../sdk/windows/README.md). Existing Web and Canvas SDK contracts remain separate. The EXE bridge is read-only; Godot, achievements and cloud saves are subsequent modules. Windows runtime testing remains required.

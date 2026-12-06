@@ -49,6 +49,28 @@ class Suite
         vectorWire[vectorWire.Length-1]^=1;vectorPart.cipherSha256=PackageFormat.Digest(vectorWire);
         await Reject(()=>Task.Run(()=>PackageFormat.DecryptPart(vectorWire,vectorPart,vectorKey)));
         Pass("Node-to-native authenticated encryption fixture and tamper rejection");
+        // Native loopback protocol fixture; no Windows window or production account required.
+        bool live=true;
+        using(var sdk=new ProductSdk("sdk-fixture","1.0","fixture-account",Path.GetTempPath(),()=>live)){
+            SdkReply Call(string method,string nonce){
+                using(var client=new System.Net.Sockets.TcpClient()){
+                    client.ReceiveTimeout=5000;client.SendTimeout=5000;client.Connect(System.Net.IPAddress.Loopback,sdk.Port);
+                    using(var stream=client.GetStream()){
+                        var raw=PackageFormat.Serialize(new SdkRequest{v=1,id="fixture",method=method,nonce=nonce});stream.Write(raw,0,raw.Length);stream.WriteByte(10);
+                        using(var data=new MemoryStream()){
+                            int n;while((n=stream.ReadByte())>=0&&n!=10){if(data.Length>=8192)throw new IOException("oversize reply");data.WriteByte((byte)n);}
+                            return PackageFormat.Parse<SdkReply>(data.ToArray());
+                        }
+                    }
+                }
+            }
+            Check(Call("hello",sdk.Nonce).methods.Contains("context"));
+            var ctx=Call("context",sdk.Nonce);Check(ctx.ok&&ctx.context.product=="sdk-fixture"&&ctx.context.version=="1.0"&&ctx.context.player!="fixture-account");
+            Check(Call("context",new string('0',64)).error=="unauthorized");
+            Check(Call("owner/catalog",sdk.Nonce).error=="unsupported_method");
+            live=false;Check(Call("context",sdk.Nonce).error=="session_closed");
+        }
+        Pass("Native SDK loopback context, capability validation, method allowlist and closed session");
         var codecSource = Environment.GetEnvironmentVariable("SYSONE_QA_JPEG");
         var codecTarget = Environment.GetEnvironmentVariable("SYSONE_QA_AVI");
         if (codecSource != null && codecTarget != null)

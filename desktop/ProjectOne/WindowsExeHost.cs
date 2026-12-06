@@ -60,6 +60,7 @@ namespace SysOne.ProjectOne
         readonly Panel surface;
         IntPtr job,window;
         Process process;
+        ProductSdk sdk;
         bool disposed,closing,keyDown;
         TimeSpan cpuSample;
         DateTime sampleTime;
@@ -67,7 +68,7 @@ namespace SysOne.ProjectOne
         public bool Attached=>window!=IntPtr.Zero&&IsWindow(window)&&GetParent(window)==surface.Handle;
         public WindowsExeHost(Panel surface){this.surface=surface;surface.Resize+=Resized;}
         static Exception LastError(string message)=>new Win32Exception(Marshal.GetLastWin32Error(),message);
-        static IntPtr EnvironmentBlock(string product,string save)
+        static IntPtr EnvironmentBlock(string product,string save,ProductSdk sdk)
         {
             var env=new SortedDictionary<string,string>(StringComparer.OrdinalIgnoreCase);
             foreach(var name in new[]{"SystemRoot","WINDIR","SystemDrive","ProgramFiles","ProgramFiles(x86)","CommonProgramFiles","USERPROFILE","APPDATA","LOCALAPPDATA","TEMP","TMP","COMSPEC","OS","PROCESSOR_ARCHITECTURE","NUMBER_OF_PROCESSORS","HOMEDRIVE","HOMEPATH","USERNAME"})
@@ -75,10 +76,11 @@ namespace SysOne.ProjectOne
             var system=Environment.GetFolderPath(Environment.SpecialFolder.System);
             env["PATH"]=system+";"+Environment.GetFolderPath(Environment.SpecialFolder.Windows);
             env["SYSONE_RUNTIME"]="windows.exe/1";env["SYSONE_PRODUCT"]=product;env["SYSONE_SAVE_DIR"]=save;
+            env["SYSONE_SDK_VERSION"]="1";env["SYSONE_SDK_PORT"]=sdk.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);env["SYSONE_SDK_NONCE"]=sdk.Nonce;
             var block=new StringBuilder();foreach(var pair in env)block.Append(pair.Key).Append('=').Append(pair.Value).Append('\0');block.Append('\0');
             return Marshal.StringToHGlobalUni(block.ToString());
         }
-        public async Task Start(string exe,string product,string save)
+        public async Task Start(string exe,string product,string save,string version,string account)
         {
             if(disposed||process!=null)throw new InvalidOperationException("Runtime band.");
             exe=Path.GetFullPath(exe);Directory.CreateDirectory(save);
@@ -87,7 +89,8 @@ namespace SysOne.ProjectOne
             var limits=new ExtendedLimits{Basic=new BasicLimits{LimitFlags=KillOnJobClose}};
             if(!SetInformationJobObject(job,9,ref limits,(uint)Marshal.SizeOf(typeof(ExtendedLimits))))throw LastError("Jarayon nazorati sozlanmadi.");
             var si=new StartupInfo{cb=(uint)Marshal.SizeOf(typeof(StartupInfo))};
-            ProcessInfo pi=default(ProcessInfo);IntPtr env=EnvironmentBlock(product,save);
+            sdk=new ProductSdk(product,version,account,save,()=>Running);
+            ProcessInfo pi=default(ProcessInfo);IntPtr env=EnvironmentBlock(product,save,sdk);
             try{
                 if(!CreateProcess(exe,new StringBuilder("\""+exe+"\""),IntPtr.Zero,IntPtr.Zero,false,CreateSuspended|UnicodeEnvironment,env,Path.GetDirectoryName(exe),ref si,out pi))throw LastError("EXE ishga tushmadi.");
                 if(!AssignProcessToJobObject(job,pi.process)){var error=LastError("Jarayonni boshqaruvga biriktirib bo‘lmadi.");TerminateProcess(pi.process,1);throw error;}
@@ -142,6 +145,7 @@ namespace SysOne.ProjectOne
         public void Dispose()
         {
             if(disposed)return;disposed=true;surface.Resize-=Resized;
+            sdk?.Dispose();sdk=null;
             if(job!=IntPtr.Zero){CloseHandle(job);job=IntPtr.Zero;}
             process?.Dispose();process=null;window=IntPtr.Zero;
         }
