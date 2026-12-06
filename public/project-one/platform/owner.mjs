@@ -1,3 +1,4 @@
+import {distributionManagerPage} from './distribution-manager.mjs';
 import { publisher } from './publisher.mjs';
 import {ownerDashboard} from './owner-dashboard.mjs';
 import {
@@ -297,6 +298,7 @@ export async function owner(go, params = {}) {
     );
   if (params.section === 'design') return has('design.publish') ? designer(go) : empty('Dizayn boshqaruvi vakolati kerak');
   if (params.section === 'publisher') return has('catalog.write') ? publisher(go) : empty('Katalog boshqaruvi vakolati kerak');
+  if (params.section === 'distribution') return has('catalog.write') ? distributionManagerPage(go) : empty('Katalog boshqaruvi vakolati kerak');
   if (has('design.publish'))
     ops.push(
       btn('Owner Studio · Interfeys va brend', () => go('owner',{section:'design'})),
@@ -306,6 +308,7 @@ export async function owner(go, params = {}) {
   if (has('catalog.write'))
     ops.push(
       btn('Product Publisher · Mahsulotlar', () => go('owner',{section:'publisher'})),
+      btn('Distribution Server Manager', () => go('owner',{section:'distribution'})),
       btn('Ichki paketlar · Moslik vositasi', () => catalogEditor(go)),
       btn('Multiplayer · Epic Online Services', () => multiplayerEditor()),
 

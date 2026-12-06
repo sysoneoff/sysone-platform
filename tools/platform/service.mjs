@@ -4,6 +4,7 @@ import { consent } from './renewals.mjs';
 import { identity } from './identity.mjs';
 import {desktopAuth} from './desktop-auth.mjs';
 import { catalog } from './catalog.mjs';
+import {distributionManager} from './distribution-manager.mjs';
 import {ownerOverview} from './owner-overview.mjs';
 import { external } from './external.mjs';
 import { epicConfig } from './epic-oauth.mjs';
@@ -18,6 +19,7 @@ const routes = [
   passwords,
   consent,
   ownerOverview,
+  distributionManager,
   catalog,
   external,
   multiplayer,
