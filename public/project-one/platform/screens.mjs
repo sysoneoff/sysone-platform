@@ -135,6 +135,14 @@ export async function screen(name, go, params = {}) {
     let mode=params.mode==='register'?'register':'login';
     const panel=el('section',{class:'authPanel','aria-labelledby':'authTitle'});
     const messages={
+      'google-cancelled':'Google orqali kirish bekor qilindi.',
+      'google-invalid-request':'Google kirish so‘rovi yaroqsiz. Qayta urinib ko‘ring.',
+      'google-invalid-state':'Kirish seansi eskirgan. Qayta urinib ko‘ring.',
+      'google-account-exists':'Bu email boshqa SysOne hisobiga tegishli. Avval o‘sha hisob orqali kiring; hisoblar avtomatik birlashtirilmaydi.',
+      'google-token':'Google avtorizatsiyasida xatolik. (G01)',
+      'google-profile':'Google profilini tasdiqlab bo‘lmadi. (G02)',
+      'google-account':'SysOne hisobini yaratishda xatolik. (G03)',
+      'google-session':'SysOne kirish seansida xatolik. (G04)',
       'epic-state':'Kirish seansi eskirgan. Qayta urinib ko‘ring.',
       'epic-cancelled':'Epic orqali kirish bekor qilindi yoki Epic ruxsat bermadi.',
       'epic-token':'Epic avtorizatsiya bosqichida xatolik. Qayta urinib ko‘ring. (E01)',
@@ -166,7 +174,7 @@ export async function screen(name, go, params = {}) {
         el('p',{class:'authIntro'},register?'O‘yinlar, dasturlar va shaxsiy kutubxonangiz uchun yagona hisob.':'O‘yinlar va dasturlaringizga qaytish uchun hisobingizga kiring.'),
         Object.hasOwn(messages,params.auth)?el('div',{class:'authMessage',role:'alert'},messages[params.auth]):null,
         el('div',{class:'authMethods'},content),
-        providers.includes('epic')?el('p',{class:'authExplain'},'Epic Games orqali birinchi kirishda SysOne hisobi avtomatik yaratiladi. Parolingiz faqat Epic sahifasida kiritiladi.'):null,
+        providers.some(p=>p==='epic'||p==='google')?el('p',{class:'authExplain'},'Birinchi muvaffaqiyatli kirishda SysOne hisobi yaratiladi. Parolingiz faqat tanlangan xizmat sahifasida kiritiladi.'):null,
         el('div',{class:'authDivider'},el('span',{},'YOKI')),
         btn('Mehmon sifatida davom etish',()=>go('home'),{class:'authGuest'}),
         el('div',{class:'authLegal'},el('a',{href:'/legal/privacy',target:'_blank',rel:'noopener'},'Maxfiylik siyosati'),el('span',{'aria-hidden':'true'},'·'),el('a',{href:'/legal/terms',target:'_blank',rel:'noopener'},'Foydalanish shartlari'))

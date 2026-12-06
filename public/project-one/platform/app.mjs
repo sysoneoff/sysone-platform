@@ -605,9 +605,10 @@ if (!state.online) {
   );
 } else {
   const url=new URL(location.href), auth=url.searchParams.get('auth');
-  if (auth?.startsWith('epic-')) {
+  if (auth?.startsWith('epic-') || auth?.startsWith('google-')) {
     url.searchParams.delete('auth');history.replaceState(null,'',url);
-    await go(auth==='epic-success' && state.me?.profile ? 'profiles' : 'signin',{auth:auth==='epic-success'?'epic-session':auth});
+    const success=auth==='epic-success'||auth==='google-success';
+    await go(success && state.me?.profile ? 'profiles' : 'signin',{auth:success?auth.replace('-success','-session'):auth});
   } else {
     const requested=url.searchParams.get('view');
     const allowed=new Set(['home','store','library','apps','games','signin','settings','owner','support']);

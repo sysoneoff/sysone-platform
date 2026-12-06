@@ -27,8 +27,8 @@ function redirectToLogin(
   request: Request,
   error: string,
 ) {
-  const url = new URL("/project-one/platform/?view=signin", request.url);
-  url.searchParams.set("error", error);
+  const url = new URL("https://sysone.top/project-one/platform/");
+  url.searchParams.set("auth", error.replace(/_/g, "-"));
 
   const response = NextResponse.redirect(
     url,
@@ -36,6 +36,7 @@ function redirectToLogin(
       status: 302,
       headers: {
         "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
       },
     },
   );
@@ -51,6 +52,7 @@ function redirectToLogin(
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
+  if (url.origin !== "https://sysone.top") return redirectToLogin(request, "google_invalid_request");
 
   const providerError =
     url.searchParams.get("error");
@@ -68,7 +70,7 @@ export async function GET(request: Request) {
   const state =
     url.searchParams.get("state");
 
-  if (!code || !state) {
+  if (!code || !state || url.searchParams.getAll("code").length !== 1 || url.searchParams.getAll("state").length !== 1) {
     return redirectToLogin(
       request,
       "google_invalid_request",
@@ -97,6 +99,7 @@ export async function GET(request: Request) {
     );
   }
 
+  let stage = "google-token";
   try {
     const accessToken =
       await exchangeGoogleAuthorizationCode(
@@ -105,8 +108,10 @@ export async function GET(request: Request) {
         transaction.verifier,
       );
 
+    stage = "google-profile";
     const profile =
       await getGoogleUserProfile(accessToken);
+    stage = "google-account";
 
     let user = await getUserByIdentity(
       "GOOGLE",
@@ -136,10 +141,12 @@ export async function GET(request: Request) {
           );
         }
 
-        throw error;
+        user = await getUserByIdentity("GOOGLE", profile.providerAccountId);
+        if (!user) throw error;
       }
     }
 
+    stage = "google-session";
     const session = await createUserSession(
       user.id,
       {
@@ -148,11 +155,12 @@ export async function GET(request: Request) {
     );
 
     const response = NextResponse.redirect(
-      new URL("/project-one/platform/?view=home", request.url),
+      new URL("https://sysone.top/project-one/platform/?auth=google-success"),
       {
         status: 302,
         headers: {
           "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
         },
       },
     );
@@ -170,10 +178,10 @@ export async function GET(request: Request) {
     );
 
     return response;
-  } catch {
-    return redirectToLogin(
-      request,
-      "google_auth_failed",
-    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    const safe = /^google_(token_exchange_failed|profile_fetch_failed|profile_invalid)(?:_[1-5][0-9]{2})?$/.test(message) ? message : "internal_failure";
+    console.warn("google_auth_failure", { stage, reason: safe });
+    return redirectToLogin(request, stage);
   }
 }

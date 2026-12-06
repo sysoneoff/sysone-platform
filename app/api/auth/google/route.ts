@@ -9,6 +9,9 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
+  if (new URL(request.url).origin !== "https://sysone.top") {
+    return NextResponse.redirect("https://sysone.top/api/auth/google", 302);
+  }
   try {
     const {
       authorizationUrl,

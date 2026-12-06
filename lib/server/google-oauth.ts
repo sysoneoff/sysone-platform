@@ -112,10 +112,8 @@ async function createCodeChallenge(verifier: string) {
 export function getGoogleCallbackUrl(request: Request) {
   const url = new URL(request.url);
 
-  return new URL(
-    "/api/auth/google/callback",
-    url.origin,
-  ).toString();
+  if (url.origin !== "https://sysone.top") throw new Error("google_origin_invalid");
+  return "https://sysone.top/api/auth/google/callback";
 }
 
 export async function createGoogleAuthorizationRequest(
@@ -174,7 +172,7 @@ export async function createGoogleAuthorizationRequest(
 
   authorizationUrl.searchParams.set(
     "include_granted_scopes",
-    "true",
+    "false",
   );
 
   authorizationUrl.searchParams.set(
@@ -259,7 +257,7 @@ export function isValidGoogleOAuthState(
   expected: string,
   received?: string | null,
 ) {
-  if (!received || expected.length !== received.length) {
+  if (!received || !/^[A-Za-z0-9_-]{43}$/.test(expected) || !/^[A-Za-z0-9_-]{43}$/.test(received)) {
     return false;
   }
 
@@ -288,6 +286,9 @@ export async function exchangeGoogleAuthorizationCode(
     GOOGLE_TOKEN_URL,
     {
       method: "POST",
+      redirect: "manual",
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
       headers: {
         "Content-Type":
           "application/x-www-form-urlencoded",
@@ -304,6 +305,7 @@ export async function exchangeGoogleAuthorizationCode(
     },
   );
 
+  if (!response.ok) throw new Error("google_token_exchange_failed_" + response.status);
   const payload =
     (await response.json()) as GoogleTokenResponse;
 
@@ -325,6 +327,9 @@ export async function getGoogleUserProfile(
   const response = await fetch(
     GOOGLE_USERINFO_URL,
     {
+      redirect: "manual",
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
       headers: {
         Authorization: `Bearer ${accessToken}`,
         Accept: "application/json",
@@ -334,7 +339,7 @@ export async function getGoogleUserProfile(
 
   if (!response.ok) {
     throw new Error(
-      "google_profile_fetch_failed",
+      "google_profile_fetch_failed_" + response.status,
     );
   }
 
