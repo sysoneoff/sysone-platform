@@ -126,8 +126,8 @@ function renderPanel(){
   case 'settings':{
    detail.textContent='';detail.hidden=true;
    toggle(word('mute'),'mute');toggle(word('motion'),'motion');toggle(desc('contrast'),'contrast');toggle(desc('dnd'),'dnd');
-   const choice=el('select',{ariaLabel:desc('quality')},...['eco','balanced','quality','custom'].map(k=>el('option',{value:k},k[0].toUpperCase()+k.slice(1))));
-   choice.value=devicePrefs().quality;choice.addEventListener('change',()=>{try{if(Object.hasOwn(PRESETS,choice.value))saveDevicePrefs({...PRESETS[choice.value],quality:choice.value});else saveDevicePrefs({quality:'custom'});}catch{choice.value=devicePrefs().quality;if(current())status.textContent=word('failed');}});
+   const choice=el('select',{ariaLabel:desc('quality')},...['auto','eco','balanced','quality','custom'].map(k=>el('option',{value:k},k[0].toUpperCase()+k.slice(1))));
+   choice.value=devicePrefs().quality;choice.addEventListener('change',()=>{try{if(Object.hasOwn(PRESETS,choice.value))saveDevicePrefs({...PRESETS[choice.value],quality:choice.value});else saveDevicePrefs({quality:choice.value==='auto'?'auto':'custom'});}catch{choice.value=devicePrefs().quality;if(current())status.textContent=word('failed');}});
    body.append(el('label',{class:'dockQuickToggle'},desc('quality'),choice));full('account');break;
   }
   case 'power':detail.textContent=word('powerInfo');body.append(action(tr('back'),()=>go('welcome')));if(signed())body.append(action(word('signout'),()=>{detail.textContent=word('confirm');body.replaceChildren(action(word('signout'),async()=>{await api('auth/logout',{});await actions.afterLogout();await go('welcome');}),action(word('close'),()=>renderPanel()));body.querySelector('button')?.focus();}));break;

@@ -8,7 +8,7 @@ export function startScene(canvas) {
   const ctx = canvas.getContext('2d', { alpha: true });
   if (!ctx) return;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  let width = 0, height = 0, scale = 1, last = 0, time = 0, frame = 0;
+  let width = 0, height = 0, scale = 1, last = 0, time = 0, frame = 0, syncFrame = 0;
   const points = Array.from({ length: 48 }, (_, i) => ({
     x: Math.random(), y: Math.random(), depth: Math.random(),
     phase: Math.random() * Math.PI * 2, warm: i % 6 === 0,
@@ -29,14 +29,17 @@ export function startScene(canvas) {
   const sprites = [sprite(false), sprite(true)];
   function resize() {
     width = canvas.clientWidth; height = canvas.clientHeight;
-    scale = Math.min(1.25, window.devicePixelRatio || 1, 1600 / Math.max(1,width));
-    canvas.width = Math.max(1, Math.round(width * scale));
-    canvas.height = Math.max(1, Math.round(height * scale));
+    const quality=document.body.dataset.quality;
+    const cap=quality==='eco'?0.75:quality==='quality'?1.25:1;
+    scale = Math.min(cap, window.devicePixelRatio || 1, 1600 / Math.max(1,width), 1000 / Math.max(1,height));
+    const w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
+    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
   }
   function draw() {
     ctx.clearRect(0, 0, width, height);
-    for (const p of points) {
+    const count=document.body.dataset.quality==='quality'?48:32;
+    for (let i=0;i<count;i++) {const p=points[i];
       const x = ((p.x + time * (.006 + p.depth * .012)) % 1.16 - .08) * width;
       const band = .69 - .19 * Math.sin(x / Math.max(1,width) * 2.4);
       const y = (band + (p.y - .5) * (.16 + p.depth * .53) + .022 * Math.sin(time * .45 + p.phase)) * height;
@@ -70,17 +73,20 @@ export function startScene(canvas) {
     if (frame) cancelAnimationFrame(frame);
     frame = 0; last = performance.now();
     document.body.dataset.scenePaused = String(pausedScene());
+    if(pausedScene())return;
     resize();
     if(document.body.dataset.route !== 'signin' && document.body.dataset.particles!=='false') draw();
     if (!particlePaused())
       frame = requestAnimationFrame(tick);
   }
-  window.addEventListener('resize', sync);
-  document.addEventListener('visibilitychange', sync);
-  motion.addEventListener('change', sync);
-  new MutationObserver(sync).observe(document.body, {attributes:true,attributeFilter:['class','data-route','data-particles','data-particle-fps']});
-  // Runtime is mounted/unmounted directly under body; resume after returning from a product.
-  new MutationObserver(sync).observe(document.body, {childList:true});
+  function requestSync(){
+    if(document.hidden){if(syncFrame)cancelAnimationFrame(syncFrame);syncFrame=0;sync();return;}
+    if(!syncFrame)syncFrame=requestAnimationFrame(()=>{syncFrame=0;sync();});
+  }
+  window.addEventListener('resize',requestSync);
+  document.addEventListener('visibilitychange',requestSync);
+  motion.addEventListener('change',requestSync);
+  new MutationObserver(requestSync).observe(document.body,{attributes:true,attributeFilter:['class','data-route','data-particles','data-particle-fps','data-quality'],childList:true});
   sync();
 }
 

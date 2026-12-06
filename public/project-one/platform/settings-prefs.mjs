@@ -1,7 +1,7 @@
 // Device-only preferences. No account credentials, product data or server claims.
 export const DEFAULT_PREFS=Object.freeze({scale:100,cards:100,light:80,rays:true,particles:true,particleFPS:30,blur:20,volume:75,bootSound:true,uiSound:true,noticeSound:true,shortcut:'F8',wheel:100,clock:'24',quality:'balanced'});
 export const PRESETS=Object.freeze({eco:{rays:false,particles:false,particleFPS:15,blur:6,light:45},balanced:{rays:true,particles:true,particleFPS:30,blur:20,light:80},quality:{rays:true,particles:true,particleFPS:60,blur:26,light:100}});
-const choices={shortcut:['F8','Ctrl+Shift+Space'],clock:['24','12'],quality:['eco','balanced','quality','custom'],particleFPS:[15,30,60]};
+const choices={shortcut:['F8','Ctrl+Shift+Space'],clock:['24','12'],quality:['auto','eco','balanced','quality','custom'],particleFPS:[15,30,60]};
 const ranges={scale:[85,125],cards:[80,115],light:[0,100],blur:[0,26],volume:[0,100],wheel:[50,200]};
 const key='so-device-settings-v1',guestKey='so-guest-settings-v1';
 export function normalizePrefs(input={}){
@@ -14,12 +14,17 @@ export function normalizePrefs(input={}){
  return out;
 }
 export function devicePrefs(){try{return normalizePrefs(JSON.parse(localStorage.getItem(key)||'{}'));}catch{return normalizePrefs();}}
+let adaptiveQuality='balanced';
+export function effectiveDevicePrefs(p=devicePrefs()){return p.quality==='auto'?{...p,...PRESETS[adaptiveQuality],effectiveQuality:adaptiveQuality}:{...p,effectiveQuality:p.quality};}
+export function setAdaptiveQuality(quality){if(!['eco','balanced'].includes(quality)||adaptiveQuality===quality)return;adaptiveQuality=quality;if(devicePrefs().quality==='auto')applyDevicePrefs();}
 export function applyDevicePrefs(){
- const p=devicePrefs(),r=document.documentElement,b=document.body;
+ const stored=devicePrefs(),p=effectiveDevicePrefs(stored),r=document.documentElement,b=document.body;
+ b.dataset.quality=p.effectiveQuality;
+ b.dataset.qualityMode=stored.quality;
  for(const [k,v] of Object.entries({'ui-scale':p.scale/100,'card-scale':p.cards/100,'light-level':p.light/100,'glass-blur':p.blur+'px'}))r.style.setProperty('--'+k,String(v));
  b.dataset.rays=String(p.rays);b.dataset.particles=String(p.particles);b.dataset.particleFps=String(p.particleFPS);
  document.querySelectorAll('[data-dock-shortcut]').forEach(n=>n.textContent=p.shortcut);
- document.dispatchEvent(new Event('sysone:device-settings'));return p;
+ document.dispatchEvent(new Event('sysone:device-settings'));return stored;
 }
 export function saveDevicePrefs(delta){const p=normalizePrefs({...devicePrefs(),...delta});localStorage.setItem(key,JSON.stringify(p));return applyDevicePrefs();}
 export function guestPrefs(){let p={};try{p=JSON.parse(localStorage.getItem(guestKey)||'{}')||{};}catch{}return {locale:['uz','uz-Cyrl','ru','en'].includes(p.locale)?p.locale:'uz',motion:p.motion===true,contrast:p.contrast===true,mute:p.mute===true,dnd:p.dnd===true};}
