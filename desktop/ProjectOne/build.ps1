@@ -1,9 +1,18 @@
-param([string]$Output = "$PSScriptRoot/../dist", [ValidateSet("Online","Staging")][string]$Mode = "Online", [ValidatePattern("^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$")][string]$Version = "1.0.3")
+param([string]$Output = "$PSScriptRoot/../dist", [ValidateSet("Online","Staging")][string]$Mode = "Online", [ValidatePattern("^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$")][string]$Version = "1.0.4", [switch]$RequireInstaller, [switch]$RequireTrust)
 $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path "$PSScriptRoot/../..").Path
 $Node = (Get-Command node -ErrorAction Stop).Source
 $Dotnet = (Get-Command dotnet -ErrorAction Stop).Source
 $Output = [IO.Path]::GetFullPath($Output)
+if (Test-Path (Join-Path $Output "package/SysOne")) { throw "Choose a clean output directory." }
+if ($RequireTrust) {
+    if ($Mode -ne "Online") { throw "Release trust is for Online builds only." }
+    foreach ($keyPath in @($env:SYSONE_PACKAGE_PUBLIC_KEY_FILE, $env:SYSONE_UPDATE_PUBLIC_KEY_FILE)) {
+        if (!$keyPath -or !(Test-Path -LiteralPath $keyPath -PathType Leaf)) { throw "Both public trust keys are required." }
+        & $Node "$Root/tools/project-one/validate-public-key.mjs" $keyPath
+        if ($LASTEXITCODE -ne 0) { throw "Public trust key validation failed" }
+    }
+}
 $Build = Join-Path $Output "build"
 $Pack = Join-Path $Output "package"
 & $Dotnet build "$PSScriptRoot/ProjectOne.csproj" -c Release -o $Build "-p:Version=$Version" "-p:AssemblyVersion=$Version.0" "-p:FileVersion=$Version.0" "-p:InformationalVersion=$Version"
@@ -23,6 +32,7 @@ if ($LASTEXITCODE -ne 0) { throw "Shell asset manifest failed" }
 & $Node "$Root/tools/project-one/package-windows.mjs" $Build "$Packages/microsoft.web.webview2/1.0.4370.26" $Pack
 if ($LASTEXITCODE -ne 0) { throw "Packaging failed. Use a clean output directory." }
 $NSIS = (Get-Command makensis -ErrorAction SilentlyContinue).Source
+if ($RequireInstaller -and !$NSIS) { throw "NSIS makensis is required." }
 if ($NSIS) {
     $installerArgs = @("/DPAYLOAD=$Pack/SysOne", "/DUNINSTALL_FILES=$Pack/uninstall-files.nsh", "/DDESTINATION=$Output/SysOneSetup.exe", "/DRELEASE_VERSION=$Version")
     if ($Mode -eq "Online") { $installerArgs += "/DONLINE_RELEASE" }

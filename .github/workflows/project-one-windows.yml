@@ -1,10 +1,25 @@
-name: Project One Windows staging build
-on: workflow_dispatch
+name: Project One Windows release QA
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - development/product-integration-1.0.4
+    paths:
+      - '.github/workflows/project-one-windows.yml'
+      - 'desktop/ProjectOne/**'
+      - 'tests/runtime/**'
+      - 'tests/windows/**'
+      - 'tools/project-one/package-windows.mjs'
+      - 'tools/project-one/validate-public-key.mjs'
+concurrency:
+  group: windows-qa-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -13,21 +28,31 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Test edition service
-        run: npm run platform:test
+      - name: Validate platform and shell
+        shell: pwsh
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
+          npm run platform:assets
+          if ($LASTEXITCODE -ne 0) { throw "Shell verification failed" }
+          npm run platform:test
+          if ($LASTEXITCODE -ne 0) { throw "Platform tests failed" }
+          npm run typecheck
+          if ($LASTEXITCODE -ne 0) { throw "Typecheck failed" }
+      - name: Check physical package and codec core
+        run: dotnet run --project tests/runtime/PackageTests.csproj -c Release
       - name: Compile launcher and installer
         shell: pwsh
         run: |
           $NSIS = "${env:ProgramFiles(x86)}\NSIS"
           if (Test-Path "$NSIS\makensis.exe") { $env:Path += ";$NSIS" }
-          ./desktop/ProjectOne/build.ps1 -Mode Staging
+          ./desktop/ProjectOne/build.ps1 -Mode Staging -Version 1.0.4 -RequireInstaller
           if (!(Test-Path desktop/dist/SysOneSetup.exe)) { throw "NSIS installer missing" }
-      - name: Check physical package and codec core
-        run: dotnet run --project tests/runtime/PackageTests.csproj -c Release
       - name: Exercise native and web products inside WebView2
         shell: pwsh
         run: |
           dotnet build tests/windows/WindowsConformance.csproj -c Release -o desktop/conformance
+          if ($LASTEXITCODE -ne 0) { throw "Conformance compile failed" }
           node tests/windows/fixture.mjs "$PWD/desktop/conformance/SysOne.WindowsConformance.exe" "$PWD/desktop/dist/evidence"
           if ($LASTEXITCODE -ne 0) { throw "Windows surface test failed" }
       - name: Install and open isolated staging shell
@@ -40,10 +65,37 @@ jobs:
             $limit = (Get-Date).AddSeconds(45)
             do { Start-Sleep -Milliseconds 400; $app.Refresh(); if ($app.HasExited) { throw "Launcher exited" } } until (($app.MainWindowTitle -ceq "SysOne · Project One") -or ((Get-Date) -gt $limit))
             if ($app.MainWindowTitle -cne "SysOne · Project One") { throw "Shell failed" }
-          } finally { if (!$app.HasExited) { $app.CloseMainWindow() | Out-Null } }
+          } finally {
+            if (!$app.HasExited) {
+              $app.CloseMainWindow() | Out-Null
+              if (!$app.WaitForExit(10000)) { $app.Kill(); $app.WaitForExit() }
+            }
+          }
+          $dir = "$env:LOCALAPPDATA/Programs/SysOne/ProjectOne-Staging"
+          $uninstall = Start-Process "$dir/Uninstall.exe" -ArgumentList /S -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path "$dir/SysOne.exe")) { throw "Staging uninstall failed" }
+      - name: Build online QA installer (not for distribution)
+        shell: pwsh
+        run: |
+          $NSIS = "${env:ProgramFiles(x86)}\NSIS"
+          if (Test-Path "$NSIS\makensis.exe") { $env:Path += ";$NSIS" }
+          Remove-Item Env:SYSONE_PACKAGE_PUBLIC_KEY_FILE -ErrorAction SilentlyContinue
+          Remove-Item Env:SYSONE_UPDATE_PUBLIC_KEY_FILE -ErrorAction SilentlyContinue
+          ./desktop/ProjectOne/build.ps1 -Mode Online -Output desktop/dist-online-qa -Version 1.0.4 -RequireInstaller
+          $payload = "desktop/dist-online-qa/package/SysOne"
+          if (!(Test-Path desktop/dist-online-qa/SysOneSetup.exe)) { throw "Online installer missing" }
+          if (Test-Path "$payload/runtime/node.exe") { throw "Online bundle contains staging Node" }
+          if (Test-Path "$payload/staging.local") { throw "Online bundle contains staging marker" }
+          if (Test-Path "$payload/tools") { throw "Online bundle contains operator source" }
+          $v = (Get-Item "$payload/SysOne.exe").VersionInfo.FileVersion
+          if ($v -ne "1.0.4.0") { throw "Wrong binary version: $v" }
+          Get-FileHash desktop/dist/SysOneSetup.exe,desktop/dist-online-qa/SysOneSetup.exe -Algorithm SHA256 | Format-List | Out-File desktop/dist/evidence/installer-sha256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: SysOne-Project-One-Windows
+          name: SysOne-1.0.4-Windows-QA-NOT-FOR-RELEASE
+          retention-days: 7
+          if-no-files-found: error
           path: |
             desktop/dist/SysOneSetup.exe
+            desktop/dist-online-qa/SysOneSetup.exe
             desktop/dist/evidence
