@@ -355,7 +355,8 @@ export async function go(name, params = {}, navigation = {}) {
     return new Promise(resolve=>{pendingNavigation={name,params,navigation,resolve};});
   }
   const main = $('#page');
-  const fullPlan=sectionMotion(state.route,name,shellReduced());
+  const changedOwner=name==='owner'&&state.route==='owner'&&(routeParams.section||'')!==(params.section||'');
+  const fullPlan=sectionMotion(changedOwner?'owner-parent':state.route,name,shellReduced());
   const surface=fullPlan?$('.workspace'):main;
   const plan=typeof surface.animate==='function'?(fullPlan||navigationMotion(state.route,name,main.clientWidth,shellReduced())):null;
   if (!plan) return navigate(name,params,navigation);
@@ -429,8 +430,9 @@ async function navigate(name, params = {}, navigation = {}) {
     return;
   }
   const custom = ['profile','windows-download','guide','ticket','settings','owner','store','product','downloads','achievements','cloud'].includes(name)?null:state.edition?.pages.find((x) => x.id === name);
+  const ownerTitle={storage:'Server Storage Manager',achievements:'Achievement Manager',distribution:'Distribution Server Manager','design-history':'Dizayn nashrlari','legacy-catalog':'Katalog nashrlari',multiplayer:'Multiplayer',tickets:'Murojaatlar',audit:'Audit jurnali'};
   const title =
-    custom?.title || getNav().find((n) => n.key === name)?.label || label(name);
+    (name==='owner'&&ownerTitle[params.section]) || custom?.title || getNav().find((n) => n.key === name)?.label || label(name);
   const head = el(
     'div',
     { class: 'pageHead' },

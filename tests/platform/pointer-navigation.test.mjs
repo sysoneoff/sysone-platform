@@ -47,3 +47,19 @@ test('Owner deep links and account resets preserve parent fallback without losin
  const nested=routeSnapshot('owner',params);
  assert.equal(previousRoute(recordRoute([home,routeSnapshot('owner')],nested,'devices'),'devices'),nested);
 });
+
+test('all additional Owner full pages and ticket reading preserve parent navigation',()=>{
+ const home=routeSnapshot('home'),root=routeSnapshot('owner');
+ for(const section of ['design-history','legacy-catalog','multiplayer','tickets','audit']){
+  const params={section},sub=routeSnapshot('owner',params);
+  assert.deepEqual(sub.params,params);
+  const stack=recordRoute([home],root,'owner',{nextParams:params});
+  assert.equal(previousRoute(stack,'owner',params),root);
+ }
+ const tickets=routeSnapshot('owner',{section:'tickets'});
+ const detail=routeSnapshot('ticket',{id:'ticket-1',admin:true,secret:'never'});
+ assert.deepEqual(detail.params,{id:'ticket-1',admin:true});
+ assert.deepEqual(routeSnapshot('ticket',{id:'../bad',admin:true}).params,{});
+ assert.equal(previousRoute(recordRoute([home,root],tickets,'ticket'),'ticket'),tickets);
+ assert.deepEqual(routeSnapshot('guide',{id:'guide-1'}).params,{id:'guide-1'});
+});

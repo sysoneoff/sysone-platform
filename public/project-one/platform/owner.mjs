@@ -126,8 +126,7 @@ async function history(go) {
     studio('history'),
     studio('edition'),
   ]);
-  sheet(
-    'Dizayn nashrlari',
+  return el('section',{class:'sectionArticle'},el('h2',{},'Dizayn nashrlari'),
     list(
       items.items.length ? null : empty('Nashrlar yo‘q'),
       ...items.items.map((x) =>
@@ -192,7 +191,7 @@ async function catalogEditor(go) {
           const {url,keyHash,...record} = v;
           if (external && !/^[a-f0-9]{64}$/.test(keyHash)) throw Error('64 belgili SHA-256 hash kiriting, maxfiy kalitni emas.');
           await api('owner/catalog', {...record, package: external ? null : x.package_digest || null, ...(external ? {external:{url,keyHash}} : {})});
-          await catalogEditor(go);
+          await go('owner',{section:'legacy-catalog'});
         },
       ),
     );
@@ -225,8 +224,7 @@ async function catalogEditor(go) {
       notify(e.message);
     }
   };
-  sheet(
-    'Katalog nashrlari',
+  return el('section',{class:'sectionArticle'},el('h2',{},'Katalog nashrlari'),
     btn('Windows mahsulot qoralamasi', () => edit()),
     el('p',{class:'muted'},'GitHub Releases: avval Publisher orqali fayllarni tashqi repositoryga yuklang. Bepul paket uchun envelope.json; pullik paket uchun maxfiy registration JSON. Maxfiy faylni GitHub’ga yuklamang. Ochiq paketlar 0 SB bo‘lishi shart.'),
     el('label',{},'Tashqi Windows manifestini biriktirish',distribution),
@@ -237,15 +235,15 @@ async function catalogEditor(go) {
       d.items.map((x) =>
         item(x.name, x.state + ' · v' + x.revision + ' · ' + x.price + ' SB', [
           btn('Tahrir / qaytarish', () => edit(x)),
-          ...(x.state === 'live' && d.items.find(r => r.product === x.product && r.state !== 'draft') === x ? [btn('Katalogdan yashirish', () => sheet('Mahsulot yashirilsinmi?', btn('Tasdiqlash', async () => { await api('owner/catalog', {product:x.product, name:x.name, about:x.about, kind:x.kind, price:x.price, base:d.items.find(r => r.product === x.product).revision, state:'hidden'}); await catalogEditor(go); }))) ] : []),
+          ...(x.state === 'live' && d.items.find(r => r.product === x.product && r.state !== 'draft') === x ? [btn('Katalogdan yashirish', () => sheet('Mahsulot yashirilsinmi?', btn('Tasdiqlash', async () => { await api('owner/catalog', {product:x.product, name:x.name, about:x.about, kind:x.kind, price:x.price, base:d.items.find(r => r.product === x.product).revision, state:'hidden'}); await go('owner',{section:'legacy-catalog'}); }))) ] : []),
         ]),
       ),
     ),
   );
 }
-async function multiplayerEditor() {
+async function multiplayerEditor(go) {
   const {items}=await api('owner/multiplayer');
-  sheet('SysOne Multiplayer · EOS',el('p',{class:'muted'},'Umumiy EOS konfiguratsiyasi. Hozircha native SDK va haqiqiy ulanish sinovi talab qilinadi. Maxfiy client secret bu yerga kiritilmaydi.'),
+  return el('section',{class:'sectionArticle'},el('h2',{},'SysOne Multiplayer · EOS'),el('p',{class:'muted'},'Umumiy EOS konfiguratsiyasi. Hozircha native SDK va haqiqiy ulanish sinovi talab qilinadi. Maxfiy client secret bu yerga kiritilmaydi.'),
     el('a',{class:'link',href:'https://dev.epicgames.com/portal/',target:'_blank',rel:'noopener noreferrer'},'Epic Developer Portal'),
     items.length ? list(...items.map(g=>item(g.name,g.configuration ? 'Sozlangan · ulanish tekshirilmagan' : 'Sozlanmagan',[
       btn('Sozlash',()=>{
@@ -261,7 +259,7 @@ async function multiplayerEditor() {
         ],'Saqlash',async v=>{
           await api('owner/multiplayer',{...v,product:g.product,base:c.revision||0});
           notify('EOS konfiguratsiyasi saqlandi. Ulanish hali tasdiqlanmagan.');
-          await multiplayerEditor();
+          await go('owner',{section:'multiplayer'});
         }));
       })
     ]))) : empty('O‘yinlar mavjud emas','Avval GAME turidagi mahsulotni katalogda nashr qiling.'));
@@ -298,6 +296,19 @@ export async function owner(go, params = {}) {
         }),
       ),
     );
+  if(params.section==='design-history')return has('design.publish')?history(go):empty('Dizayn boshqaruvi vakolati kerak');
+  if(params.section==='legacy-catalog')return has('catalog.write')?catalogEditor(go):empty('Katalog boshqaruvi vakolati kerak');
+  if(params.section==='multiplayer')return has('catalog.write')?multiplayerEditor(go):empty('Katalog boshqaruvi vakolati kerak');
+  if(params.section==='tickets'){
+    if(!has('support.manage'))return empty('Texnik yordam vakolati kerak');
+    const {items}=await api('owner/tickets');
+    return el('section',{class:'sectionArticle'},el('h2',{},'Murojaatlar'),list(items.length?items.map(t=>item(t.subject,t.status,[btn('Ochish',()=>ticket(t.id,true,go))])):empty('Murojaatlar yo‘q')));
+  }
+  if(params.section==='audit'){
+    if(!has('platform.audit'))return empty('Audit vakolati kerak');
+    const {items}=await api('owner/audit');
+    return el('section',{class:'sectionArticle'},el('h2',{},'Audit jurnali'),list(items.length?items.map(x=>item(x.action,x.subject+' · '+x.created)):empty('Audit yozuvlari yo‘q')));
+  }
   if (params.section === 'storage') return has('owner') ? storageManagerPage(go) : empty('Owner vakolati kerak');
   if (params.section === 'design') return has('design.publish') ? designer(go) : empty('Dizayn boshqaruvi vakolati kerak');
   if (params.section === 'publisher') return has('catalog.write') ? publisher(go) : empty('Katalog boshqaruvi vakolati kerak');
@@ -306,7 +317,7 @@ export async function owner(go, params = {}) {
   if (has('design.publish'))
     ops.push(
       btn('Owner Studio · Interfeys va brend', () => go('owner',{section:'design'})),
-      btn('Dizayn nashrlari', () => history(go)),
+      btn('Dizayn nashrlari', () => go('owner',{section:'design-history'})),
     );
   group('design','Dizayn va brend','Owner Studio va dizayn nashrlari.');
   if (has('catalog.write'))
@@ -314,8 +325,8 @@ export async function owner(go, params = {}) {
       btn('Product Publisher · Mahsulotlar', () => go('owner',{section:'publisher'})),
       btn('Distribution Server Manager', () => go('owner',{section:'distribution'})),
       btn('Achievement Manager', () => go('owner',{section:'achievements'})),
-      btn('Ichki paketlar · Moslik vositasi', () => catalogEditor(go)),
-      btn('Multiplayer · Epic Online Services', () => multiplayerEditor()),
+      btn('Ichki paketlar · Moslik vositasi', () => go('owner',{section:'legacy-catalog'})),
+      btn('Multiplayer · Epic Online Services', () => go('owner',{section:'multiplayer'})),
 
     );
   group('catalog','Mahsulotlar','Katalog, tarqatish va multiplayer.');
@@ -343,20 +354,7 @@ export async function owner(go, params = {}) {
   group('finance','Bucks va moliya','Promokodlar, qaytarish va a’zolik.');
   if (has('support.manage'))
     ops.push(
-      btn('Murojaatlar', async () => {
-        const { items } = await api('owner/tickets');
-        sheet(
-          'Murojaatlar',
-          list(
-            items.length ? null : empty('Murojaatlar yo‘q'),
-            ...items.map((t) =>
-              item(t.subject, t.status, [
-                btn('Ochish', () => ticket(t.id, true, go)),
-              ]),
-            ),
-          ),
-        );
-      }),
+      btn('Murojaatlar',()=>go('owner',{section:'tickets'})),
       action('Qo‘llanma yozish', 'owner/guide', [
         ['id', 'ID'],
         ['locale', 'Til', 'text', 'uz'],
@@ -397,13 +395,7 @@ export async function owner(go, params = {}) {
   group('storage','Server resurslari','D1, R2, KV, tarqatish va saqlash rezervlari.');
   if (has('platform.audit'))
     ops.push(
-      btn('Audit jurnali', async () => {
-        const { items } = await api('owner/audit');
-        sheet(
-          'Audit jurnali',
-          list(items.map((x) => item(x.action, x.subject + ' · ' + x.created))),
-        );
-      }),
+      btn('Audit jurnali',()=>go('owner',{section:'audit'})),
     );
   group('audit','Xavfsizlik auditi','Boshqaruv amallari tarixi.');
   return ownerDashboard(sections,go);

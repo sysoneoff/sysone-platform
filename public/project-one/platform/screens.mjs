@@ -326,13 +326,19 @@ export async function screen(name, go, params = {}) {
     return list(input, row(category, cost, sort), result);
   }
   if (name === 'music') return music();
+  if(name==='guide'){
+    const {items}=await api('guides?locale='+encodeURIComponent(state.locale));
+    const guide=items.find(g=>g.id===params.id);
+    return guide?el('article',{class:'sectionArticle'},el('h2',{},guide.title),el('p',{},guide.body)):empty('Qo‘llanma topilmadi');
+  }
+  if(name==='ticket')return profile?ticketPage(params.id,params.admin===true,go):need();
   if (name === 'support') {
     const guides = (
         await api('guides?locale=' + encodeURIComponent(state.locale))
       ).items,
       children = guides.map((g) =>
         item(g.title, 'Qo‘llanma', [
-          btn('O‘qish', () => sheet(g.title, el('p', {}, g.body))),
+          btn('O‘qish', () => go('guide',{id:g.id})),
         ]),
       );
     if (profile) {
@@ -594,11 +600,12 @@ export async function screen(name, go, params = {}) {
   if (name === 'cloud') return cloudSavePage(go,params);
   return null;
 }
-export async function ticket(id, admin, go) {
+export function ticket(id,admin,go){return go('ticket',{id,admin:!!admin});}
+async function ticketPage(id, admin, go) {
+  if(typeof id!=='string'||!/^[A-Za-z0-9][\w-]{0,95}$/.test(id))return empty('Murojaat topilmadi');
   const route = (admin ? 'owner/' : '') + 'tickets/' + id,
     t = await api(route);
-  sheet(
-    t.subject,
+  return el('section',{class:'sectionArticle'},el('h2',{},t.subject),
     list(
       ...t.items.map((m) =>
         item(

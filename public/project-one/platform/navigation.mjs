@@ -3,10 +3,11 @@ export function routeSnapshot(route,params={},railKey=null){
  if(!route)return null;
  const safe={};
  if(route==='settings'&&typeof params.section==='string'&&/^[a-z]{1,24}$/.test(params.section))safe.section=params.section;
- if(route==='owner'&&['design','publisher','achievements','distribution','storage'].includes(params.section)){
+ if(route==='owner'&&['design','publisher','achievements','distribution','storage','design-history','legacy-catalog','multiplayer','tickets','audit'].includes(params.section)){
   safe.section=params.section;
   if(safe.section==='achievements'&&typeof params.product==='string'&&/^[A-Za-z0-9][\w-]{0,95}$/.test(params.product))safe.product=params.product;
  }
+ if(['guide','ticket'].includes(route)&&typeof params.id==='string'&&/^[A-Za-z0-9][\w-]{0,95}$/.test(params.id)){safe.id=params.id;if(route==='ticket'&&params.admin===true)safe.admin=true;}
  if(route==='signin'&&params.mode==='register')safe.mode='register';
  if(route==='product'&&typeof params.product==='string'&&/^[A-Za-z0-9][\w-]{0,95}$/.test(params.product))safe.product=params.product;
  return {name:route,params:safe,railKey:typeof railKey==='string'?railKey:null};
