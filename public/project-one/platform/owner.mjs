@@ -1,3 +1,4 @@
+import {storageManagerPage} from './storage-manager.mjs';
 import {ownerAchievements} from './game-achievements.mjs';
 import {distributionManagerPage} from './distribution-manager.mjs';
 import { publisher } from './publisher.mjs';
@@ -297,6 +298,7 @@ export async function owner(go, params = {}) {
         }),
       ),
     );
+  if (params.section === 'storage') return has('owner') ? storageManagerPage(go) : empty('Owner vakolati kerak');
   if (params.section === 'design') return has('design.publish') ? designer(go) : empty('Dizayn boshqaruvi vakolati kerak');
   if (params.section === 'publisher') return has('catalog.write') ? publisher(go) : empty('Katalog boshqaruvi vakolati kerak');
   if (params.section === 'achievements') return has('catalog.write') ? ownerAchievements(go,params) : empty('Katalog boshqaruvi vakolati kerak');
@@ -391,6 +393,8 @@ export async function owner(go, params = {}) {
       ]),
     );
   group('admins','Adminlar','Owner tomonidan beriladigan vakolatlar.');
+  if(has('owner'))ops.push(btn('Server Storage Manager',()=>go('owner',{section:'storage'})));
+  group('storage','Server resurslari','D1, R2, KV, tarqatish va saqlash rezervlari.');
   if (has('platform.audit'))
     ops.push(
       btn('Audit jurnali', async () => {

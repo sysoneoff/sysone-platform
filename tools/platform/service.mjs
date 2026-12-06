@@ -14,12 +14,14 @@ import { billing, sandboxClick } from './billing.mjs';
 import { community } from './community.mjs';
 import {gameAchievements} from './game-achievements.mjs';
 import { storage } from './storage.mjs';
+import {storageManager} from './storage-manager.mjs';
 const routes = [
   desktopAuth,
   identity,
   passwords,
   consent,
   ownerOverview,
+  storageManager,
   distributionManager,
   catalog,
   external,
@@ -45,6 +47,8 @@ export function configuration(env) {
     ownerId: env.SYSONE_DESIGN_OWNER_ID,
     factorKey: env.SYSONE_FACTOR_KEY,
     cloudKey: env.SYSONE_CLOUD_KEY,
+    storageAccount: env.SYSONE_STORAGE_ACCOUNT,
+    storageReadToken: env.SYSONE_STORAGE_READ_TOKEN,
     distributionKey: env.SYSONE_DISTRIBUTION_KEY,
     encryptedDistribution: env.SYSONE_ENCRYPTED_DISTRIBUTION_ENABLED === '1',
     click: sandboxClick(env),
