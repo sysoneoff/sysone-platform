@@ -43,9 +43,10 @@ export async function desktopAuth(c){
   return {request:id,code,expiresIn:TTL};
  }
  const id=requestId(b.request),challenge=proof(b.verifier);
- await limit(db,'desktop-redeem:'+id,150,TTL);
+ await limit(db,'desktop-peer:'+c.peer,300,TTL);
  const row=await available(db,id);
  if(!row||!eq(row.challenge,challenge))fail(401,'desktop_request_expired');
+ await limit(db,'desktop-redeem:'+id,150,TTL);
  if(c.path==='auth/desktop/cancel'){await db.batch([sql('DELETE FROM so_desktop_auth WHERE request=? AND challenge=?',id,challenge)]);return {cancelled:true};}
  if(c.user)fail(409,'desktop_sign_out_first');
  if(!row.approved)return {pending:true};

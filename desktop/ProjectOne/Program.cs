@@ -220,6 +220,10 @@ namespace SysOne.ProjectOne
                 );
                 if (data == null || !data.ContainsKey("kind"))
                     return;
+                if(data["kind"]=="desktop-auth-open"&&IsShellDocument(new Uri(e.Source))){
+                    if(data.TryGetValue("provider",out var authProvider)&&data.TryGetValue("request",out var authRequest))OpenDesktopOAuth(authProvider,authRequest);
+                    return;
+                }
                 if (
                     data["kind"] == "storage"
                     && new Uri(e.Source).AbsolutePath.StartsWith("/project-one/platform/")

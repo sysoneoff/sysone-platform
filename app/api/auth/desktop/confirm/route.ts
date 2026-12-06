@@ -4,7 +4,7 @@ import {desktopConfirmation,approveDesktop} from "@/tools/platform/desktop-auth.
 import {session,readBody} from "@/tools/platform/common.mjs";
 export const dynamic="force-dynamic";
 const origin="https://sysone.top";
-const escape=(v:string)=>v.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));
+const escape=(v:string)=>v.replace(/[&<>"']/g,c=>(({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"} as Record<string,string>)[c]||c));
 function page(title:string,body:string,status=200){
  return new Response('<!doctype html><html lang="uz"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SysOne · '+title+'</title><main><h1>SYSONE · '+title+'</h1>'+body+'</main></html>',{status,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY"}});
 }

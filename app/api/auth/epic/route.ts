@@ -1,4 +1,4 @@
-import { desktopDB, desktopConfirmUrl } from "@/lib/server/desktop-auth";
+import { desktopDB } from "@/lib/server/desktop-auth";
 import {bindDesktop} from "@/tools/platform/desktop-auth.mjs";
 import { NextResponse } from "next/server";
 import { getSysOneEnv } from "@/lib/server/cloudflare";

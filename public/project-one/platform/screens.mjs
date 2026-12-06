@@ -1,3 +1,4 @@
+import {desktopSignIn,desktopOAuthProvider} from './desktop-oauth.mjs';
 import {downloadPage,downloadCommand} from './downloads.mjs';
 import {storePage,productHero,offlineNotice} from './store.mjs';
 import {readMedia} from './product-media.mjs';
@@ -171,12 +172,15 @@ export async function screen(name, go, params = {}) {
         ...[['login','Kirish'],['register','Ro‘yxatdan o‘tish']].map(([key,title])=>btn(title,()=>{mode=key;render(true)},{'aria-pressed':String(mode===key)})));
       const providers=Array.isArray(state.me?.oauth)?state.me.oauth:[];
       for(const provider of ['epic','google','telegram']) {
-        if(!providers.includes(provider)||window.chrome?.webview)continue;
+        if(!providers.includes(provider))continue;
+        const nativeHost=Boolean(window.chrome?.webview);
+        if(nativeHost&&(!window.__SYSONE_DESKTOP_LOCAL__||location.origin!=='https://sysone.top'||!desktopOAuthProvider(provider)))continue;
         const names={epic:'Epic Games',google:'Google',telegram:'Telegram'};
         const mark=provider==='epic'?el('span',{class:'authProviderMark epicMark','aria-hidden':'true'},el('b',{},'EPIC'),el('small',{},'GAMES')):el('span',{class:'authProviderMark','aria-hidden':'true'},provider==='google'?el('span',{class:'googleLetter'},'G'):'T');
-        content.push(el('a',{class:'link authProvider',href:'/api/auth/'+provider},mark,el('span',{class:'authProviderLabel'},names[provider]+' orqali '+(register?'ro‘yxatdan o‘tish':'kirish')),el('span',{class:'authArrow','aria-hidden':'true'},'→')));
+        const contentNodes=[mark,el('span',{class:'authProviderLabel'},names[provider]+' orqali '+(register?'ro‘yxatdan o‘tish':'kirish')),el('span',{class:'authArrow','aria-hidden':'true'},'→')];
+        content.push(nativeHost?btn(contentNodes,()=>desktopSignIn(provider,go),{class:'link authProvider'}):el('a',{class:'link authProvider',href:'/api/auth/'+provider},...contentNodes));
       }
-      if(window.chrome?.webview&&providers.includes('epic'))content.push(el('p',{class:'authMessage'},'Epic orqali kirish hozircha sysone.top brauzerida mavjud.'));
+      if(window.chrome?.webview&&window.__SYSONE_DESKTOP_LOCAL__&&location.origin==='https://sysone.top'&&providers.some(desktopOAuthProvider))content.push(el('p',{class:'authMessage'},'Google va Epic kirishi tizim brauzerida tasdiqlanadi.'));
       if(state.me?.mail)content.push(btn('Email orqali davom etish',()=>sheet('Email orqali kirish',form([['email','Email','email'],['name','Profil nomi'],['child','Bola profili','checkbox']],'Kod yuborish',async data=>{await api('auth/email',data);sheet('Emailni tasdiqlang',form([['code','Tasdiqlash kodi']],'Tasdiqlash',async value=>{await api('auth/verify',value);await refresh();await go('home');}));})),{class:'authSecondary'}));
       if(!register&&state.me?.password)content.push(btn('Parol bilan kirish',()=>sheet('Parol bilan kirish',form([['email','Email','email'],['password','Parol','password']],'Kirish',async v=>{await api('auth/login',v);await refresh();await go('home');})),{class:'authSecondary'}));
       if(!content.length)content.push(el('p',{class:'authMessage'},'Bu rejimda kirish usuli hali ulanmagan.'),btn('Qayta tekshirish',async()=>{await refresh();render();},{class:'authSecondary'}));
