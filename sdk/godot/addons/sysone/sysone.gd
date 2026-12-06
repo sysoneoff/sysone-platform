@@ -154,6 +154,8 @@ func _cloud_request(payload: Dictionary, data: PackedByteArray = PackedByteArray
 			result = {"ok": true, "missing": true}
 		elif payload.operation == "upload" and (ticket.get("digest") != payload.digest or ticket.get("size") != payload.size or ticket.get("base") != payload.baseVersion):
 			result = {"ok": false, "error": "invalid_ticket"}
+		elif payload.operation == "download" and not str(payload.get("version", "")).is_empty() and ticket.get("version") != payload.version:
+			result = {"ok": false, "error": "invalid_ticket"}
 		else:
 			result = await CloudTransfer.transfer(self, ticket, payload.operation == "upload", data)
 	if generation != _generation:

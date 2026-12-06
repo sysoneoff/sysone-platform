@@ -547,11 +547,12 @@ namespace SysOne.ProjectOne
                     var json=serializer.Serialize(new {product,account,operation=request.operation,slot=request.slot,@base=request.baseVersion,version=request.version,size=request.size,digest=request.digest});
                     var raw=await PrivateGet("/api/v1/game-saves/ticket",4096,json);
                     var reply=PackageFormat.Parse<SdkSaveTicket>(raw);
-                    if(windowsRuntime!=host||activeAccount!=account||reply==null){result.TrySetResult(null);return;}
+                    if(windowsRuntime!=host||activeProduct!=product||activeAccount!=account||!host.Running||reply==null){result.TrySetResult(null);return;}
                     if(reply.missing&&request.operation=="download"){result.TrySetResult(reply);return;}
                     Uri uri;
                     if(reply.size<1||reply.size>16777216||!PackageFormat.Id(reply.version)||!System.Text.RegularExpressions.Regex.IsMatch(reply.digest??"",@"\A[a-f0-9]{64}\z")||!System.Text.RegularExpressions.Regex.IsMatch(reply.ticket??"",@"\A[A-Za-z0-9_-]{32}\z")||!Uri.TryCreate(reply.url,UriKind.Absolute,out uri)||uri.Scheme!="https"||!uri.IsDefaultPort||uri.AbsolutePath!="/v1/save"||uri.UserInfo.Length!=0||uri.Query.Length!=0||uri.Fragment.Length!=0){result.TrySetResult(null);return;}
                     if(request.operation=="upload"&&(reply.digest!=request.digest||reply.size!=request.size||reply.baseVersion!=request.baseVersion)){result.TrySetResult(null);return;}
+                    if(request.operation=="download"&&!string.IsNullOrEmpty(request.version)&&reply.version!=request.version){result.TrySetResult(null);return;}
                     result.TrySetResult(reply);
                 }catch(Exception){result.TrySetResult(null);}
             }));}catch(InvalidOperationException){result.TrySetResult(null);}
