@@ -468,6 +468,10 @@ async function navigate(name, params = {}, navigation = {}) {
         name === 'owner' ? await owner(go,params) : await screen(name, go, params);
     if (load !== state.sequence) return;
     loading.remove();
+    if(name==='owner'&&node?.classList.contains('ownerVerification')){
+      main.classList.add('ownerVerificationPage');
+      head.remove();
+    }
     main.append(
       el('section', { class: 'pane' }, node || empty('Bo‘lim topilmadi')),
     );

@@ -15,6 +15,7 @@ import {
   sheet,
   close,
   form,
+  glyph,
   notify,
   refresh,
 } from './ui.mjs';
@@ -265,19 +266,33 @@ async function multiplayerEditor(go) {
     ]))) : empty('O‘yinlar mavjud emas','Avval GAME turidagi mahsulotni katalogda nashr qiling.'));
 }
 
+export function ownerVerification(go,params={}){
+  const verification=form([['code','Autentifikator kodi']], 'Vakolatni tasdiqlash', async v=>{
+    await api('auth/step-up',v);
+    await refresh();
+    await go('owner',params);
+  });
+  const code=verification.querySelector('input[name="code"]');
+  code.inputMode='numeric';
+  code.autocomplete='one-time-code';
+  code.maxLength=6;
+  code.pattern='[0-9]{6}';
+  code.placeholder='000000';
+  code.spellcheck=false;
+  code.setAttribute('aria-describedby','ownerVerificationHelp');
+  return el('section',{class:'ownerVerification','aria-labelledby':'ownerVerificationTitle'},
+    el('div',{class:'ownerVerificationIcon','aria-hidden':'true'},glyph('adminShield')),
+    el('span',{class:'eyebrow'},'SYSONE / PROJECT ONE'),
+    el('h1',{id:'ownerVerificationTitle'},'Owner Center'),
+    el('p',{class:'ownerVerificationSubtitle'},'Xavfsizlik tasdig‘i'),
+    el('p',{id:'ownerVerificationHelp'},'Autentifikator ilovangizdagi 6 xonali kodni kiriting.'),
+    verification);
+}
+
 export async function owner(go, params = {}) {
   const me = state.me;
   if (!me?.scopes?.length) return empty('Boshqaruv vakolati kerak');
-  if (!me.elevated)
-    return form(
-      [['code', 'Autentifikator kodi']],
-      'Vakolatni tasdiqlash',
-      async (v) => {
-        await api('auth/step-up', v);
-        await refresh();
-        await go('owner',params);
-      },
-    );
+  if (!me.elevated) return ownerVerification(go,params);
   const has = (s) => me.scopes.includes(s),
     ops = [],sections=[];
   const group=(id,title,description)=>{if(ops.length)sections.push({id,title,description,actions:ops.splice(0)});};
