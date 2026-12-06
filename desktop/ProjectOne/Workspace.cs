@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -191,7 +192,13 @@ namespace SysOne.ProjectOne
                 if (action == "install")
                 {
                     var manifest=PackageFormat.Verify(envelope,id,key);
-                    if(job!=null){job.version=manifest.version;job.phase="download";PublishQueue();}
+                    if(job!=null){
+                        job.version=manifest.version;job.phase="download";
+                        job.total=manifest.runtime=="windows.exe/1"
+                            ? manifest.files.SelectMany(file=>file.chunks).GroupBy(ch=>ch.sha256).Sum(g=>(long)g.First().bytes)
+                            : manifest.files.Sum(file=>file.bytes);
+                        PublishQueue();
+                    }
                     downloadingProduct=id;downloadCancel=System.Threading.CancellationTokenSource.CreateLinkedTokenSource(cancellation);
                     try{
                         var token=downloadCancel.Token;

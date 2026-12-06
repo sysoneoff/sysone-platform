@@ -3,7 +3,7 @@ const host=()=>globalThis.window?.chrome?.webview;
 const names={queued:'Navbatda',running:'Yuklanmoqda',paused:'Pauzada',completed:'Tugallangan',failed:'Xatolik',cancelled:'Bekor qilingan'};
 const phases={authorize:'Litsenziya tekshirilmoqda',download:'Fayllar yuklanmoqda',installing:'O‘rnatilmoqda',verifying:'Yaxlitlik tekshirilmoqda',waiting:'Navbatda',complete:'Tayyor',stopped:'To‘xtatilgan'};
 export function progressPercent(done,total){return Number.isFinite(done)&&Number.isFinite(total)&&total>0?Math.max(0,Math.min(100,Math.floor(done/total*100))):0;}
-export function remainingSeconds(done,total,speed){return Number.isFinite(speed)&&speed>0&&total>done&&done>=0?Math.ceil((total-done)/speed):null;}
+export function remainingSeconds(done,total,speed){return Number.isFinite(done)&&Number.isFinite(total)&&Number.isFinite(speed)&&speed>0&&total>done&&done>=0?Math.ceil((total-done)/speed):null;}
 export function size(n){if(!Number.isFinite(n)||n<0)return '—';let v=n,i=0;while(v>=1024&&i<3){v/=1024;i++;}return v.toFixed(i?1:0)+' '+['B','KiB','MiB','GiB'][i];}
 let snapshot=null;
 export function downloadCommand(action,product=''){if(!host()){notify('Windows Launcher kerak.');return;}host().postMessage({kind:'download',action,product});}
@@ -44,6 +44,9 @@ export function downloadPage(go){
    else rows.querySelectorAll('.empty').forEach(n=>n.remove());
    for(const j of items){const node=cards.get(j.product);if(node&&rows.children[items.indexOf(j)]!==node)rows.insertBefore(node,rows.children[items.indexOf(j)]||null);}
  }
- const listener=()=>{if(!root.isConnected){document.removeEventListener('sysone:downloads',listener);return;}render();};
- document.addEventListener('sysone:downloads',listener);render();downloadCommand('snapshot');return root;
+ let received=false,mounted=false;
+ const listener=()=>{if(mounted&&!root.isConnected){document.removeEventListener('sysone:downloads',listener);return;}received=true;render();};
+ document.addEventListener('sysone:downloads',listener);render();downloadCommand('snapshot');
+ setTimeout(()=>{mounted=root.isConnected;if(!mounted){document.removeEventListener('sysone:downloads',listener);return;}if(!received)status.textContent='Launcher javobi kelmadi. Windows Launcher’ni yangilang yoki Yangilash tugmasini bosing.';},8000);
+ return root;
 }
