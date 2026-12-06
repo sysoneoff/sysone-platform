@@ -14,9 +14,9 @@ import {
   routeIcon,
   glyph,
   api,
-  refresh,
+  refresh,desktopLocal,warmCatalog,
 } from './ui.mjs';
-import { boot, loadDesign, asset, showWallpaper, updateNativeIcon } from './design.mjs';
+import { boot, loadDesign, loadLocalDesign, asset, showWallpaper, updateNativeIcon } from './design.mjs';
 import { screen, detail, stopMusic } from './screens.mjs';
 import { owner } from './owner.mjs';
 import { cue } from './sound.mjs';
@@ -346,6 +346,7 @@ function redrawConsole() {
 export async function go(name, params = {}, navigation = {}) {
   if(dockOpen())await closeDock(false);
   if (retired.has(name)) name = 'home';
+  if(desktopLocal())return navigate(name,params,navigation);
   if (transitioning) {
     if (pendingNavigation) pendingNavigation.resolve();
     return new Promise(resolve=>{pendingNavigation={name,params,navigation,resolve};});
@@ -439,8 +440,9 @@ async function navigate(name, params = {}, navigation = {}) {
     ),
   );
   if(!['store','product','downloads'].includes(name)&&(name!=='owner'||!['design','publisher'].includes(params.section)))main.append(head);
-  const loading = el('p', { role: 'status', class: 'muted' }, 'Yuklanmoqda…');
+  const loading = el('div',{role:'status',class:'routePending',hidden:true},el('span',{class:'routeSpinner','aria-hidden':'true'}),el('span',{},'Ma’lumotlar yangilanmoqda…'));
   main.append(loading);
+  const loadingTimer=setTimeout(()=>{if(load===state.sequence)loading.hidden=false;},180);
   try {
     let node;
     if (custom) {
@@ -468,7 +470,7 @@ async function navigate(name, params = {}, navigation = {}) {
         btn('Qayta urinish', () => go(name, params)),
       ),
     );
-  }
+  }finally{clearTimeout(loadingTimer);}
 }
 $('#homeBrand').onclick = () => go('home');
 $('#sheetClose').onclick = close;
@@ -616,7 +618,25 @@ window.addEventListener(
 applyDevicePrefs();
 document.addEventListener('sysone:device-settings',()=>{state.resize?.();const c=$('.clock');if(c)c.textContent=new Intl.DateTimeFormat(state.locale,{hour:'2-digit',minute:'2-digit',hour12:devicePrefs().clock==='12'}).format(new Date());});
 startScene($('#particles'));
-await boot(async () => {
+let desktopSync=null;
+async function syncDesktop(){
+  if(desktopSync)return desktopSync;
+  const task=(async()=>{
+    await Promise.allSettled([loadDesign(),warmCatalog(),refresh()]);
+    if(!state.online)notify('Onlayn xizmatlar mavjud emas. Internetni tekshiring.');
+    else if(state.serviceIssues?.length)notify('Ayrim xizmatlar vaqtincha mavjud emas.');
+    if(['welcome','profiles'].includes(state.route)){await go(state.route,routeParams,{back:true});}
+    else if(isConsoleRoute(state.route)){shell(state.route);redrawConsole();}
+    else shell(state.route);
+    updateNativeIcon();
+  })();
+  desktopSync=task;try{await task;}finally{if(desktopSync===task)desktopSync=null;}
+}
+if(desktopLocal()){
+  document.documentElement.dataset.desktopLocal='true';loadLocalDesign();
+  await boot(async()=>{await go('welcome');});
+  syncDesktop().catch(error=>console.warn('SysOne sync',error));
+}else await boot(async () => {
   await Promise.all([
     loadDesign(),
     refresh().catch(error => {
@@ -655,7 +675,7 @@ if (!state.online) {
 }
 });
 
-if ('serviceWorker' in navigator) {
+if (!desktopLocal() && 'serviceWorker' in navigator) {
   (async()=>{
     for(const r of await navigator.serviceWorker.getRegistrations()){
       const worker=r.active||r.waiting||r.installing;
@@ -695,5 +715,6 @@ async function pollActivity() {
 }
 setInterval(pollActivity, 15000);
 window.addEventListener('online', () => {
-  if (!state.online) location.reload();
+  if(desktopLocal())syncDesktop().catch(()=>{});
+  else if (!state.online) location.reload();
 });

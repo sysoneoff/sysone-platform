@@ -188,7 +188,21 @@ const reasons = {
   signed_package_required: 'Nashr qilish uchun imzolangan paket tanlang.',
   checksum_mismatch: 'Fayl nazorat summasi mos kelmadi.',
 };
+export const desktopLocal=()=>globalThis.window?.__SYSONE_DESKTOP_LOCAL__===true;
+let catalogValue=null,catalogUntil=0,catalogPending=null,catalogEpoch=0;
+export function invalidateCatalog(){catalogEpoch++;catalogValue=null;catalogUntil=0;catalogPending=null;}
+export function warmCatalog(){return api('catalog').catch(()=>null);}
 export async function api(path, body, options = {}) {
+  if(path==='catalog'&&body===undefined&&Object.keys(options).length===0){
+    if(catalogValue&&Date.now()<catalogUntil)return structuredClone(catalogValue);
+    if(!catalogPending){const epoch=catalogEpoch;const pending=requestApi(path,body,options).then(value=>{if(epoch===catalogEpoch){catalogValue=value;catalogUntil=Date.now()+30000;}return value;}).finally(()=>{if(catalogPending===pending)catalogPending=null;});catalogPending=pending;}
+    return structuredClone(await catalogPending);
+  }
+  const result=await requestApi(path,body,options);
+  if(body!==undefined&&/^owner\/(catalog|distribution|package)(?:\/|$)/.test(path))invalidateCatalog();
+  return result;
+}
+async function requestApi(path, body, options = {}) {
   const r = await fetch('/api/v1/' + path, {
     credentials: 'same-origin',
     cache: 'no-store',
@@ -349,8 +363,11 @@ export const fmt = (n) =>
   ).format(n);
 export const uid = () => crypto.randomUUID();
 // Account identity is mandatory; secondary services must not block the entire shell.
+let refreshEpoch=0;
 export async function refresh() {
+  const epoch=++refreshEpoch;
   const me = await api('me',undefined,{signal:AbortSignal.timeout(8000)});
+  if(epoch!==refreshEpoch)return;
   const same=Boolean(me.profile&&state.me?.profile?.id===me.profile.id);
   const previous=same?{lib:state.lib,pref:state.pref,facts:state.facts}:null;
   state.me=me;state.online=true;state.serviceIssues=[];
@@ -359,7 +376,7 @@ export async function refresh() {
   if(me.profile){
     const keys=['library','settings','notifications','wallet'];
     const results=await Promise.allSettled(keys.map(key=>api(key,undefined,{signal:AbortSignal.timeout(6000)})));
-    if(state.me!==me)return;
+    if(epoch!==refreshEpoch||state.me!==me)return;
     const result=Object.fromEntries(keys.map((key,i)=>[key,results[i]]));
     state.serviceIssues=keys.filter(key=>result[key].status==='rejected');
     if(result.library.status==='fulfilled'&&Array.isArray(result.library.value.items))state.lib=result.library.value.items;

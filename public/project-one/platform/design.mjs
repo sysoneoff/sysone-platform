@@ -64,6 +64,10 @@ export function useEdition(record) {
   document.documentElement.dataset.density = d.layout.density;
   updateNativeIcon();
 }
+export function loadLocalDesign(){
+  try{useEdition(JSON.parse(localStorage.getItem('so-brand-edition')));}catch{}
+  if(!state.edition)useEdition(baseEdition());
+}
 export async function loadDesign() {
   try {
     const response = await fetch('/api/project-one/edition', {
