@@ -1,4 +1,5 @@
 import { publisher } from './publisher.mjs';
+import {ownerDashboard} from './owner-dashboard.mjs';
 import {
   $,
   state,
@@ -265,7 +266,7 @@ async function multiplayerEditor() {
 
 export async function owner(go, params = {}) {
   const me = state.me;
-  if (!me?.scopes.length) return empty('Boshqaruv vakolati kerak');
+  if (!me?.scopes?.length) return empty('Boshqaruv vakolati kerak');
   if (!me.elevated)
     return form(
       [['code', 'Autentifikator kodi']],
@@ -277,7 +278,8 @@ export async function owner(go, params = {}) {
       },
     );
   const has = (s) => me.scopes.includes(s),
-    ops = [];
+    ops = [],sections=[];
+  const group=(id,title,description)=>{if(ops.length)sections.push({id,title,description,actions:ops.splice(0)});};
   const action = (label, route, fields) =>
     btn(label, () =>
       sheet(
@@ -300,6 +302,7 @@ export async function owner(go, params = {}) {
       btn('Owner Studio · Interfeys va brend', () => go('owner',{section:'design'})),
       btn('Dizayn nashrlari', () => history(go)),
     );
+  group('design','Dizayn va brend','Owner Studio va dizayn nashrlari.');
   if (has('catalog.write'))
     ops.push(
       btn('Product Publisher · Mahsulotlar', () => go('owner',{section:'publisher'})),
@@ -307,6 +310,7 @@ export async function owner(go, params = {}) {
       btn('Multiplayer · Epic Online Services', () => multiplayerEditor()),
 
     );
+  group('catalog','Mahsulotlar','Katalog, tarqatish va multiplayer.');
   if (has('finance.manage'))
     ops.push(
       action('Promokod chiqarish', 'owner/promo', [
@@ -328,6 +332,7 @@ export async function owner(go, params = {}) {
         ['live', 'Nashr qilish', 'checkbox', false],
       ]),
     );
+  group('finance','Bucks va moliya','Promokodlar, qaytarish va a’zolik.');
   if (has('support.manage'))
     ops.push(
       btn('Murojaatlar', async () => {
@@ -353,6 +358,7 @@ export async function owner(go, params = {}) {
         ['publish', 'Nashr qilish', 'checkbox', false],
       ]),
     );
+  group('support','Texnik yordam','Murojaatlar va qo‘llanmalar.');
   if (has('owner'))
     ops.push(
       action('Admin vakolati', 'owner/grants', [
@@ -378,6 +384,7 @@ export async function owner(go, params = {}) {
         ],
       ]),
     );
+  group('admins','Adminlar','Owner tomonidan beriladigan vakolatlar.');
   if (has('platform.audit'))
     ops.push(
       btn('Audit jurnali', async () => {
@@ -388,5 +395,6 @@ export async function owner(go, params = {}) {
         );
       }),
     );
-  return el('div', { class: 'toolsGrid' }, ops);
+  group('audit','Xavfsizlik auditi','Boshqaruv amallari tarixi.');
+  return ownerDashboard(sections,go);
 }

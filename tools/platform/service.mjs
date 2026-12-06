@@ -3,6 +3,7 @@ import { passwords } from './passwords.mjs';
 import { consent } from './renewals.mjs';
 import { identity } from './identity.mjs';
 import { catalog } from './catalog.mjs';
+import {ownerOverview} from './owner-overview.mjs';
 import { external } from './external.mjs';
 import { epicConfig } from './epic-oauth.mjs';
 import { multiplayer } from './multiplayer.mjs';
@@ -14,6 +15,7 @@ const routes = [
   identity,
   passwords,
   consent,
+  ownerOverview,
   catalog,
   external,
   multiplayer,
