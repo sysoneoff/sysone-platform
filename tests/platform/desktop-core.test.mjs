@@ -9,7 +9,12 @@ test('desktop core gates each user and mode before starting a launcher',()=>{
  assert.match(d,/AbandonedMutexException/);
  assert.match(d,/if\(!IsPrimary\)Activation.Set/);
  assert.match(d,/local-staging/);
- assert.ok(p.indexOf('if(!instance.IsPrimary)return;')<p.indexOf('Application.Run(new Launcher(args,instance))'));
+ const main=p.slice(p.indexOf('private static void Main'),p.indexOf('internal sealed partial class Launcher'));
+ const gate=main.indexOf('if(!instance.IsPrimary)return;');
+ const construct=main.indexOf('using(var launcher=new Launcher(args,instance))');
+ const run=main.indexOf('Application.Run(launcher)');
+ const installer=main.indexOf('update.StartInstaller()');
+ assert.ok(gate>=0&&construct>gate&&run>construct&&installer>run,'Instance gate must precede construction/run; installer starts after launcher exits');
 });
 test('tray hide preserves native jobs, close cancels, and renderer recovery is bounded',()=>{
  const d=read('desktop/ProjectOne/DesktopCore.cs'),p=read('desktop/ProjectOne/Program.cs'),q=read('desktop/ProjectOne/DownloadQueue.cs');
