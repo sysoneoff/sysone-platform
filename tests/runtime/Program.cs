@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.IO;
 using System.Security.Cryptography;
@@ -86,7 +87,8 @@ class Suite
                     schema = 1,
                     product = p,
                     version = version,
-                    runtime = "web/1",
+                    runtime = name.EndsWith(".exe")?"windows.exe/1":"web/1",
+                    distribution=name.EndsWith(".exe")?new DistributionSpec{provider="github-releases",repositories=new[]{"sysoneoff/test"}}:null,
                     entry = name,
                     files = new[] { file },
                 };
@@ -177,6 +179,18 @@ class Suite
             await store.Install(p, first, h => Task.FromResult(Part(h)));
             Check(store.Open(p, out _).version == "1");
             Pass("Reinstall succeeds");
+            // Signed direct fixture, with deleted cache and a single changed chunk.
+            store.Uninstall(p);
+            var direct1=Make("direct1","abcdef","game.exe");var direct2=Make("direct2","abother","game.exe");
+            await store.Install(p,direct1,h=>Task.FromResult(Part(h)));
+            Directory.Delete(Path.Combine(root,p,"chunks"),true);
+            requests=0;long needed=-1,reused=-1;
+            await store.Install(p,direct2,h=>{requests++;return Task.FromResult(Part(h));},deltaPlan:(n,r)=>{needed=n;reused=r;});
+            Check(requests==1&&needed==5&&reused==2);
+            Check(store.Open(p,out files).version=="direct2"&&File.ReadAllText(Path.Combine(files,"game.exe"))=="abother");
+            Check(store.InstalledPackages(null).Single().version=="direct2");
+            store.Rollback(p);Check(store.Open(p,out _).version=="direct1");
+            Pass("Direct delta recovers old signed chunks after cache deletion and preserves rollback");
         }
         finally
         {

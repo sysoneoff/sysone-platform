@@ -1,3 +1,4 @@
+import {sanitizeInstalledPackages,productUpdate} from './product-update.mjs';
 import {launcherDownloadButton,welcomeDownloadOffer} from './launcher-download.mjs';
 import {receiveDownload} from './downloads.mjs';
 import {readMedia} from './product-media.mjs';
@@ -38,10 +39,10 @@ function back(){
   if(historyAccount===activeAccount()&&routeHistory.length)routeHistory.pop();
   return go(target.name,target.params,{back:true,railKey:target.railKey});
 }
-let inventory = { account: null, ids: [] }, inventoryRequest = 0;
+let inventory = { account: null, ids: [], packages: {} }, inventoryRequest = 0;
 function requestInventory() {
   const account = state.me?.profile?.id || null;
-  if (inventory.account !== account) inventory = { account, ids: [] };
+  if (inventory.account !== account) inventory = { account, ids: [], packages: {} };
   if (!window.chrome?.webview || !account) return;
   window.chrome.webview.postMessage({kind:'installed-inventory', request:String(++inventoryRequest)});
 }
@@ -285,7 +286,7 @@ function renderLibrary(main) {
   const ids = inventory.account === account ? inventory.ids : [];
   panel.append(el('div',{class:'libraryHeading'},
     el('h2',{},tr('library')),
-    el('span',{class:'muted'},String(owned.length) + ' ta mahsulot')));
+    el('span',{class:'muted'},String(owned.length) + ' ta mahsulot'),...(account&&window.chrome?.webview?[btn('Yangilanishlarni tekshirish',async()=>{await refresh();if(state.route==='library')await go('library');})]:[])));
   if (!account || !owned.length) {
     panel.append(empty(account ? 'Kutubxonangiz hozircha bo‘sh' : 'Hisobga kirish kerak',
       account ? 'Do‘kondan olingan mahsulotlaringiz shu yerda ko‘rinadi.' : 'Shaxsiy mahsulotlaringizni ko‘rish uchun hisobga kiring.'),
@@ -294,14 +295,15 @@ function renderLibrary(main) {
     const grid = el('div',{class:'libraryGrid'});
     for (const p of owned) {
       const status = libraryStatus(p,ids,Boolean(window.chrome?.webview));
-      const badge = {web:'Web',installed:'O‘rnatilgan','not-installed':'O‘rnatilmagan',unavailable:'Nashr mavjud emas'}[status];
+      const update=status==='installed'&&inventory.account===account&&productUpdate(p,inventory.packages[p.product]);
+      const badge = update?'Yangilanish mavjud':{web:'Web',installed:'O‘rnatilgan','not-installed':'O‘rnatilmagan',unavailable:'Nashr mavjud emas'}[status];
       const art = el('span',{class:'libraryArt'},glyph(p.kind === 'GAME' ? 'games' : 'apps'));
       const cover = readMedia(p).cover || readMedia(p).icon || asset(state.edition?.products.find(x=>x.id===p.product)?.cover);
       if (cover) {
         art.classList.add('hasCover');
         art.style.backgroundImage = 'linear-gradient(0deg,#06101c90,transparent 65%),url("' + cover + '")';
       }
-      grid.append(btn([art,el('strong',{},p.name),el('small',{class:'libraryStatus', 'data-status':status},badge)],()=>detail(p,go),{class:'libraryCard',ariaLabel:p.name + ' · ' + badge,'data-product-key':p.product}));
+      grid.append(btn([art,el('strong',{},p.name),el('small',{class:'libraryStatus', 'data-status':update?'update':status},badge)],()=>detail(p,go),{class:'libraryCard',ariaLabel:p.name + ' · ' + badge,'data-product-key':p.product}));
     }
     panel.append(grid);
   }
@@ -539,8 +541,9 @@ window.chrome?.webview?.addEventListener('message', (e) => {
   if (d?.kind === 'installed-inventory') {
     if (d.request !== String(inventoryRequest) || d.account !== state.me?.profile?.id || !Array.isArray(d.ids)) return;
     const ids = [...new Set(d.ids.filter(x=>typeof x==='string'))].sort();
-    const changed = inventory.account !== d.account || JSON.stringify(inventory.ids) !== JSON.stringify(ids);
-    inventory = {account:d.account, ids};
+    const packages=sanitizeInstalledPackages(d.packages,ids);
+    const changed = inventory.account !== d.account || JSON.stringify(inventory.ids) !== JSON.stringify(ids)||JSON.stringify(inventory.packages)!==JSON.stringify(packages);
+    inventory = {account:d.account, ids,packages};
     if (changed && isConsoleRoute(state.route)) {
       if (transitioning) inventoryDirty = true;
       else redrawConsole();

@@ -206,6 +206,13 @@ namespace SysOne.ProjectOne
         }
     }
 
+    public sealed class InstalledPackageInfo
+    {
+        public string product { get; set; }
+        public string version { get; set; }
+        public string digest { get; set; }
+    }
+
     public sealed class PackageStore
     {
         readonly string root;
@@ -257,24 +264,91 @@ namespace SysOne.ProjectOne
                 File.Move(next, pointer);
         }
 
+        static void NoReparse(string path)
+        {
+            for(var d=new DirectoryInfo(path);d!=null;d=d.Parent)
+                if((File.GetAttributes(d.FullName)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Paket yo‘li xavfsiz emas.");
+        }
+        static byte[] CachedPart(string folder,Chunk part)
+        {
+            var path=Path.Combine(folder,part.sha256);
+            if(!File.Exists(path))return null;
+            var info=new FileInfo(path);
+            if((info.Attributes&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Kesh yo‘li xavfsiz emas.");
+            if(info.Length!=part.bytes)return null;
+            var bytes=File.ReadAllBytes(path);
+            return bytes.Length==part.bytes&&PackageFormat.Digest(bytes)==part.sha256?bytes:null;
+        }
+        static void StorePart(string folder,Chunk part,byte[] bytes)
+        {
+            if(bytes==null||bytes.Length!=part.bytes||PackageFormat.Digest(bytes)!=part.sha256)throw new InvalidDataException("Bo‘lak SHA-256 mos emas.");
+            var path=Path.Combine(folder,part.sha256),temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try{File.WriteAllBytes(temp,bytes);if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);}
+            finally{if(File.Exists(temp))File.Delete(temp);}
+        }
+        // Reconstruct only wanted chunks from signed active/previous versions of this account.
+        // Every recovered chunk is verified against the new signed manifest before reuse.
+        void RecoverParts(string product,Envelope requested,string chunks,Dictionary<string,Chunk> missing,System.Threading.CancellationToken ct)
+        {
+            foreach(var pointer in new[]{"active","previous"}){
+                if(missing.Count==0)return;
+                ct.ThrowIfCancellationRequested();
+                try{
+                    var version=VersionFolder(product,pointer);NoReparse(version);
+                    var oldPath=Path.Combine(version,"envelope.json");
+                    if((File.GetAttributes(oldPath)&FileAttributes.ReparsePoint)!=0||new FileInfo(oldPath).Length>2000000)continue;
+                    var old=PackageFormat.Parse<Envelope>(File.ReadAllBytes(oldPath));
+                    if(old.account!=requested.account||Path.GetFileName(version)!=PackageFormat.Digest(Convert.FromBase64String(old.manifest)))continue;
+                    var m=PackageFormat.Verify(old,product,key);
+                    if(m.runtime!="windows.exe/1")continue;
+                    foreach(var file in m.files){
+                        if(missing.Count==0)return;
+                        ct.ThrowIfCancellationRequested();
+                        if(!file.chunks.Any(ch=>missing.ContainsKey(ch.sha256)))continue;
+                        var path=Path.Combine(version,"payload",file.path.Replace('/',Path.DirectorySeparatorChar));
+                        try{
+                            NoReparse(Path.GetDirectoryName(path));
+                            var info=new FileInfo(path);
+                            if(!info.Exists||(info.Attributes&FileAttributes.ReparsePoint)!=0||info.Length!=file.bytes)continue;
+                            using(var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
+                                long offset=0;
+                                foreach(var part in file.chunks){
+                                    ct.ThrowIfCancellationRequested();
+                                    if(missing.TryGetValue(part.sha256,out var wanted)&&wanted.bytes==part.bytes){
+                                        input.Position=offset;var bytes=new byte[part.bytes];int read=0,n;
+                                        while(read<bytes.Length&&(n=input.Read(bytes,read,bytes.Length-read))>0)read+=n;
+                                        if(read==bytes.Length&&PackageFormat.Digest(bytes)==wanted.sha256){StorePart(chunks,wanted,bytes);missing.Remove(wanted.sha256);}
+                                    }
+                                    offset+=part.bytes;
+                                }
+                            }
+                        }catch(IOException){}catch(UnauthorizedAccessException){}catch(InvalidDataException){}
+                    }
+                }catch(IOException){}catch(UnauthorizedAccessException){}catch(InvalidDataException){}catch(FormatException){}catch(System.Runtime.Serialization.SerializationException){}
+            }
+        }
+
         public async Task Install(
             string product,
             Envelope envelope,
             Func<string, Task<byte[]>> download,
             System.Threading.CancellationToken cancellation = default(System.Threading.CancellationToken),
             Action<long,long> progress = null,
-            Action<string> phase = null
+            Action<string> phase = null,
+            Action<long,long> deltaPlan = null
         )
         {
             var manifest = PackageFormat.Verify(envelope, product, key);
             var digest = PackageFormat.Digest(Convert.FromBase64String(envelope.manifest));
             var folder = Folder(product);
             Directory.CreateDirectory(folder);
+            NoReparse(folder);
             using (Lock(folder))
             {
                 var ready = Path.Combine(folder, digest);
                 var chunks = Path.Combine(folder, "chunks");
                 Directory.CreateDirectory(chunks);
+                NoReparse(chunks);
                 bool rebuild = !Directory.Exists(ready);
                 if(!rebuild){try{VerifyInstalled(ready, product);}catch(InvalidDataException){rebuild=true;}catch(IOException){rebuild=true;}}
                 if (rebuild)
@@ -282,31 +356,31 @@ namespace SysOne.ProjectOne
                     long total=manifest.files.Sum(f=>f.bytes), done=0;
                     bool direct=manifest.runtime=="windows.exe/1";
                     if(direct){
+                        phase?.Invoke("planning");
                         var unique=manifest.files.SelectMany(f=>f.chunks).GroupBy(ch=>ch.sha256).Select(g=>g.First()).ToArray();
-                        long missing=0;
+                        var missing=new Dictionary<string,Chunk>(StringComparer.Ordinal);
                         foreach(var part in unique){
                             cancellation.ThrowIfCancellationRequested();
-                            var cached=Path.Combine(chunks,part.sha256);
-                            if(!File.Exists(cached)||new FileInfo(cached).Length!=part.bytes)missing+=part.bytes;
+                            if(CachedPart(chunks,part)==null)missing.Add(part.sha256,part);
                         }
                         var drive=new DriveInfo(Path.GetPathRoot(folder));
-                        if(drive.AvailableFreeSpace<total+missing+64L*1024*1024)
+                        long initiallyMissing=missing.Values.Sum(ch=>(long)ch.bytes);
+                        if(drive.AvailableFreeSpace<total+initiallyMissing+64L*1024*1024)
                             throw new IOException("Diskda o‘rnatish va yuklash keshi uchun yetarli joy yo‘q.");
-                        long available=0,downloadTotal=unique.Sum(ch=>(long)ch.bytes);
-                        // Up to three simultaneous direct downloads; verified chunks survive pause and interruption.
-                        for(int i=0;i<unique.Length;i+=3){
+                        RecoverParts(product,envelope,chunks,missing,cancellation);
+                        var needed=missing.Values.ToArray();
+                        long available=0,downloadTotal=needed.Sum(ch=>(long)ch.bytes);
+                        deltaPlan?.Invoke(downloadTotal,unique.Sum(ch=>(long)ch.bytes)-downloadTotal);
+                        progress?.Invoke(0,downloadTotal);
+                        phase?.Invoke("download");
+                        // Only missing verified content is downloaded, at most three chunks in parallel.
+                        for(int i=0;i<needed.Length;i+=3){
                             cancellation.ThrowIfCancellationRequested();
-                            await Task.WhenAll(unique.Skip(i).Take(3).Select(async part=>{
-                                var cached=Path.Combine(chunks,part.sha256);
-                                byte[] bytes=null;
-                                if(File.Exists(cached)&&new FileInfo(cached).Length==part.bytes)bytes=File.ReadAllBytes(cached);
-                                if(bytes==null||PackageFormat.Digest(bytes)!=part.sha256){
-                                    bytes=await download(part.sha256);
-                                    if(bytes==null||bytes.Length!=part.bytes||PackageFormat.Digest(bytes)!=part.sha256)throw new InvalidDataException("Yuklangan bo‘lak buzilgan.");
-                                    var temp=cached+"."+Guid.NewGuid().ToString("N")+".tmp";
-                                    try{File.WriteAllBytes(temp,bytes);if(File.Exists(cached))File.Delete(cached);File.Move(temp,cached);}
-                                    finally{if(File.Exists(temp))File.Delete(temp);}
-                                }
+                            await Task.WhenAll(needed.Skip(i).Take(3).Select(async part=>{
+                                cancellation.ThrowIfCancellationRequested();
+                                var bytes=await download(part.sha256);
+                                cancellation.ThrowIfCancellationRequested();
+                                StorePart(chunks,part,bytes);
                                 long count=System.Threading.Interlocked.Add(ref available,part.bytes);
                                 progress?.Invoke(count,downloadTotal);
                             }));
@@ -338,6 +412,7 @@ namespace SysOne.ProjectOne
                                         bytes = File.ReadAllBytes(cached);
                                     if (bytes == null || PackageFormat.Digest(bytes) != part.sha256)
                                     {
+                                        if(direct)throw new InvalidDataException("Tekshirilgan bo‘lak o‘zgargan. Repair bajaring.");
                                         bytes = await download(part.sha256);
                                         if (
                                             bytes == null
@@ -371,6 +446,9 @@ namespace SysOne.ProjectOne
                         if (Directory.Exists(stage))
                             Directory.Delete(stage, true);
                     }
+                }
+                if(!rebuild&&manifest.runtime=="windows.exe/1"){
+                    deltaPlan?.Invoke(0,manifest.files.SelectMany(f=>f.chunks).GroupBy(ch=>ch.sha256).Sum(g=>(long)g.First().bytes));progress?.Invoke(0,0);
                 }
                 cancellation.ThrowIfCancellationRequested();
                 phase?.Invoke("verifying");
@@ -410,9 +488,10 @@ namespace SysOne.ProjectOne
 
         // Inventory checks signed metadata and the active entry only; Open still
         // verifies every payload hash and server authorization before execution.
-        public List<string> InstalledIds(string account)
+        public List<string> InstalledIds(string account)=>InstalledPackages(account).Select(p=>p.product).ToList();
+        public List<InstalledPackageInfo> InstalledPackages(string account)
         {
-            var result = new List<string>();
+            var result = new List<InstalledPackageInfo>();
             foreach (var folder in Directory.EnumerateDirectories(root).Take(4096))
             {
                 var product = Path.GetFileName(folder);
@@ -427,7 +506,7 @@ namespace SysOne.ProjectOne
                     if (Path.GetFileName(version) != PackageFormat.Digest(Convert.FromBase64String(envelope.manifest)))
                         continue;
                     if (File.Exists(Path.Combine(version, "payload", manifest.entry)))
-                        result.Add(product);
+                        result.Add(new InstalledPackageInfo{product=product,version=manifest.version,digest=Path.GetFileName(version)});
                 }
                 catch (Exception) { /* Invalid or incomplete local package is not listed. */ }
             }

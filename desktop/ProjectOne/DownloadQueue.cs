@@ -19,6 +19,8 @@ namespace SysOne.ProjectOne
         public long done { get; set; }
         public long total { get; set; }
         public long speed { get; set; }
+        public long reused { get; set; }
+        public bool deltaPlanned { get; set; }
         public string updated { get; set; }
         internal long NetworkBytes;
         internal long SampleBytes;
@@ -149,7 +151,7 @@ namespace SysOne.ProjectOne
                     catch{StopQueue("paused");break;}
                     if(job.state!="queued")continue;
                     activeJob=job;queueCancel=new CancellationTokenSource();
-                    job.state="running";job.phase="authorize";job.error=null;job.done=0;job.total=0;job.speed=0;job.StopState=null;
+                    job.state="running";job.phase="authorize";job.error=null;job.done=0;job.total=0;job.speed=0;job.reused=0;job.deltaPlanned=false;job.StopState=null;
                     job.NetworkBytes=job.SampleBytes=0;job.SampleTime=DateTime.UtcNow;nextAccountCheck=DateTime.UtcNow.AddSeconds(15);
                     try{
                         SaveQueue();PublishQueue();queueTimer.Start();

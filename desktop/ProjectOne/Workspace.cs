@@ -123,6 +123,7 @@ namespace SysOne.ProjectOne
         {
             string account = null;
             var ids = new List<string>();
+            var packages = new List<InstalledPackageInfo>();
             try
             {
                 if (isLocalBundle || (start.IsLoopback && !privateStaging))
@@ -149,16 +150,17 @@ namespace SysOne.ProjectOne
                     if (Directory.Exists(root))
                     {
                         var store = new PackageStore(root, PackageFormat.Parse<PublicKey>(File.ReadAllBytes(trust)));
-                        ids = await Task.Run(() => store.InstalledIds(account));
+                        packages = await Task.Run(() => store.InstalledPackages(account));
+                        ids=packages.Select(p=>p.product).ToList();
                     }
                 }
             }
-            catch (Exception) { ids.Clear(); }
+            catch (Exception) { ids.Clear();packages.Clear(); }
             if (account != null && !IsDisposed && SameOrigin(view.Source.AbsoluteUri)
                 && view.Source.AbsolutePath.StartsWith("/project-one/platform/", StringComparison.Ordinal))
                 view.CoreWebView2.PostWebMessageAsJson(
                     new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(
-                        new { kind = "installed-inventory", request, account, ids }));
+                        new { kind = "installed-inventory", request, account, ids, packages }));
         }
 
         async Task ProductAction(string action, string id, DownloadJob job=null, System.Threading.CancellationToken cancellation=default(System.Threading.CancellationToken), string expectedAccount=null)
@@ -199,9 +201,9 @@ namespace SysOne.ProjectOne
                 {
                     var manifest=PackageFormat.Verify(envelope,id,key);
                     if(job!=null){
-                        job.version=manifest.version;job.phase="download";
+                        job.version=manifest.version;job.phase=manifest.runtime=="windows.exe/1"?"planning":"download";job.reused=0;job.deltaPlanned=false;
                         job.total=manifest.runtime=="windows.exe/1"
-                            ? manifest.files.SelectMany(file=>file.chunks).GroupBy(ch=>ch.sha256).Sum(g=>(long)g.First().bytes)
+                            ? 0
                             : manifest.files.Sum(file=>file.bytes);
                         PublishQueue();
                     }
@@ -222,7 +224,9 @@ namespace SysOne.ProjectOne
                         if(manifest.runtime=="windows.exe/1"){
                             await Task.Run(async()=>{
                                 using(var source=new DirectDownload(manifest,n=>{if(job!=null)System.Threading.Interlocked.Add(ref job.NetworkBytes,n);}))
-                                    await store.Install(id,envelope,h=>source.Get(h,token),token,progress,phase);
+                                    await store.Install(id,envelope,h=>source.Get(h,token),token,progress,phase,(needed,reused)=>{
+                                        if(job!=null&&!IsDisposed&&IsHandleCreated)BeginInvoke((Action)(()=>{if(activeJob==job){job.total=needed;job.reused=reused;job.deltaPlanned=true;PublishQueue();}}));
+                                    });
                             });
                         }else{
                             await store.Install(id,envelope,async h=>{

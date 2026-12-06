@@ -71,7 +71,7 @@ export async function commerce(c) {
     asUser(c);
     return {
       items: await db.all(
-        `SELECT e.product_id AS product,COALESCE(c.name,p.name) AS name,e.starts_at,c.revision,c.price,c.about,COALESCE(c.kind,p.kind) AS kind,(SELECT media_json FROM so_product_media m WHERE m.product=c.product AND m.revision=c.revision) AS media_json,c.package_digest IS NOT NULL AS installable,CASE WHEN EXISTS(SELECT 1 FROM so_external_products x WHERE x.product=c.product AND x.revision=c.revision) THEN 'external/web' ELSE (SELECT k.runtime FROM so_packages k WHERE k.digest=c.package_digest) END AS runtime FROM entitlements e JOIN products p ON p.id=e.product_id LEFT JOIN so_catalog c ON c.product=p.id WHERE e.user_id=? AND ${active} ORDER BY e.starts_at DESC`,
+        `SELECT e.product_id AS product,COALESCE(c.name,p.name) AS name,e.starts_at,c.revision,c.price,c.about,COALESCE(c.kind,p.kind) AS kind,(SELECT media_json FROM so_product_media m WHERE m.product=c.product AND m.revision=c.revision) AS media_json,c.package_digest IS NOT NULL AS installable,c.package_digest AS packageDigest,(SELECT k.version FROM so_packages k WHERE k.digest=c.package_digest) AS packageVersion,CASE WHEN EXISTS(SELECT 1 FROM so_external_products x WHERE x.product=c.product AND x.revision=c.revision) THEN 'external/web' ELSE (SELECT k.runtime FROM so_packages k WHERE k.digest=c.package_digest) END AS runtime FROM entitlements e JOIN products p ON p.id=e.product_id LEFT JOIN so_catalog c ON c.product=p.id WHERE e.user_id=? AND ${active} ORDER BY e.starts_at DESC`,
         u,
       ),
     };
