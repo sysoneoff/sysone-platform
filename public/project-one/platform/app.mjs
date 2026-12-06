@@ -209,8 +209,11 @@ function home(main, filter = 'home', previousKey = null) {
   const mask = el('div', { class:'rail-mask' }, rail);
   const title = el('h1', { class:'selectedTitle', 'aria-live':'polite' });
   const summary = el('div', { class:'selectionSummary' });
-  const prev=btn(glyph('left'),()=>state.move?.(-1),{class:'railArrow railPrev',ariaLabel:'Oldingi card',title:'Oldingi card'});
-  const next=btn(glyph('right'),()=>state.move?.(1),{class:'railArrow railNext',ariaLabel:'Keyingi card',title:'Keyingi card'});
+  // Use direct click listeners: async button wrappers would re-enable an endpoint arrow.
+  const prev=el('button',{type:'button',class:'railArrow railPrev',ariaLabel:'Oldingi card',title:'Oldingi card'},glyph('left'));
+  const next=el('button',{type:'button',class:'railArrow railNext',ariaLabel:'Keyingi card',title:'Keyingi card'},glyph('right'));
+  prev.addEventListener('click',()=>state.move?.(-1));
+  next.addEventListener('click',()=>state.move?.(1));
   const consoleRow = el('section', { class:'consoleRow' }, title, el('div',{class:'railViewport'},mask,prev,next), summary);
   main.append(consoleRow);
   showWallpaper();
