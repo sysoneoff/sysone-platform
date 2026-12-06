@@ -11,7 +11,7 @@ test('desktop shell is installed locally and fails closed on missing resources',
 test('local startup does not block on server and uses a separate shell profile',()=>{
  const app=read('public/project-one/platform/app.mjs'),ui=read('public/project-one/platform/ui.mjs');
  assert.match(app,/await boot\(async\(\)=>\{await go\('welcome'\);\}\);\s*syncDesktop/);
- assert.match(app,/!desktopLocal\(\) && 'serviceWorker'/);assert.match(app,/if\(desktopLocal\(\)\)return navigate/);
+ assert.match(app,/!desktopLocal\(\) && 'serviceWorker'/);assert.match(app,/if\(desktopLocal\(\)&&\(!state.route\|\|document.body.classList.contains\('booting'\)\)\)return navigate/);
  assert.match(ui,/path==='catalog'&&body===undefined/);assert.match(ui,/catalogUntil=Date.now\(\)\+30000/);
 });
 test('online and isolated staging installers remain separate',()=>{

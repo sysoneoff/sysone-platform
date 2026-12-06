@@ -1,4 +1,4 @@
-import {state,el,btn,sheet,glyph,fmt,api,notify} from './ui.mjs';
+import {state,el,btn,sheet,close,glyph,fmt,api,notify} from './ui.mjs';
 export function profileRole(profile,scopes=[]){return profile?.role==='OWNER'||scopes.includes('owner')?'Owner':scopes.length?'Admin':profile?.child?'Farzand profili':'Foydalanuvchi';}
 export function profileSummary(me,facts={},library=[],issues=[]){
  const p=me?.profile;if(!p)return null;
@@ -6,8 +6,8 @@ export function profileSummary(me,facts={},library=[],issues=[]){
 }
 function shortcut(icon,title,description,action){return btn([el('span',{class:'accountActionIcon'},glyph(icon)),el('span',{class:'accountActionText'},el('strong',{},title),el('small',{},description)),el('span',{class:'accountActionArrow','aria-hidden':'true'},'›')],action,{class:'accountAction'});}
 function metric(label,value){return el('div',{class:'accountMetric'},el('small',{},label),el('strong',{},value));}
-export function openProfileMenu(go,logout){
- const me=state.me,p=me?.profile;if(!p)return go('signin');
+export function profilePage(go,logout){
+ const me=state.me,p=me?.profile;if(!p)return el('section',{class:'accountMenu'},el('p',{},'Hisobga kirish kerak.'),btn('Kirish',()=>go('signin')));
  const summary=profileSummary(me,state.facts,state.lib,state.serviceIssues||[]),account=p.id;
  const providers=el('div',{class:'accountProviders',role:'status'},'Hisob ma’lumotlari tekshirilmoqda…');
  const root=el('section',{class:'accountMenu'},
@@ -24,13 +24,15 @@ export function openProfileMenu(go,logout){
    ...(me.scopes?.length?[shortcut('studio','Owner Center','Platforma boshqaruvi',()=>go('owner'))]:[]),
    shortcut('info','Yordam','Qo‘llanmalar va murojaatlar',()=>go('support'))
   )),
-  el('div',{class:'accountFooter'},el('p',{class:'muted'},'Joriy seansni xavfsiz yakunlash.'),btn('Hisobdan chiqish',()=>sheet('Hisobdan chiqish',el('p',{},'Joriy hisob sessiyasi tugatiladi. Mahsulotlar va saqlanmalar o‘chirilmaydi.'),el('div',{class:'actions'},btn('Bekor qilish',()=>openProfileMenu(go,logout)),btn('Chiqishni tasdiqlash',async()=>{if(state.me?.profile?.id!==account)throw Error('Hisob o‘zgardi.');await logout();},{class:'accountDanger'}))),{class:'accountDanger'}))
+  el('div',{class:'accountFooter'},el('p',{class:'muted'},'Joriy seansni xavfsiz yakunlash.'),btn('Hisobdan chiqish',()=>sheet('Hisobdan chiqish',el('p',{},'Joriy hisob sessiyasi tugatiladi. Mahsulotlar va saqlanmalar o‘chirilmaydi.'),el('div',{class:'actions'},btn('Bekor qilish',close),btn('Chiqishni tasdiqlash',async()=>{if(state.me?.profile?.id!==account)throw Error('Hisob o‘zgardi.');await logout();},{class:'accountDanger'}))),{class:'accountDanger'}))
  );
- sheet('Hisob va profil',root);
+ const [hero,metrics,security,shortcuts,footer]=Array.from(root.children);
+ root.replaceChildren(el('div',{class:'accountColumn'},hero,metrics,security,footer),el('div',{class:'accountShortcuts'},shortcuts));
  api('settings/profile',undefined,{signal:AbortSignal.timeout(6000)}).then(d=>{
   if(!root.isConnected||state.me?.profile?.id!==account)return;
   const names={GOOGLE:'Google',EPIC:'Epic Games',TELEGRAM:'Telegram',EMAIL:'Email',PASSWORD:'Parol'};
   const linked=Array.isArray(d.providers)?[...new Set(d.providers)].filter(x=>Object.hasOwn(names,x)).map(x=>names[x]):[];
   providers.replaceChildren(el('div',{class:'accountInfoRow'},el('span',{},'Bog‘langan kirish usullari'),el('strong',{},linked.length?linked.join(' · '):'Ko‘rsatilmagan')),el('div',{class:'accountInfoRow'},el('span',{},'Authenticator'),el('strong',{},d.factorEnrolled?'Sozlangan':'Sozlanmagan')),...(me.scopes?.length?[el('div',{class:'accountInfoRow'},el('span',{},'Admin tasdig‘i'),el('strong',{},summary.elevated?'Tasdiqlangan':'Qayta tasdiqlash kerak'))]:[]));
  }).catch(()=>{if(root.isConnected&&state.me?.profile?.id===account)providers.textContent='Hisob himoyasi ma’lumotlarini olish imkoni bo‘lmadi.';});
+ return root;
 }

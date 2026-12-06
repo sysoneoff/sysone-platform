@@ -1,6 +1,7 @@
-import {openProfileMenu} from './profile-menu.mjs';
+import {profilePage} from './profile-menu.mjs';
+import {isSectionRoute,sectionMotion,homeDownloadVisible} from './section-layout.mjs';
 import {sanitizeInstalledPackages,productUpdate} from './product-update.mjs';
-import {launcherDownloadButton,welcomeDownloadOffer} from './launcher-download.mjs';
+import {launcherDownloadButton,launcherDownloadPanel,webDownloadVisible} from './launcher-download.mjs';
 import {receiveDownload} from './downloads.mjs';
 import {readMedia} from './product-media.mjs';
 import {
@@ -70,7 +71,7 @@ const getNav = () =>
         .map((n) => ({ key: n.id, label: n.label, icon: n.icon }))
     : ['home', 'library', 'apps', 'games'].map((key) => ({ key }));
 function label(k) {
-  return k === 'downloads' ? 'Download Manager' : k === 'owner'
+  return k === 'profile' ? 'Hisob va profil' : k === 'windows-download' ? 'Windows Launcher' : k === 'guide' ? 'Qo‘llanma' : k === 'ticket' ? 'Murojaat' : k === 'downloads' ? 'Download Manager' : k === 'owner'
     ? 'Owner Center'
     : k === 'devices'
       ? 'Qurilmalar'
@@ -81,7 +82,7 @@ function label(k) {
           : tr(k);
 }
 function profileMenu() {
- return openProfileMenu(go,async()=>{await api('auth/logout',{});stopMusic();state.index=0;await refresh();await go('welcome');});
+ return go(state.me?.profile?'profile':'signin');
 }
 function center() {
   if(transitioning)return;
@@ -114,17 +115,20 @@ function animateShell(before) {
 }
 function shell(name) {
   const before = shellSnapshot();
-  const t = $('#headerTools'), nav = $('#navigation'), footer = $('#footer');
+  const t = $('#headerTools'), nav = $('#navigation'), footer = $('#footer'), sectionNav=$('#sectionNav');
   const profileName = state.me?.profile?.name || tr('guest');
   const navItems = getNav();
   const signature = JSON.stringify([state.locale,state.revision,profileName,Boolean(state.me?.localStaging),navItems]);
   const left = $('#homeBrand');
   left.dataset.shellKey = 'brand';
   if (shell.signature !== signature) {
-    document.querySelector('header > .topProfile')?.remove();
+    document.querySelector('.workspace>header > .topProfile')?.remove();
+    $('#homeDownload')?.remove();
+    const download=launcherDownloadButton({go,compact:true,attrs:{id:'homeDownload','data-shell-key':'windows-download'}});
+    if(download)left.after(download);
+    sectionNav.replaceChildren(btn([glyph('left'),tr('back')],back,{id:'sectionBack',class:'sectionNavButton',title:tr('back')+' · Esc'}),btn([glyph('home'),tr('home')],()=>go('home'),{id:'sectionHome',class:'sectionNavButton'}));
     t.replaceChildren(
       ...(state.me?.localStaging ? [el('span',{class:'stageName'},'Mahalliy sinov')] : []),
-      ...[launcherDownloadButton({compact:true,attrs:{'data-shell-key':'windows-download'}})].filter(Boolean),
       btn(glyph('search'),()=>go('search'),{ariaLabel:tr('search'),title:tr('search'),'data-shell-key':'search'}),
       btn(glyph('studio'),center,{ariaLabel:tr('center'),title:tr('center'),'data-shell-key':'center'}),
       btn([glyph('profile'),el('span',{class:'label'},profileName)],profileMenu,
@@ -140,10 +144,13 @@ function shell(name) {
     );
     shell.signature = signature;
   }
-  const profile = document.querySelector('header .topProfile');
+  const download=$('#homeDownload');
+  if(download)download.hidden=!homeDownloadVisible(name,webDownloadVisible());
+  const profile = document.querySelector('.workspace>header .topProfile');
   if (profile) {
     if (isConsoleRoute(name)) {
-      if (left.nextElementSibling !== profile) left.after(profile);
+      const anchor=download&&!download.hidden?download:left;
+      if (anchor.nextElementSibling !== profile) anchor.after(profile);
     } else if (profile.parentElement !== t) t.insertBefore(profile,t.querySelector('.clock'));
   }
   for (const node of nav.querySelectorAll('[data-route-key]')) {
@@ -153,14 +160,18 @@ function shell(name) {
     else node.removeAttribute('aria-current');
   }
   const entry = ['welcome','profiles','signin'].includes(name);
+  const section=isSectionRoute(name);
+  document.body.dataset.sectionScreen=String(section);
+  sectionNav.hidden=!section;
+  $('#sectionBack').disabled=!backTarget();
   document.body.dataset.route = isConsoleRoute(name) ? 'home' : name;
   document.body.dataset.shellSize = homeRoutes.has(name) ? 'compact' : 'expanded';
-  nav.hidden = entry || name === 'settings' ||
+  nav.hidden = entry || section ||
     (isConsoleRoute(name) && state.edition?.layout.hidden.includes('navigation'));
-  document.querySelector('header').hidden = entry || name==='settings' ||
+  document.querySelector('.workspace>header').hidden = entry || section ||
     (isConsoleRoute(name) && state.edition?.layout.header === false);
   // Keep visible mouse navigation even on entry and compact screens.
-  footer.hidden = name==='welcome';
+  footer.hidden = name==='welcome'||section;
   $('#shellBack').hidden = !backTarget();
   $('#shellHome').hidden = name==='home'||name==='settings';
   footer.querySelector('[data-shell-key="footer-center"]').hidden=entry||name==='settings';
@@ -173,7 +184,7 @@ function shell(name) {
   };
   tick();
   if (!shell.timer) shell.timer = setInterval(tick,20000);
-  animateShell(before);
+  if(!section)animateShell(before);else{shellAnimations.forEach(a=>a.cancel());shellAnimations=[];}
 }
 function home(main, filter = 'home', previousKey = null) {
   const account = state.me?.profile?.id || null;
@@ -305,7 +316,6 @@ function welcome(main) {
     start,
     el('span',{class:'entryHint'},'Click / Enter / A')
   ));
-  welcomeDownloadOffer(main);
   start.focus({preventScroll:true});
 }
 function profiles(main) {
@@ -338,29 +348,33 @@ function redrawConsole() {
 export async function go(name, params = {}, navigation = {}) {
   if(dockOpen())await closeDock(false);
   if (retired.has(name)) name = 'home';
-  if(desktopLocal())return navigate(name,params,navigation);
+  if(name==='windows-download'&&!webDownloadVisible())name='home';
+  if(desktopLocal()&&(!state.route||document.body.classList.contains('booting')))return navigate(name,params,navigation);
   if (transitioning) {
     if (pendingNavigation) pendingNavigation.resolve();
     return new Promise(resolve=>{pendingNavigation={name,params,navigation,resolve};});
   }
   const main = $('#page');
-  const plan = typeof main.animate === 'function' ? navigationMotion(state.route,name,main.clientWidth,shellReduced()) : null;
+  const fullPlan=sectionMotion(state.route,name,shellReduced());
+  const surface=fullPlan?$('.workspace'):main;
+  const plan=typeof surface.animate==='function'?(fullPlan||navigationMotion(state.route,name,main.clientWidth,shellReduced())):null;
   if (!plan) return navigate(name,params,navigation);
   transitioning = true;
-  main.inert = true;
+  surface.inert = true;
   state.move = state.resize = null;
   let animation;
   try {
     close();
-    animation = main.animate(plan.exit,plan.exitOptions);
+    animation = surface.animate(plan.exit,plan.exitOptions);
     await animation.finished.catch(()=>{});
     await navigate(name,params,navigation);
     animation.cancel();
-    animation = main.animate(plan.enter,plan.enterOptions);
+    animation = surface.animate(plan.enter,plan.enterOptions);
     await animation.finished.catch(()=>{});
   } finally {
     animation?.cancel();
-    main.inert = false;
+    surface.inert = false;
+    if(isSectionRoute(state.route))main.focus({preventScroll:true});
     transitioning = false;
     if (inventoryDirty) {inventoryDirty=false;redrawConsole();}
     if (state.route==='profiles') main.querySelector('.roundProfile')?.focus({preventScroll:true});
@@ -389,7 +403,7 @@ async function navigate(name, params = {}, navigation = {}) {
   shell(name);
   const main = $('#page');
   main.className =
-    name === 'downloads' ? 'downloadsPage' : name === 'store' ? 'storePage' : name === 'product' ? 'storeDetailPage' : name === 'owner' ? 'ownerPage' : name === 'settings' ? 'settingsPage' : name === 'signin' ? 'authPage' : name === 'library' ? 'home consoleHome consoleLibrary' : homeRoutes.has(name) ? 'home consoleHome' : ['welcome','profiles'].includes(name) ? 'welcomePage' : '';
+    name === 'profile' ? 'profilePage' : name === 'windows-download' ? 'windowsDownloadPage' : name === 'downloads' ? 'downloadsPage' : name === 'store' ? 'storePage' : name === 'product' ? 'storeDetailPage' : name === 'owner' ? 'ownerPage' : name === 'settings' ? 'settingsPage' : name === 'signin' ? 'authPage' : name === 'library' ? 'home consoleHome consoleLibrary' : homeRoutes.has(name) ? 'home consoleHome' : ['welcome','profiles'].includes(name) ? 'welcomePage' : '';
   main.replaceChildren();
   main.scrollTop = 0;
   if (isConsoleRoute(name)) {
@@ -414,7 +428,7 @@ async function navigate(name, params = {}, navigation = {}) {
     }
     return;
   }
-  const custom = ['settings','owner','store','product','downloads','achievements','cloud'].includes(name)?null:state.edition?.pages.find((x) => x.id === name);
+  const custom = ['profile','windows-download','guide','ticket','settings','owner','store','product','downloads','achievements','cloud'].includes(name)?null:state.edition?.pages.find((x) => x.id === name);
   const title =
     custom?.title || getNav().find((n) => n.key === name)?.label || label(name);
   const head = el(
@@ -431,13 +445,15 @@ async function navigate(name, params = {}, navigation = {}) {
       el('h1', {}, title),
     ),
   );
-  if(!['store','product','downloads'].includes(name)&&(name!=='owner'||!['design','publisher'].includes(params.section)))main.append(head);
+  if(!['store','product','downloads','windows-download'].includes(name)&&(name!=='owner'||!['design','publisher'].includes(params.section)))main.append(head);
   const loading = el('div',{role:'status',class:'routePending',hidden:true},el('span',{class:'routeSpinner','aria-hidden':'true'}),el('span',{},'Ma’lumotlar yangilanmoqda…'));
   main.append(loading);
   const loadingTimer=setTimeout(()=>{if(load===state.sequence)loading.hidden=false;},180);
   try {
     let node;
-    if (custom) {
+    if(name==='profile')node=profilePage(go,async()=>{await api('auth/logout',{});stopMusic();state.index=0;await refresh();await go('welcome');});
+    else if(name==='windows-download')node=launcherDownloadPanel();
+    else if (custom) {
       node = list(
         ...custom.blocks.map((b) =>
           b.type === 'image'

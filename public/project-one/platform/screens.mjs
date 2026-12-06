@@ -56,7 +56,7 @@ async function productDetail(p, go, offline=null) {
       }),
     );
   }
-  if(!host&&p.runtime==='windows.exe/1'){const download=launcherDownloadButton();if(download)actions.push(download);}
+  if(!host&&p.runtime==='windows.exe/1'){const download=launcherDownloadButton({go});if(download)actions.push(download);}
   if (!owned && Number.isInteger(p.price))
     actions.push(
       yes(

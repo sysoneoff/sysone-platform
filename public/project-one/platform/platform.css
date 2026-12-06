@@ -1403,3 +1403,53 @@ body[data-quality="eco"] .pageHead,body[data-quality="eco"] .pane,body[data-qual
 .storageManager{display:grid;gap:16px;max-width:1400px;margin:auto}.storageHeader{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.storageGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}.storageMetric,.storagePool{display:grid;gap:10px;padding:16px;border:1px solid #ffffff24;background:#151519;border-radius:14px;min-width:0;overflow-wrap:anywhere}.storageMetric h3,.storageMetric p{margin:0}.storageMetric small{color:var(--muted)}.storageMetric progress{width:100%}.storageMetric[data-level=warning]{border-color:#d6b16b}.storageMetric[data-level=critical]{border-color:#ca7373}.storageManager .actions{flex-wrap:wrap}
 
 .storageMetric code{display:block;overflow-wrap:anywhere;font-size:.75rem;margin:6px 0}.storagePool>.storageMetric{padding:12px}.storagePool>.storageMetric strong{font-size:1rem}
+
+/* Shared full-screen section shell. */
+#sectionNav{flex:none;display:flex;gap:12px;align-items:center;padding:clamp(12px,2.4vh,24px) var(--gutter) 8px;min-height:60px}
+#sectionNav[hidden]{display:none!important}
+#sectionNav .sectionNavButton{display:inline-flex;gap:9px;align-items:center;min-height:40px;padding:8px 14px;border-radius:10px;border:1px solid #ffffff27;background:#ffffff09;color:var(--ink)}
+#sectionNav .sectionNavButton:hover{background:#ffffff18}
+body[data-section-screen="true"] .workspace>header,body[data-section-screen="true"] #navigation,body[data-section-screen="true"] .workspace>footer{display:none!important}
+body[data-section-screen="true"] #wall,body[data-section-screen="true"] #particles{visibility:hidden}
+body[data-section-screen="true"] .workspace{background:linear-gradient(125deg,#14151b 0%,#0a0b0e 56%,#09090b 100%)}
+body[data-section-screen="true"] #page{padding:clamp(12px,2.3vh,26px) var(--gutter) clamp(14px,2.6vh,30px);overflow:auto;scrollbar-gutter:auto}
+body[data-section-screen="true"] #page>.pane{width:100%;max-width:none;margin:0;padding:0;min-width:0;border:0;box-shadow:none;background:transparent}
+body[data-section-screen="true"] #page>.pageHead{margin:0 0 clamp(14px,2.8vh,28px);animation:none}
+body[data-section-screen="true"] #page>.pageHead h1{font-size:clamp(28px,3.4vw,50px)}
+body[data-section-screen="true"] #page>.pane{animation:none}
+#homeDownload{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;font-size:.82em;border:1px solid #ffffff28;background:#ffffff0a;border-radius:9px;white-space:nowrap}
+#homeDownload[hidden]{display:none!important}
+.profilePage .accountMenu{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.35fr);align-items:start;gap:clamp(14px,2.8vw,40px)}
+.accountColumn,.accountShortcuts,.launcherDownloadIntro,.launcherDownloadAside{display:grid;gap:clamp(10px,1.5vh,16px);min-width:0}
+.profilePage .accountHero{border:0;background:transparent;padding:12px 0;flex-wrap:wrap}
+.profilePage .accountAvatar{width:clamp(62px,8vh,100px);font-size:clamp(24px,4vh,42px)}
+.profilePage .accountMetrics{gap:8px}
+.profilePage .accountMetric{padding:12px 10px}
+.profilePage .accountSection{padding:12px 0;border:0;background:transparent}
+.profilePage .accountShortcuts .accountSection{padding:8px 0}
+.profilePage .accountActionGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.profilePage .accountAction{min-height:clamp(60px,10vh,104px);padding:clamp(10px,1.3vw,18px)}
+.profilePage .accountFooter{padding-top:8px}
+.profilePage .accountInfoRow strong{text-align:right}
+.profilePage .accountDetails code{font-size:.8rem}
+.windowsDownloadPage .launcherDownloadPanel{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,4vw,56px);align-items:start;max-width:none;border:0;background:transparent;padding:0}
+.windowsDownloadPage .launcherReleaseHero{padding:12px 0;border:0;background:transparent;align-items:center}
+.windowsDownloadPage .launcherReleaseHero h2{font-size:clamp(27px,3.4vw,54px)}
+.windowsDownloadPage .launcherReleaseBrand{width:clamp(64px,10vh,108px)}
+.windowsDownloadPage .launcherFeatureGrid{gap:12px}
+.windowsDownloadPage .launcherReleaseCard{padding:18px}
+.launcherPreview{margin:0;display:grid;gap:8px;min-width:0}
+.launcherPreviewImage{height:clamp(82px,15vh,160px);border-radius:12px;overflow:hidden;background:#12141a;display:grid;place-items:center}
+.launcherPreviewImage img{width:100%;height:100%;min-height:0;object-fit:contain}
+.launcherPreview figcaption,.previewCaption{font-size:.78rem;color:var(--muted)}
+.launcherPreviewInterface{border:1px solid #ffffff28;border-radius:14px;background:linear-gradient(135deg,#1d2838,#090c14);padding:14px;display:grid;gap:14px}
+.previewBar{display:flex;justify-content:space-between;gap:8px;font-size:.7em;color:var(--muted)}
+.previewTiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.previewTiles>div{display:grid;place-items:center;aspect-ratio:1.3;border:1px solid #ffffff25;border-radius:9px;background:#ffffff0a}
+.previewTiles .glyph{width:34%;height:auto}
+.sectionArticle{display:grid;gap:14px;min-width:0}
+.sectionArticle h2{margin:0}
+.sectionArticle>p{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100ch}
+@media(max-height:740px) and (min-width:900px){.profilePage .accountMenu{gap:20px}.profilePage .accountColumn{gap:8px}.profilePage .accountHero{padding:4px 0}.profilePage .accountSection{padding:6px 0}.profilePage .accountMetrics .accountMetric{padding:8px}.profilePage .accountAction{min-height:58px;padding:9px}.profilePage .accountActionGrid{gap:8px}.windowsDownloadPage .launcherFeature{padding:8px}.launcherPreviewImage{height:82px}}
+@media(max-width:880px){.profilePage .accountMenu,.windowsDownloadPage .launcherDownloadPanel{grid-template-columns:1fr}.profilePage .accountShortcuts .accountActionGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){#sectionNav{padding-inline:14px}body[data-section-screen="true"] #page{padding-inline:14px}.profilePage .accountShortcuts .accountActionGrid,.windowsDownloadPage .launcherFeatureGrid{grid-template-columns:1fr}.profilePage .accountMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}#homeDownload{font-size:.72em;padding:5px}.workspace>header .identity span{display:none}#homeDownload .glyph{display:none}}

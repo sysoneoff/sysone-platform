@@ -20,7 +20,7 @@ export function dockAction(key,signed,runtime=false){
   if(runtime&&!['audio','network'].includes(key))return {type:'none'};
   if(['audio','network','settings','power','multiplayer'].includes(key))return {type:'quick',key};
   if(key==='downloads')return {type:'route',route:'downloads'};
-  if(key==='profile')return {type:'route',route:signed?'profiles':'signin'};
+  if(key==='profile')return {type:'route',route:signed?'profile':'signin'};
   if(key==='library'&&!signed)return {type:'route',route:'signin'};
   return {type:'route',route:key};
 }

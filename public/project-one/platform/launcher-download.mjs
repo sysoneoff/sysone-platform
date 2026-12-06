@@ -1,4 +1,4 @@
-import {el,btn,sheet,close,glyph} from './ui.mjs';
+import {el,btn,glyph} from './ui.mjs';
 export function releaseInfo(m,now=Math.floor(Date.now()/1000)){
  if(!m||m.schema!==1||m.channel!=='stable'||typeof m.version!=='string'||! /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$/.test(m.version)||typeof m.repository!=='string'||! /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$/.test(m.repository)||m.repository.endsWith('.')||!Number.isSafeInteger(m.bytes)||m.bytes<1||m.bytes>512*1024*1024||typeof m.sha256!=='string'||! /^[a-f0-9]{64}$/.test(m.sha256)||!Number.isSafeInteger(m.issued)||!Number.isSafeInteger(m.expires)||m.issued<1||m.issued>now+300||m.expires<=now||m.expires<=m.issued||m.expires-m.issued>30*86400)throw Error('invalid_release');
  return {version:m.version,bytes:m.bytes,sha256:m.sha256,expires:m.expires,url:'https://github.com/'+m.repository+'/releases/download/launcher-v'+m.version+'/SysOneSetup.exe'};
@@ -31,7 +31,7 @@ export async function availableLauncher(){
 function feature(icon,title,description){return el('article',{class:'launcherFeature'},el('span',{class:'launcherFeatureIcon'},glyph(icon)),el('div',{},el('strong',{},title),el('p',{},description)));}
 export function launcherDownloadPanel(){
  const root=el('section',{class:'launcherDownloadPanel'},
-  el('div',{class:'launcherReleaseHero'},el('div',{class:'launcherReleaseBrand'},el('img',{src:'../assets/brand/white.svg',alt:''})),el('div',{},el('span',{class:'launcherReleaseEyebrow'},'SYSONE · PROJECT ONE'),el('h2',{},'SYSONE for Windows'),el('p',{},'O‘yin va dasturlar uchun desktop platforma.'))),
+  el('div',{class:'launcherReleaseHero'},el('div',{class:'launcherReleaseBrand'},el('img',{src:'../assets/brand/app-512.png',alt:''})),el('div',{},el('span',{class:'launcherReleaseEyebrow'},'SYSONE · PROJECT ONE'),el('h2',{},'SYSONE for Windows'),el('p',{},'O‘yin va dasturlar uchun desktop platforma.'))),
   el('div',{class:'launcherReleaseChips'},el('span',{},'Windows 10 / 11'),el('span',{},'x64'),el('span',{},'EXE installer')),
   el('div',{class:'launcherFeatureGrid'},feature('games','Mahalliy o‘yinlar','O‘yinlarni yuklab oling va Launcher orqali ishga tushiring.'),feature('collection','Download Manager','Yuklama navbati, pauza, davom ettirish va fayl tekshiruvi.'),feature('history','Yangilanishlar','Imzolangan relizlar va mavjud fayllardan qayta foydalanish.'),feature('library','Yagona kutubxona','Sotib olingan mahsulotlarni hisobingiz orqali boshqaring.'))
  );
@@ -43,18 +43,9 @@ export function launcherDownloadPanel(){
   meta.append(el('div',{},el('small',{},'Versiya'),el('strong',{},r.version)),el('div',{},el('small',{},'Installer hajmi'),el('strong',{},(r.bytes/1048576).toFixed(1)+' MiB')));
   actions.append(el('a',{class:'launcherDownloadLink',href:r.url,rel:'noopener noreferrer'},glyph('pc'),'Download for Windows'),el('details',{class:'launcherChecksum'},el('summary',{},'SHA-256'),el('code',{},r.sha256)));
  }
+ const [hero,chips,features,release,guide]=Array.from(root.children);
+ const preview=el('figure',{class:'launcherPreview'},el('div',{class:'launcherPreviewImage'},el('img',{src:'../assets/brand/original.webp',alt:'SysOne original brendingi'})),el('figcaption',{},'SYSONE · original brending'),el('div',{class:'launcherPreviewInterface','aria-hidden':'true'},el('div',{class:'previewBar'},el('span',{},'SYSONE'),el('span',{},'Bosh ekran · Kutubxona')),el('div',{class:'previewTiles'},['store','games','apps','library'].map(icon=>el('div',{},glyph(icon)))),el('div',{class:'previewCaption'},'Launcher interfeysi · sxematik ko‘rinish')));
+ root.replaceChildren(el('div',{class:'launcherDownloadIntro'},hero,chips,features,guide),el('div',{class:'launcherDownloadAside'},preview,release));
  load().catch(()=>{});return root;
 }
-export function openLauncherDownload(){if(webDownloadVisible())sheet('Windows Launcher',launcherDownloadPanel(),el('div',{class:'launcherDialogFooter'},btn('Web versiyada davom etish',close)));}
-export function launcherDownloadButton(options={}){return webDownloadVisible()?btn([glyph('pc'),el('span',{},options.compact?'Windows':'Download for Windows')],openLauncherDownload,{class:'launcherDownloadButton',title:'Windows Launcher',...options.attrs}):null;}
-export function welcomeDownloadOffer(container){
- if(!webDownloadVisible())return;
- const holder=el('aside',{class:'welcomeDownload'},launcherDownloadButton());container.append(holder);
- if(offered)return;offered=true;
- try{if(sessionStorage.getItem('so-launcher-offer-dismissed')==='1')return;}catch{}
- availableLauncher().then(r=>{
-  if(!r||!holder.isConnected)return;
-  const dismiss=()=>{try{sessionStorage.setItem('so-launcher-offer-dismissed','1');}catch{}holder.replaceChildren(launcherDownloadButton());};
-  holder.replaceChildren(el('div',{class:'welcomeDownloadOffer'},el('strong',{},'SysOne Windows Launcher'),el('p',{},'O‘yinlarni yuklab oling va kompyuteringizda o‘ynang.'),el('a',{class:'launcherDownloadLink',href:r.url,rel:'noopener noreferrer'},'Download for Windows'),btn('Web versiyada davom etish',dismiss),btn('×',dismiss,{class:'downloadDismiss',ariaLabel:'Taklifni yopish'})));
- }).catch(()=>{});
-}
+export function launcherDownloadButton(options={}){return webDownloadVisible()&&typeof options.go==='function'?btn([glyph('pc'),el('span',{},options.compact?'Download':'Download for Windows')],()=>options.go('windows-download'),{class:'launcherDownloadButton',title:'Windows Launcher',...options.attrs}):null;}
