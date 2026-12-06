@@ -57,6 +57,18 @@ export async function saveImportedDraft(request, imported, previous, metadata, c
  check();
  return request('owner/catalog',productPayload(details,revision,'windows',{product:p,digest:result.digest,encrypted:false},'draft'));
 }
+export function nativePublisherRequest(action,account,bridge=globalThis.chrome?.webview,timeout=180000){
+ if(!bridge||!account||!['plan','import'].includes(action))return Promise.reject(Error('Native Publisher mavjud emas.'));
+ const request=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+ return new Promise((resolve,reject)=>{
+   let timer;
+   const finish=(error,value)=>{clearTimeout(timer);bridge.removeEventListener('message',receive);error?reject(error):resolve(value);};
+   function receive(event){const d=event.data;if(d?.kind!=='publisher-result'||d.request!==request||d.account!==account)return;finish(d.ok?null:Error(d.error||'Native amal bajarilmadi.'),d);}
+   bridge.addEventListener('message',receive);
+   timer=setTimeout(()=>finish(Error('Native Publisher javob bermadi. Launcherni yangilang yoki fayl importidan foydalaning.')),timeout);
+   try{bridge.postMessage({kind:'publisher-native',request,account,action});}catch(e){finish(e);}
+ });
+}
 const modeOf=x=>x?.external_url?'external':x?.package_runtime==='windows.exe/1'?'windows':x?.package_digest?'package':'none';
 const attachmentOf=x=>x?.external_url?{externalRevision:x.revision,url:x.external_url}:x?.package_digest?{product:x.product,digest:x.package_digest,runtime:x.package_runtime,version:x.package_version,encrypted:!!x.package_encrypted}:null;
 export async function publisher(go){
@@ -83,13 +95,21 @@ export async function publisher(go){
  const account=state.me?.profile?.id;
  function checkImport(){if(!root.isConnected||state.me?.profile?.id!==account||!state.me?.scopes?.includes('catalog.write'))throw Error('Hisob yoki boshqaruv sahifasi o‘zgardi.');}
  let importing=false;
- const importButton=btn('Manifestni import qilish',async()=>{
+ const importFrom=async(native=false)=>{
    if(importing)return;
    importing=true;importButton.disabled=true;
    try{
      checkImport();
-     if(!navigator.clipboard?.readText)throw Error('Clipboard mavjud emas. envelope.json faylini tanlash usulidan foydalaning.');
-     const imported=parsePublicEnvelope(await navigator.clipboard.readText());
+     let text;
+     if(native){
+       const result=await nativePublisherRequest('import',account);
+       checkImport();if(result.cancelled)return;
+       text=result.envelope;
+     }else{
+       if(!navigator.clipboard?.readText)throw Error('Clipboard mavjud emas. envelope.json faylini tanlash usulidan foydalaning.');
+       text=await navigator.clipboard.readText();
+     }
+     const imported=parsePublicEnvelope(text);
      checkImport();
      if(!(await confirmDiscard()))return;
      const history=await api('owner/catalog-history/'+imported.product);
@@ -121,7 +141,21 @@ export async function publisher(go){
      const cancel=btn('Bekor qilish',close);
      sheet('Windows paketini import qilish',el('p',{},imported.product+' · '+imported.version+' · 0 SB'),el('p',{},previous?'Mavjud mahsulot uchun yangi qoralama. Joriy Store nashri o‘zgarmaydi.':'Yangi mahsulot uchun qoralama yaratiladi.'),el('label',{},'Nomi',name),el('label',{},'Mahsulot turi',kind),el('label',{},'Tavsif',about),save,cancel,status);
    }catch(e){message(e.message);}finally{importing=false;importButton.disabled=false;}
- });
+ };
+ const importButton=btn('Manifestni import qilish',()=>importFrom(false));
+ if(globalThis.__SYSONE_DESKTOP_LOCAL__&&globalThis.chrome?.webview){
+   head.append(btn('Native manifest',()=>importFrom(true)),btn('Server tanlash',async()=>{
+     if(importing)return;
+     importing=true;
+     try{
+       checkImport();const r=await nativePublisherRequest('plan',account);checkImport();
+       if(r.cancelled)return;
+       const t=r.plan?.selection;
+       const gib=n=>(n/1024**3).toFixed(2)+' GiB';
+       message(t?'Tavsiya: '+t.repository+' · eksport '+gib(r.bytes)+' · rejalashtirilgan qolgan joy '+gib(t.remainingBytes):'Mos server topilmadi. Distribution Server Manager’da yangi sig‘im belgilang.');
+     }catch(e){message(e.message);}finally{importing=false;}
+   }));
+ }
  head.append(importButton,btn(state.me?.scopes?.includes('owner')?'← Owner Center':'← Admin Center',async()=>{if(await confirmDiscard())await go('owner');}));
  function renderEditor(record,latest=record,preferredMode=null,initialStep=0){
    selected=latest?.product||null;dirty=false;renderRail();main.replaceChildren();

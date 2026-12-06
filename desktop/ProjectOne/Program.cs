@@ -223,6 +223,7 @@ namespace SysOne.ProjectOne
                 );
                 if (data == null || !data.ContainsKey("kind"))
                     return;
+                if(data["kind"]=="publisher-native"&&IsShellDocument(new Uri(e.Source))){await NativePublisher(data);return;}
                 if(data["kind"]=="launcher-update"&&IsShellDocument(new Uri(e.Source))){await CheckLauncherUpdate(true);return;}
                 if(data["kind"]=="desktop-auth-open"&&IsShellDocument(new Uri(e.Source))){
                     if(data.TryGetValue("provider",out var authProvider)&&data.TryGetValue("request",out var authRequest))OpenDesktopOAuth(authProvider,authRequest);

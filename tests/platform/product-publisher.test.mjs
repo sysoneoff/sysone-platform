@@ -1,6 +1,7 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {productPayload,parsePublicEnvelope,saveImportedDraft} from '../../public/project-one/platform/publisher.mjs';
+import {productPayload,parsePublicEnvelope,saveImportedDraft,nativePublisherRequest} from '../../public/project-one/platform/publisher.mjs';
 const v={product:'game',name:'Game',about:'Description',kind:'GAME',price:'0',url:'',keyHash:''};
 test('Publisher supports draft, signed Windows publication and new revision without payload proxy',()=>{
  assert.equal(productPayload(v,0,'none',null,'draft').base,0);
@@ -37,4 +38,25 @@ test('Import rejects paid products and stops on failed scope or signature',async
  const imported=parsePublicEnvelope(publicText()),previous={product:'game',revision:2,price:5,name:'Game',kind:'GAME',about:''};
  await assert.rejects(()=>saveImportedDraft(request,imported,previous,{}));assert.equal(count,0);
  await assert.rejects(()=>saveImportedDraft(request,imported,{...previous,price:0},{}));assert.equal(count,1);
+});
+
+test('Native Publisher bridge is restricted to shell and rechecks live account and catalog permission',()=>{
+ const native=readFileSync(new URL('../../desktop/ProjectOne/NativePublisher.cs',import.meta.url),'utf8');
+ const program=readFileSync(new URL('../../desktop/ProjectOne/Program.cs',import.meta.url),'utf8');
+ assert.match(program,/data\["kind"\]=="publisher-native"&&IsShellDocument/);
+ assert.match(native,/PrivateGet\("\/api\/v1\/owner\/distribution-targets",/);
+ assert.match(native,/PrivateGet\("\/api\/v1\/owner\/distribution-targets\/plan",/);
+ assert.match(native,/PackageFormat.Verify\(/);
+ assert.match(native,/verified.encryption!=null/);
+ assert.match(native,/FileAttributes.ReparsePoint/);
+ assert.doesNotMatch(native,/Process.Start|contentKey|clipboard/i);
+});
+test('Native publisher correlates responses by account and request, and cleans up listener',async()=>{
+ const listeners=new Set();let sent;
+ const bridge={addEventListener:(n,f)=>listeners.add(f),removeEventListener:(n,f)=>listeners.delete(f),postMessage:v=>{sent=v;}};
+ const p=nativePublisherRequest('plan','account-a',bridge,1000);
+ for(const fn of listeners)fn({data:{kind:'publisher-result',request:sent.request,account:'account-b',ok:true}});
+ assert.equal(listeners.size,1);
+ for(const fn of listeners)fn({data:{kind:'publisher-result',request:sent.request,account:'account-a',ok:true,cancelled:true}});
+ assert.equal((await p).cancelled,true);assert.equal(listeners.size,0);
 });

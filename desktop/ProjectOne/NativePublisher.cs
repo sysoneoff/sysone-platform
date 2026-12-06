@@ -1,0 +1,113 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+
+namespace SysOne.ProjectOne
+{
+    internal sealed partial class Launcher
+    {
+        bool publisherBusy;
+        const long PublisherMaxBytes = 64L*1024*1024*1024;
+        static JavaScriptSerializer PublisherJson()=>new JavaScriptSerializer{MaxJsonLength=2000000,RecursionLimit=32};
+
+        async Task RequirePublisher(string account)
+        {
+            if(DesktopClosing||isLocalBundle||(start.IsLoopback&&!privateStaging)||string.IsNullOrEmpty(account))
+                throw new InvalidOperationException("Onlayn boshqaruv sessiyasi kerak.");
+            var me=PublisherJson().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(await PrivateGet("/api/v1/me",32768)));
+            if(!me.TryGetValue("profile",out var profile)||!(profile is Dictionary<string,object> person)
+                ||!person.TryGetValue("id",out var id)||!Equals(id,account))
+                throw new InvalidOperationException("Hisob o‘zgardi.");
+            // This endpoint applies the real catalog.write guard including Owner MFA.
+            await PrivateGet("/api/v1/owner/distribution-targets",262144);
+        }
+
+        internal static long PublisherExportBytes(string root)
+        {
+            long bytes=0;int entries=0,files=0;bool executable=false;
+            var dirs=new Stack<string>();dirs.Push(root);
+            while(dirs.Count>0){
+                var dir=dirs.Pop();
+                if((File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)
+                    throw new InvalidDataException("Symlink yoki junction qabul qilinmaydi.");
+                foreach(var path in Directory.EnumerateFileSystemEntries(dir)){
+                    if(++entries>20000)throw new InvalidDataException("Eksport tarkibi juda katta.");
+                    var attr=File.GetAttributes(path);
+                    if((attr&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Symlink yoki junction qabul qilinmaydi.");
+                    if((attr&FileAttributes.Directory)!=0){dirs.Push(path);continue;}
+                    var size=new FileInfo(path).Length;
+                    if(++files>4096||size>32L*1024*1024*1024||size>PublisherMaxBytes-bytes)
+                        throw new InvalidDataException("Paket hajmi yoki fayllar soni limitdan oshdi.");
+                    bytes+=size;
+                    if(path.EndsWith(".exe",StringComparison.Ordinal))executable=true;
+                }
+            }
+            if(!executable||bytes<1)throw new InvalidDataException("Windows EXE eksporti topilmadi.");
+            return bytes;
+        }
+
+        string ReadPublicPublisherEnvelope(string path)
+        {
+            byte[] bytes;
+            using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
+                if(stream.Length<1||stream.Length>1500000)throw new InvalidDataException("Manifest hajmi yaroqsiz.");
+                bytes=new byte[(int)stream.Length];int offset=0;
+                while(offset<bytes.Length){int n=stream.Read(bytes,offset,bytes.Length-offset);if(n==0)throw new EndOfStreamException();offset+=n;}
+            }
+            var text=new UTF8Encoding(false,true).GetString(bytes);
+            var serializer=PublisherJson();
+            var value=serializer.Deserialize<Dictionary<string,string>>(text);
+            if(value.Count!=2||!value.TryGetValue("manifest",out var raw)||!value.TryGetValue("signature",out var signature)||raw==null||signature==null||raw.Length>1400000||signature.Length>2048)
+                throw new InvalidDataException("Faqat ochiq envelope.json qabul qilinadi.");
+            var manifest=PackageFormat.Parse<PackageManifest>(Convert.FromBase64String(raw));
+            var trust=privateStaging?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SysOne","ProjectOne","Staging","product-key.json"):Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"product-key.json");
+            var verified=PackageFormat.Verify(new Envelope{manifest=raw,signature=signature},manifest.product,PackageFormat.Parse<PublicKey>(File.ReadAllBytes(trust)));
+            if(verified.runtime!="windows.exe/1"||verified.encryption!=null)throw new InvalidDataException("Faqat bepul Windows manifesti qabul qilinadi.");
+            return serializer.Serialize(new {manifest=raw,signature});
+        }
+
+        async Task NativePublisher(Dictionary<string,string> data)
+        {
+            if(!data.TryGetValue("request",out var request)||request==null||!Regex.IsMatch(request,@"\A[a-f0-9]{32}\z")
+                ||!data.TryGetValue("account",out var account)||account==null||account.Length>128
+                ||!data.TryGetValue("action",out var action)||(action!="plan"&&action!="import"))return;
+            Action<object> reply=value=>{
+                if(!DesktopClosing&&view.CoreWebView2!=null&&SameOrigin(view.Source.AbsoluteUri)&&IsShellDocument(view.Source))
+                    view.CoreWebView2.PostWebMessageAsJson(PublisherJson().Serialize(value));
+            };
+            if(publisherBusy){reply(new {kind="publisher-result",request,account,ok=false,error="Publisher amali faol."});return;}
+            publisherBusy=true;
+            try{
+                await RequirePublisher(account);
+                if(action=="plan"){
+                    string folder;
+                    using(var picker=new FolderBrowserDialog{Description="Windows eksport papkasini tanlang",ShowNewFolderButton=false}){
+                        if(picker.ShowDialog(this)!=DialogResult.OK){reply(new {kind="publisher-result",request,account,ok=true,cancelled=true});return;}
+                        folder=picker.SelectedPath;
+                    }
+                    var bytes=await Task.Run(()=>PublisherExportBytes(folder));
+                    await RequirePublisher(account);
+                    var result=PublisherJson().DeserializeObject(Encoding.UTF8.GetString(await PrivateGet("/api/v1/owner/distribution-targets/plan",16384,PublisherJson().Serialize(new {bytes}))));
+                    await RequirePublisher(account);
+                    reply(new {kind="publisher-result",request,account,ok=true,bytes,plan=result});
+                }else{
+                    string path;
+                    using(var picker=new OpenFileDialog{Title="Imzolangan ochiq manifestni tanlang",Filter="SysOne manifest (envelope.json)|envelope.json|JSON (*.json)|*.json",CheckFileExists=true,Multiselect=false}){
+                        if(picker.ShowDialog(this)!=DialogResult.OK){reply(new {kind="publisher-result",request,account,ok=true,cancelled=true});return;}
+                        path=picker.FileName;
+                    }
+                    var envelope=await Task.Run(()=>ReadPublicPublisherEnvelope(path));
+                    await RequirePublisher(account);
+                    reply(new {kind="publisher-result",request,account,ok=true,envelope});
+                }
+            }catch(Exception){reply(new {kind="publisher-result",request,account,ok=false,error="Vakolat, fayl, imzo yoki server tekshiruvi bajarilmadi."});}
+            finally{publisherBusy=false;}
+        }
+    }
+}
