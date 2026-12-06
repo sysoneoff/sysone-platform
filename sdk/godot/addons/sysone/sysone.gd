@@ -112,6 +112,18 @@ func refresh_context() -> bool:
 		connection_lost.emit()
 	return false
 
+## Absolute monotonic progress; a failed response can be safely retried.
+func report_achievement(achievement: String, progress: int = 1) -> bool:
+	if not is_connected_to_launcher() or _busy or achievement.is_empty() or achievement.length() > 96 or progress < 1 or progress > 1000000000:
+		return false
+	_busy = true
+	var generation := _generation
+	var response: Dictionary = await Transport.call(get_tree(), _port, _nonce, "achievement.report", {"achievement": achievement, "progress": progress})
+	if generation != _generation:
+		return false
+	_busy = false
+	return response.get("ok") == true
+
 func _exit_tree() -> void:
 	_generation += 1
 	if is_instance_valid(_timer) and _timer.timeout.is_connected(_heartbeat):

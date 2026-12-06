@@ -9,10 +9,13 @@ test('SDK transport is per launch, local-only and capability scoped',()=>{
  assert.match(s,/MaxRequest=4096,MaxResponse=8192,DeadlineMs=3000/);
  assert.match(s,/if\(!SameNonce\(request.nonce,nonce\)\)/);
  assert.match(s,/if\(!active\)/);
- assert.deepEqual([...s.matchAll(/case "([^"]+)":/g)].map(x=>x[1]),['hello','ping','context']);
+ assert.deepEqual([...s.matchAll(/case "([^"]+)":/g)].map(x=>x[1]),['hello','ping','context','achievement.report']);
  assert.match(h,/env\["SYSONE_SDK_NONCE"\]=sdk.Nonce/);
  assert.match(h,/sdk\?\.Dispose\(\)/);
- assert.match(w,/m.version,envelope.account\)/);
+ assert.match(w,/m.version,envelope.account,/);
+ assert.match(w,/activeAccount!=account/);
+ assert.match(w,/PrivateGet\("\/api\/v1\/game-achievements\/report"/);
+ assert.match(s,/pendingReport!=null&&!pendingReport.IsCompleted/);
  assert.doesNotMatch(s,/PrivateGet|sysone_session|HttpClient|distribution-key/);
 });
 test('old Windows conformance runner uses the current single-instance constructor',()=>{

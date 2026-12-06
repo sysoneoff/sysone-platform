@@ -71,6 +71,16 @@ class Suite
             live=false;Check(Call("context",sdk.Nonce).error=="session_closed");
         }
         Pass("Native SDK loopback context, capability validation, method allowlist and closed session");
+        int reportCalls=0;
+        var reportContext=new SdkContext{product="fixture",version="1",player="test",saveDirectory=Path.GetTempPath(),runtime="windows.exe/1"};
+        var reportRequest=new SdkRequest{v=1,id="fixture",nonce="nonce",method="achievement.report",achievement="first",progress=5};
+        Func<string,long,Task<bool>> report=(name,value)=>{reportCalls++;return Task.FromResult(name=="first"&&value==5);};
+        Check(ProductSdk.Dispatch(reportRequest,"nonce",reportContext,true,report).ok&&reportCalls==1);
+        Check(!ProductSdk.Dispatch(reportRequest,"wrong",reportContext,true,report).ok&&reportCalls==1);
+        Check(!ProductSdk.Dispatch(reportRequest,"nonce",reportContext,false,report).ok&&reportCalls==1);
+        reportRequest.progress=-1;
+        Check(!ProductSdk.Dispatch(reportRequest,"nonce",reportContext,true,report).ok&&reportCalls==1);
+        Pass("SDK achievement report is capability scoped and bounds checked");
         var codecSource = Environment.GetEnvironmentVariable("SYSONE_QA_JPEG");
         var codecTarget = Environment.GetEnvironmentVariable("SYSONE_QA_AVI");
         if (codecSource != null && codecTarget != null)

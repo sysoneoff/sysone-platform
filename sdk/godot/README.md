@@ -38,3 +38,6 @@ From repository root:
 python3 sdk/godot/tests/run.py --godot godot
 ```
 Supply the actual Godot 4 binary path with --godot if it is not on PATH. Tests launch the isolated fixture project, not your game, and exercise fragmented success, wrong reply ID, wrong product context, denied response, oversized response, closed connection, and absent/malformed environment. The opt-in editor development mode is documented but needs a separate editor test. The mock host is loopback only and uses a fresh test nonce. These tests verify client protocol behavior, not Windows embedding or real entitlement checks. Native end-to-end Windows test and integration into individual game repositories are separate.
+
+## Achievements
+After Owner defines the achievement for this product, call `var confirmed = await SysOne.report_achievement("first", 1)` when the target progress changes. A false result can be retried later with the same absolute value; not an increment. No offline queue or reward authorization. See ../../docs/platform/ACHIEVEMENTS.md.

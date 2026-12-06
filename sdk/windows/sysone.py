@@ -10,7 +10,7 @@ class SysOneError(RuntimeError):
     pass
 
 class SysOne:
-    METHODS = ("hello", "ping", "context")
+    METHODS = ("hello", "ping", "context", "achievement.report")
 
     def __init__(self):
         version = os.environ.get("SYSONE_SDK_VERSION")
@@ -21,11 +21,16 @@ class SysOne:
         self._port = int(port)
         self._nonce = nonce
 
-    def call(self, method):
+    def call(self, method, achievement=None, progress=1):
         if method not in self.METHODS:
             raise SysOneError("Unsupported SDK method")
         request_id = uuid.uuid4().hex
-        frame = json.dumps({"v": 1, "id": request_id, "nonce": self._nonce, "method": method}, separators=(",", ":")).encode("utf-8") + b"\n"
+        request = {"v": 1, "id": request_id, "nonce": self._nonce, "method": method}
+        if method == "achievement.report":
+            if not isinstance(achievement, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,95}", achievement) or type(progress) is not int or not 1 <= progress <= 1000000000:
+                raise SysOneError("Invalid achievement progress")
+            request.update(achievement=achievement, progress=progress)
+        frame = json.dumps(request, separators=(",", ":")).encode("utf-8") + b"\n"
         deadline = time.monotonic() + 4
         try:
             with socket.create_connection(("127.0.0.1", self._port), timeout=4) as connection:
@@ -63,3 +68,6 @@ class SysOne:
 
     def hello(self):
         return self.call("hello").get("methods", [])
+
+    def report_achievement(self, achievement, progress=1):
+        return self.call('achievement.report', achievement, progress)['ok']

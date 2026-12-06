@@ -281,7 +281,8 @@ namespace SysOne.ProjectOne
                 if(m.runtime=="windows.exe/1"){
                     var surface=new Panel{Dock=DockStyle.Fill,BackColor=Color.Black};productPanel.Controls.Add(surface);
                     windowsRuntime=new WindowsExeHost(surface);
-                    await windowsRuntime.Start(Path.Combine(files,m.entry),id,Path.Combine(folder,"Saves",id),m.version,envelope.account);
+                    var host=windowsRuntime;var account=envelope.account;
+                    await host.Start(Path.Combine(files,m.entry),id,Path.Combine(folder,"Saves",id),m.version,envelope.account,(achievement,progress)=>ReportAchievement(host,id,account,achievement,progress));
                     nextRuntimeMetrics=DateTime.UtcNow;exeTimer.Start();
                 }
                 else if (m.runtime == "native.canvas/1")
@@ -533,6 +534,23 @@ namespace SysOne.ProjectOne
                 File.Replace(pending, file, file + ".bak");
             else
                 File.Move(pending, file);
+        }
+
+        Task<bool> ReportAchievement(WindowsExeHost host,string product,string account,string achievement,long progress)
+        {
+            var result=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if(IsDisposed||!IsHandleCreated){result.TrySetResult(false);return result.Task;}
+            try{BeginInvoke((Action)(async()=>{
+                try{
+                    if(DesktopClosing||windowsRuntime!=host||!host.Running||activeProduct!=product||activeAccount!=account){result.TrySetResult(false);return;}
+                    var serializer=new System.Web.Script.Serialization.JavaScriptSerializer();
+                    var json=serializer.Serialize(new {product,account,achievement,progress});
+                    var bytes=await PrivateGet("/api/v1/game-achievements/report",4096,json);
+                    var reply=serializer.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(bytes));
+                    result.TrySetResult(windowsRuntime==host&&activeAccount==account&&reply.TryGetValue("accepted",out var accepted)&&accepted is bool ok&&ok);
+                }catch(Exception){result.TrySetResult(false);}
+            }));}catch(InvalidOperationException){result.TrySetResult(false);}
+            return result.Task;
         }
 
         void ExeTick(object sender,EventArgs args)

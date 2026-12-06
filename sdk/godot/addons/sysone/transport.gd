@@ -3,7 +3,7 @@ extends RefCounted
 const MAX_REQUEST := 4096
 const MAX_RESPONSE := 8192
 const TIMEOUT_MS := 4000
-const METHODS := ["hello", "ping", "context"]
+const METHODS := ["hello", "ping", "context", "achievement.report"]
 
 static func valid_hex(value: String, length: int) -> bool:
 	if value.length() != length:
@@ -33,11 +33,15 @@ static func parse_reply(raw: PackedByteArray, request_id: String) -> Dictionary:
 		return {"ok": false, "error": "request_rejected"}
 	return reply
 
-static func call(tree: SceneTree, port: int, nonce: String, method: String) -> Dictionary:
+static func call(tree: SceneTree, port: int, nonce: String, method: String, payload: Dictionary = {}) -> Dictionary:
 	if port < 1 or port > 65535 or not valid_hex(nonce, 64) or not method in METHODS:
 		return {"ok": false, "error": "invalid_request"}
 	var request_id := Crypto.new().generate_random_bytes(16).hex_encode()
-	var frame := (JSON.stringify({"v": 1, "id": request_id, "nonce": nonce, "method": method}) + "\n").to_utf8_buffer()
+	var request := {"v": 1, "id": request_id, "nonce": nonce, "method": method}
+	if method == "achievement.report":
+		request["achievement"] = payload.get("achievement", "")
+		request["progress"] = payload.get("progress", 0)
+	var frame := (JSON.stringify(request) + "\n").to_utf8_buffer()
 	if frame.size() > MAX_REQUEST:
 		return {"ok": false, "error": "request_too_large"}
 	var peer := StreamPeerTCP.new()
