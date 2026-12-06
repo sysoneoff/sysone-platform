@@ -566,7 +566,7 @@ textarea {
   --muted: #e4efff !important;
   --focus: #ffe077 !important;
 }
-.reduced * {
+.reduced *, .reduced *::before, .reduced *::after {
   transition: none !important;
   animation: none !important;
 }
@@ -577,8 +577,7 @@ textarea {
   overflow: hidden;
   clip-path: inset(50%);
 }
-@media (prefers-reduced-motion: reduce) {
-  * {
+@media(prefers-reduced-motion:reduce){body:not([data-motion-mode="full"]) *{
     transition: none !important;
     animation: none !important;
   }
@@ -845,7 +844,7 @@ body[data-route="home"] footer {justify-content:flex-end;padding-block:.25em .9e
 .roundProfile:focus-visible {outline-offset:8px}
 @media(max-width:650px){.consoleRow{--portrait-w:clamp(82px,24vw,125px)}.selectionSummary>span{display:none}.selectionSummary{justify-content:flex-end}.consoleRow .selectedTitle{font-size:1.1rem}body[data-route="home"] .topProfile .label{display:none}}
 @media(max-height:520px){.consoleRow{--portrait-w:clamp(68px,11vw,116px)}.consoleRow .rail-mask{padding-top:calc(var(--portrait-h)*.15 + 4px)}.selectionSummary{min-height:0}.entryScreen{gap:12px}}
-@media(prefers-reduced-motion:reduce){.continueOrb::after{animation:none}}
+@media(prefers-reduced-motion:reduce){body:not([data-motion-mode="full"]) .continueOrb::after{animation:none}}
 .reduced .continueOrb::after{animation:none}
 
 .consoleEmpty {margin:0 clamp(16px,18vw,300px) clamp(32px,12vh,130px);max-width:640px;animation:consoleEnter 300ms ease both}
@@ -930,7 +929,7 @@ main.welcomePage {padding:0;overflow:hidden;scrollbar-gutter:auto}
 .continueOrb img {width:var(--entry-logo);height:var(--entry-logo)}
 .entryScreen:not(.profilesScreen) .entryPrompt {position:absolute;left:0;right:0;bottom:calc(50% + var(--entry-orb)/2 + 24px);padding-inline:14px}
 .entryScreen:not(.profilesScreen) .entryHint {position:absolute;left:0;right:0;top:calc(50% + var(--entry-orb)/2 + 20px)}
-@media(prefers-reduced-motion:reduce){#boot img {opacity:1}}
+@media(prefers-reduced-motion:reduce){body:not([data-motion-mode="full"]) #boot img{opacity:1}}
 .reduced #boot img {opacity:1}
 
 /* Centered authentication surface; preserve the animated console scene. */
@@ -959,7 +958,7 @@ main.authPage {display:grid;justify-items:center;align-items:safe center;padding
 .authLegal a {color:inherit;text-underline-offset:3px}
 .authMessage {border:1px solid #e3b96f55;background:#d2a15317;color:#ffe6b5;padding:10px 12px;border-radius:9px;font-size:12px;line-height:1.5;text-align:left;margin:0;overflow-wrap:anywhere}
 @media(max-width:420px){.authPanel{padding:22px 18px;gap:12px;border-radius:16px}.authProvider{font-size:13px}}
-@media(prefers-reduced-motion:reduce){.authPanel{animation:none}.authPanel a.authProvider{transition:none}}
+@media(prefers-reduced-motion:reduce){body:not([data-motion-mode="full"]) .authPanel{animation:none}body:not([data-motion-mode="full"]) .authPanel a.authProvider{transition:none}}
 .reduced .authPanel{animation:none}
 
 /* ABYSS — monochrome, softly moving underwater light. No video, WebGL or remote assets.
@@ -1004,8 +1003,7 @@ body[data-route="signin"] #wall {background-image:radial-gradient(ellipse at 73%
 body[data-route="signin"] #wall::before,body[data-route="signin"] #wall::after {display:block}
 body[data-route="signin"] #wall .wallScene,body[data-route="signin"] #particles {display:none}
 body[data-scene-paused="true"] #wall::before,body[data-scene-paused="true"] #wall::after {animation-play-state:paused}
-@media(prefers-reduced-motion:reduce) {
-  #wall::before,#wall::after {animation:none}
+@media(prefers-reduced-motion:reduce){body:not([data-motion-mode="full"]) #wall::before,body:not([data-motion-mode="full"]) #wall::after{animation:none}
 }
 body.reduced #wall::before,body.reduced #wall::after {animation:none}
 body.contrast #wall::before,body.contrast #wall::after {opacity:.3;animation:none}
@@ -1103,7 +1101,7 @@ main.authPage {padding:22px 16px;color:#f7f7f8}
 .runtimeDockTools{position:absolute;right:12px;top:12px;display:flex;gap:8px}
 .runtimeDockTools button{background:#151518ed;color:white;border:1px solid #ffffff38}
 @media(max-width:600px){#commandDock{width:calc(100vw - 16px);bottom:8px;padding:15px 13px 12px;border-radius:20px}.dockPanel{padding:14px;gap:12px;margin-top:14px}.dockPanelIcon{width:42px;height:42px;border-radius:12px}.dockPanel h3{font-size:19px}.dockPanelIcon .glyph{width:24px;height:24px}.dockRail{gap:4px}#commandDock .dockItem{width:72px;height:68px}.dockFooter{font-size:10px}}
-@media(prefers-reduced-motion:reduce){#commandDock[open],#commandDock::backdrop{animation:none}#commandDock .dockItem{transition:none}}
+@media(prefers-reduced-motion:reduce){body:not([data-motion-mode="full"]) #commandDock[open],body:not([data-motion-mode="full"]) #commandDock::backdrop{animation:none}body:not([data-motion-mode="full"]) #commandDock .dockItem{transition:none}}
 body.reduced #commandDock[open],body.reduced #commandDock::backdrop{animation:none}
 
 /* ABYSS settings: actual local effect controls and responsive navigation. */
@@ -1216,7 +1214,7 @@ body[data-route="settings"] .settingsPage .pane{width:100%;max-width:1360px;marg
 body[data-route="settings"] .settingsSidebar,body[data-route="settings"] .settingsContent{background:linear-gradient(145deg,#242426ce,#101013ec)}
 body[data-route="settings"] .workspace footer:not([hidden]){max-width:1500px;width:100%;margin:0 auto}
 @media(max-width:650px){#commandDock{width:calc(100vw - 16px);padding:12px 10px 8px;bottom:8px;border-radius:18px}#commandDock .dockRailWrap{grid-template-columns:28px minmax(0,1fr) 28px;gap:3px}#commandDock .dockRailArrow{width:28px}#commandDock .dockItem{width:48px;height:48px;flex-basis:48px}#commandDock .dockRail{padding-inline:10px;gap:6px}#commandDock .dockPanel{padding:10px}#commandDock .dockCaption{font-size:12px}}
-@media(prefers-reduced-motion:reduce){#commandDock[open].dockClosing,#commandDock.dockClosing::backdrop{animation:none}#commandDock .dockQuickToggle input::before{transition:none}}
+@media(prefers-reduced-motion:reduce){body:not([data-motion-mode="full"]) #commandDock[open].dockClosing,body:not([data-motion-mode="full"]) #commandDock.dockClosing::backdrop{animation:none}body:not([data-motion-mode="full"]) #commandDock .dockQuickToggle input::before{transition:none}}
 body.reduced #commandDock[open].dockClosing,body.reduced #commandDock.dockClosing::backdrop{animation:none}
 
 /* Native Owner Studio; no legacy shell dependency. */
@@ -1330,7 +1328,7 @@ main.storePage,main.storeDetailPage{padding-top:12px}
 .storeProductPage .productMediaView:empty{display:none}
 @media(min-width:1500px){.storeGrid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}}
 @media(max-width:650px){.storeShell,.storeProductPage{gap:16px}.storeGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.storeFilters input{width:100%;flex-basis:100%}.storeHeroText,.storeProductHeroText{padding:20px}.storeHeroBody,.storeProductHero{min-height:300px}.storeArt-hero::after{background:linear-gradient(0deg,#08080af2,#08080a50)}.storeCategories button{padding:8px 14px}.storeCardInfo{padding:9px}}
-@media(prefers-reduced-motion:reduce){.storeCard{transition:none}.storeCard:hover,.storeCard:focus-visible{transform:none}}
+@media(prefers-reduced-motion:reduce){body:not([data-motion-mode="full"]) .storeCard{transition:none}body:not([data-motion-mode="full"]) .storeCard:hover,body:not([data-motion-mode="full"]) .storeCard:focus-visible{transform:none}}
 
 /* Download Manager: account-bound native queue, no browser payload transfer. */
 .downloadsPage .pane{max-width:1250px;width:100%;margin:auto;padding:0;background:transparent;border:0}
@@ -1341,7 +1339,7 @@ main.storePage,main.storeDetailPage{padding-top:12px}
 
 .routePending:not([hidden]){display:flex;justify-content:center;align-items:center;gap:10px;min-height:100px;color:var(--muted);font-size:.88em}
 .routePending[hidden]{display:none!important}.routeSpinner{width:16px;height:16px;border:2px solid #ffffff24;border-top-color:var(--accent);border-radius:50%;animation:routeSpin .75s linear infinite}
-@keyframes routeSpin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.routeSpinner{animation:none}}
+@keyframes routeSpin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){body:not([data-motion-mode="full"]) .routeSpinner{animation:none}}
 
 /* Welcome: one clean circular control. Avoid transparent overlapping animated
    layers and transform-based centering around the original brand mark. */
@@ -1524,3 +1522,6 @@ body[data-section-screen="true"] #page.ownerVerificationPage>.pane{
 }
 body[data-quality="eco"] .ownerVerification{backdrop-filter:none;-webkit-backdrop-filter:none}
 @media(max-width:480px){.ownerVerification{padding:22px 16px;border-radius:20px;gap:10px}}
+
+/* Account-level reduction remains authoritative even in explicit full motion. */
+body.reduced .storeCard:hover,body.reduced .storeCard:focus-visible{transform:none}

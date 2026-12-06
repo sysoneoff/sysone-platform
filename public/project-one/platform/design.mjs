@@ -1,7 +1,7 @@
 import {mediaUrl} from './product-media.mjs';
 import { ASSETS, DEFAULT, validate } from '../model.mjs';
 import { $, state, el } from './ui.mjs';
-import {devicePrefs} from './settings-prefs.mjs';
+import {devicePrefs,motionReduced} from './settings-prefs.mjs';
 export function asset(ref) {
   if (typeof ref !== 'string') return '';
   if (/^media:[a-f0-9]{64}$/.test(ref))
@@ -90,8 +90,7 @@ export async function loadDesign() {
 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function reducedMotion() {
-  return matchMedia('(prefers-reduced-motion: reduce)').matches ||
-    localStorage.getItem('so-motion') === '1' || document.body.classList.contains('reduced');
+  return motionReduced();
 }
 export function bootPlan(record, reduced, seen) {
   const edition = record?.revision > 0 ? record : baseEdition();

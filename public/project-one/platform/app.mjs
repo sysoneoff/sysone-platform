@@ -24,7 +24,7 @@ import { boot, loadDesign, loadLocalDesign, asset, showWallpaper, updateNativeIc
 import { screen, detail, stopMusic } from './screens.mjs';
 import { owner } from './owner.mjs';
 import { cue } from './sound.mjs';
-import {devicePrefs,applyDevicePrefs,setAdaptiveQuality} from './settings-prefs.mjs';
+import {devicePrefs,applyDevicePrefs,setAdaptiveQuality,motionReduced} from './settings-prefs.mjs';
 import {startAdaptivePerformance} from './adaptive-performance.mjs';
 import {routeSnapshot,recordRoute,previousRoute,railIndex} from './navigation.mjs';
 import { toggleDock, closeDock, dockOpen, dockShortcut, moveDock } from './command-dock.mjs';
@@ -93,8 +93,7 @@ document.addEventListener('sysone:control-center',center);
 const shellSelector = '[data-shell-key]';
 let shellAnimations = [];
 function shellReduced() {
-  return matchMedia('(prefers-reduced-motion: reduce)').matches ||
-    document.body.classList.contains('reduced') || document.body.dataset.quality==='eco' || localStorage.getItem('so-motion') === '1';
+  return motionReduced() || document.body.dataset.quality==='eco';
 }
 function shellSnapshot() {
   return new Map([...document.querySelectorAll(shellSelector)].map(n=>[n.dataset.shellKey,n.getBoundingClientRect()]));

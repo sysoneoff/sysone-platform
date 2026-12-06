@@ -1,3 +1,4 @@
+import {motionReduced} from './settings-prefs.mjs';
 // Device-local policy: no GPU fingerprinting, telemetry or automatic game settings.
 export function initialQuality(hints={}){
  return (Number.isFinite(hints.cores)&&hints.cores>0&&hints.cores<=2)||(Number.isFinite(hints.memory)&&hints.memory>0&&hints.memory<=2)?'eco':'balanced';
@@ -24,7 +25,7 @@ export function startAdaptivePerformance({prefs,apply}){
  let timer=0,raf=0,epoch=0,active=false;
  const ceiling=initialQuality({cores:navigator.hardwareConcurrency,memory:navigator.deviceMemory});
  let policy={quality:ceiling,bad:0,good:0};
- const eligible=()=>prefs().quality==='auto'&&!document.hidden&&!document.body.classList.contains('booting')&&!document.body.classList.contains('reduced')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!document.querySelector('#productRuntime');
+ const eligible=()=>prefs().quality==='auto'&&!document.hidden&&!document.body.classList.contains('booting')&&!motionReduced()&&!document.querySelector('#productRuntime');
  function cancel(){epoch++;clearTimeout(timer);if(raf)cancelAnimationFrame(raf);timer=raf=0;}
  function schedule(){if(!eligible()||ceiling==='eco')return;timer=setTimeout(sample,12000);}
  function sample(){

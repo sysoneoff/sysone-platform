@@ -1,5 +1,5 @@
 import { $, state, el, btn, glyph, tr, api, fmt,changePreferences } from './ui.mjs';
-import {devicePrefs,isDockKey,saveDevicePrefs,PRESETS} from './settings-prefs.mjs';
+import {devicePrefs,isDockKey,saveDevicePrefs,PRESETS,motionReduced} from './settings-prefs.mjs';
 import { cue } from './sound.mjs';
 export function dockShortcut(e,shortcut='F8') {return isDockKey(e,shortcut);}
 export function dockMove(index,delta,count){return count>0?(index+delta+count)%count:0;}
@@ -35,7 +35,7 @@ const word=k=>copy[state.locale]?.[k]||copy.uz[k]||tr(k);
 const desc=k=>descriptions[state.locale]?.[k]||descriptions.uz[k]||word(k);
 const signed=()=>Boolean(state.me?.profile);
 const runtime=()=>Boolean($('#productRuntime'));
-const reduced=()=>document.body.classList.contains('reduced')||matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced=motionReduced;
 export const dockOpen=()=>Boolean(dialog?.open);
 function action(label,fn,attrs={}){
  return btn(label,async()=>{if(closing)return;try{await fn();}catch{if(dockOpen())status.textContent=word('failed');}},{class:'dockAction',...attrs});

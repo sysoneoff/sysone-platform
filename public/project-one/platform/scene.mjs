@@ -1,3 +1,4 @@
+import {motionReduced} from './settings-prefs.mjs';
 // A single lightweight, original SysOne particle scene; no remote media or GPU shaders.
 export function carouselOffset(viewport, cardWidth, cardLeft) {
   const anchor = Math.max(12, Math.min(viewport * .18, viewport - cardWidth - 12));
@@ -50,8 +51,7 @@ export function startScene(canvas) {
     ctx.globalAlpha = 1;
   }
   function reduced() {
-    return motion.matches || document.body.classList.contains('reduced') ||
-      localStorage.getItem('so-motion') === '1';
+    return motionReduced();
   }
   function pausedScene() {
     return document.hidden || document.body.classList.contains('booting') || !!document.querySelector('#productRuntime');
@@ -85,6 +85,7 @@ export function startScene(canvas) {
   }
   window.addEventListener('resize',requestSync);
   document.addEventListener('visibilitychange',requestSync);
+  document.addEventListener('sysone:device-settings',requestSync);
   motion.addEventListener('change',requestSync);
   new MutationObserver(requestSync).observe(document.body,{attributes:true,attributeFilter:['class','data-route','data-particles','data-particle-fps','data-quality'],childList:true});
   sync();
