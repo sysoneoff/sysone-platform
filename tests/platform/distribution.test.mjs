@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {pack} from '../../tools/platform/sign-package.mjs';
 import {validatePackage,catalog} from '../../tools/platform/catalog.mjs';
-import {assetTag,assetUrls,directSpec,checkShards} from '../../tools/platform/distribution.mjs';
+import {assetTag,assetUrls,directSpec,checkShards,selectTarget} from '../../tools/platform/distribution.mjs';
 test('per-product GitHub release targets, signed manifest and no package upload to backend',async()=>{
  const dir=await mkdtemp(path.join(tmpdir(),'so-direct-'));
  try{
@@ -30,4 +30,12 @@ test('per-product GitHub release targets, signed manifest and no package upload 
  assert.equal(result.account,'owner');assert.equal(result.manifest,envelope.manifest);
  await assert.rejects(catalog({...base,user:null,path:'distribution/game-a',method:'GET'}),/login_required/);
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('capacity policy selects shared or empty dedicated targets, never an occupied dedicated target',()=>{
+ const policy={dedicatedAtBytes:8,targets:[{repository:'sysoneoff/shared',capacityBytes:10,usedBytes:5,products:1,dedicated:false},{repository:'sysoneoff/busy',capacityBytes:99,usedBytes:10,products:1,dedicated:true},{repository:'sysoneoff/empty',capacityBytes:30,usedBytes:0,products:0,dedicated:true}]};
+ assert.equal(selectTarget(4,policy).repository,'sysoneoff/shared');
+ assert.equal(selectTarget(9,policy).repository,'sysoneoff/empty');
+ assert.equal(selectTarget(6,policy),null);
+ assert.equal(selectTarget(31,policy),null);
 });

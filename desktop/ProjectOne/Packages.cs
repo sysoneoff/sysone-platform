@@ -279,6 +279,38 @@ namespace SysOne.ProjectOne
                 if (rebuild)
                 {
                     long total=manifest.files.Sum(f=>f.bytes), done=0;
+                    bool direct=manifest.runtime=="windows.exe/1";
+                    if(direct){
+                        var unique=manifest.files.SelectMany(f=>f.chunks).GroupBy(ch=>ch.sha256).Select(g=>g.First()).ToArray();
+                        long missing=0;
+                        foreach(var part in unique){
+                            cancellation.ThrowIfCancellationRequested();
+                            var cached=Path.Combine(chunks,part.sha256);
+                            if(!File.Exists(cached)||new FileInfo(cached).Length!=part.bytes)missing+=part.bytes;
+                        }
+                        var drive=new DriveInfo(Path.GetPathRoot(folder));
+                        if(drive.AvailableFreeSpace<total+missing+64L*1024*1024)
+                            throw new IOException("Diskda o‘rnatish va yuklash keshi uchun yetarli joy yo‘q.");
+                        long available=0,downloadTotal=unique.Sum(ch=>(long)ch.bytes);
+                        // Up to three simultaneous direct downloads; verified chunks survive pause and interruption.
+                        for(int i=0;i<unique.Length;i+=3){
+                            cancellation.ThrowIfCancellationRequested();
+                            await Task.WhenAll(unique.Skip(i).Take(3).Select(async part=>{
+                                var cached=Path.Combine(chunks,part.sha256);
+                                byte[] bytes=null;
+                                if(File.Exists(cached)&&new FileInfo(cached).Length==part.bytes)bytes=File.ReadAllBytes(cached);
+                                if(bytes==null||PackageFormat.Digest(bytes)!=part.sha256){
+                                    bytes=await download(part.sha256);
+                                    if(bytes==null||bytes.Length!=part.bytes||PackageFormat.Digest(bytes)!=part.sha256)throw new InvalidDataException("Yuklangan bo‘lak buzilgan.");
+                                    var temp=cached+"."+Guid.NewGuid().ToString("N")+".tmp";
+                                    try{File.WriteAllBytes(temp,bytes);if(File.Exists(cached))File.Delete(cached);File.Move(temp,cached);}
+                                    finally{if(File.Exists(temp))File.Delete(temp);}
+                                }
+                                long count=System.Threading.Interlocked.Add(ref available,part.bytes);
+                                progress?.Invoke(count,downloadTotal);
+                            }));
+                        }
+                    }
                     var stage = Path.Combine(folder, "install-" + Guid.NewGuid().ToString("N"));
                     Directory.CreateDirectory(stage);
                     try
@@ -316,7 +348,7 @@ namespace SysOne.ProjectOne
                                         File.WriteAllBytes(cached, bytes);
                                     }
                                     output.Write(bytes, 0, bytes.Length);
-                                    done+=bytes.Length; progress?.Invoke(done,total);
+                                    done+=bytes.Length; if(!direct)progress?.Invoke(done,total);
                                 }
                             CheckFile(name, file);
                         }

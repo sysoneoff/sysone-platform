@@ -192,10 +192,21 @@ namespace SysOne.ProjectOne
                     if(manifest.runtime=="windows.exe/1"){
                         downloadingProduct=id;downloadCancel=new System.Threading.CancellationTokenSource();
                         try{
-                            using(var source=new DirectDownload(manifest))
-                                await store.Install(id,envelope,h=>source.Get(h,downloadCancel.Token),downloadCancel.Token,(done,total)=>{
-                                    if(!IsDisposed && SameOrigin(view.Source.AbsoluteUri))view.CoreWebView2.PostWebMessageAsJson(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new {kind="download-progress",product=id,done,total}));
-                                });
+                            var token=downloadCancel.Token;
+                            int lastProgress=-1;
+                            await Task.Run(async()=>{
+                                using(var source=new DirectDownload(manifest))
+                                    await store.Install(id,envelope,h=>source.Get(h,token),token,(done,total)=>{
+                                        if(total<=0)return;
+                                        var percent=(int)(done*100/total);
+                                        int previous;
+                                        do{previous=System.Threading.Volatile.Read(ref lastProgress);if(percent<=previous)return;}
+                                        while(System.Threading.Interlocked.CompareExchange(ref lastProgress,percent,previous)!=previous);
+                                        if(!IsDisposed&&IsHandleCreated)BeginInvoke((Action)(()=>{
+                                            if(!IsDisposed&&SameOrigin(view.Source.AbsoluteUri))view.CoreWebView2.PostWebMessageAsJson(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new {kind="download-progress",product=id,done,total}));
+                                        }));
+                                    });
+                            });
                         }catch(OperationCanceledException){throw new InvalidOperationException("Yuklama pauzada. Qayta o‘rnatish orqali davom ettiring.");}
                         finally{downloadCancel.Dispose();downloadCancel=null;downloadingProduct=null;}
                     }else await store.Install(id,envelope,h=>PrivateGet("/api/v1/packages/"+id+"/objects/"+h,1048576));

@@ -20,3 +20,16 @@ export function checkShards(chunks){
  for(const digest of chunks.keys()){const shard=digest[0];counts.set(shard,(counts.get(shard)||0)+1);if(counts.get(shard)>1000)throw Error('distribution_shard_limit');}
  return counts;
 }
+
+/** Local publisher policy: capacity is operator-supplied, never a claim about GitHub quotas. */
+export function selectTarget(bytes,policy){
+ if(!Number.isSafeInteger(bytes)||bytes<1||bytes>DIRECT_TOTAL||!policy||!Number.isSafeInteger(policy.dedicatedAtBytes)||policy.dedicatedAtBytes<1||!Array.isArray(policy.targets))throw Error('invalid_distribution_policy');
+ const large=bytes>=policy.dedicatedAtBytes;
+ const valid=policy.targets.map(t=>{
+   directSpec({provider:'github-releases',repositories:[t.repository]});
+   if(!Number.isSafeInteger(t.capacityBytes)||!Number.isSafeInteger(t.usedBytes)||t.usedBytes<0||t.capacityBytes<t.usedBytes||!Number.isInteger(t.products)||t.products<0||typeof t.dedicated!=='boolean')throw Error('invalid_distribution_target');
+   return t;
+ }).filter(t=>t.dedicated===large&&(!large||t.products===0)&&t.capacityBytes-t.usedBytes>=bytes)
+   .sort((a,b)=>(a.capacityBytes-a.usedBytes)-(b.capacityBytes-b.usedBytes)||a.repository.localeCompare(b.repository));
+ return valid.length?{repository:valid[0].repository,dedicated:large,bytes,remainingBytes:valid[0].capacityBytes-valid[0].usedBytes-bytes}:null;
+}

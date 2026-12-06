@@ -1,0 +1,19 @@
+{
+  "dedicatedAtBytes": 8589934592,
+  "targets": [
+    {
+      "repository": "sysoneoff/sysone-dist-small",
+      "capacityBytes": 8589934592,
+      "usedBytes": 0,
+      "products": 0,
+      "dedicated": false
+    },
+    {
+      "repository": "sysoneoff/sysone-dist-million-pieces",
+      "capacityBytes": 68719476736,
+      "usedBytes": 0,
+      "products": 0,
+      "dedicated": true
+    }
+  ]
+}

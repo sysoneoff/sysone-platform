@@ -1,12 +1,18 @@
 import {pack} from './sign-package.mjs';
-import {assetTag, DIRECT_RUNTIME, directSpec} from './distribution.mjs';
+import {assetTag, DIRECT_RUNTIME, directSpec, selectTarget} from './distribution.mjs';
 import {readFile, readdir, mkdir, lstat, realpath} from 'node:fs/promises';
 import {createHash,createPublicKey,verify} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import path from 'node:path';
 const [action,...args]=process.argv.slice(2);
 const gh=(args)=>execFileSync('gh',args,{stdio:['ignore','pipe','inherit'],encoding:'utf8'}).trim();
-if(action==='prepare'){
+if(action==='plan'){
+ const [source,policyFile]=args;if(!policyFile)throw Error('plan SOURCE POLICY_JSON');
+ async function bytes(dir){let count=0;for(const name of await readdir(dir)){const file=path.join(dir,name),stat=await lstat(file);if(stat.isDirectory())count+=await bytes(file);else if(stat.isFile())count+=stat.size;else throw Error('Only regular files and directories allowed');}return count;}
+ const total=await bytes(await realpath(source)),policy=JSON.parse(await readFile(policyFile,'utf8'));
+ const selected=selectTarget(total,policy);
+ console.log(JSON.stringify(selected||{bytes:total,action:'new_repository_required'},null,2));
+}else if(action==='prepare'){
  const [product,version,entry,source,output,keyFile,...repositories]=args;
  if(!keyFile||!repositories.length)throw Error('prepare PRODUCT VERSION ENTRY SOURCE OUTPUT PRIVATE_PEM OWNER/REPO [MIRROR...]');
  const src=await realpath(source),out=path.resolve(output);
@@ -49,4 +55,4 @@ if(action==='prepare'){
  // Publish only once every selected storage target has all required parts.
  for(const repo of repositories)for(const tag of groups.keys())gh(['release','edit',tag,'--repo',repo,'--draft=false']);
  console.log('All selected release targets published. Register envelope.json in Owner Center.');
-}else throw Error('Usage: prepare | upload');
+}else throw Error('Usage: plan | prepare | upload');

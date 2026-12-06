@@ -21,11 +21,13 @@ namespace SysOne.ProjectOne
                 for(int retry=0;retry<2;retry++)
                 {
                     token.ThrowIfCancellationRequested();
+                    using(var attempt=CancellationTokenSource.CreateLinkedTokenSource(token))
                     try {
+                        attempt.CancelAfter(TimeSpan.FromMinutes(5));
                         var uri=new Uri("https://github.com/"+repo+"/releases/download/"+manifest.product+"-"+manifest.version+"-p"+hash[0]+"/"+hash);
                         for(int redirects=0;redirects<5;redirects++){
                             using(var request=new HttpRequestMessage(HttpMethod.Get,uri))
-                            using(var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token)){
+                            using(var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,attempt.Token)){
                                 int status=(int)response.StatusCode;
                                 if(status>=300&&status<400){
                                     var next=response.Headers.Location;
@@ -39,7 +41,7 @@ namespace SysOne.ProjectOne
                                 using(var stream=await response.Content.ReadAsStreamAsync())
                                 using(var data=new MemoryStream(expected.bytes)){
                                     byte[] buffer=new byte[65536];int n;
-                                    while((n=await stream.ReadAsync(buffer,0,buffer.Length,token))>0){
+                                    while((n=await stream.ReadAsync(buffer,0,buffer.Length,attempt.Token))>0){
                                         if(data.Length+n>expected.bytes)throw new InvalidDataException("Bo‘lak hajmi limitdan oshdi.");
                                         data.Write(buffer,0,n);
                                     }
@@ -50,7 +52,7 @@ namespace SysOne.ProjectOne
                             }
                         }
                     }catch(OperationCanceledException){token.ThrowIfCancellationRequested();}
-                     catch(HttpRequestException){} catch(IOException){}
+                     catch(HttpRequestException){} catch(InvalidDataException){} catch(IOException){}
                     await Task.Delay(300,token);
                 }
             throw new IOException("Yuklash serverlari javob bermadi yoki fayl buzilgan. Davom ettirishni qayta bosing.");
