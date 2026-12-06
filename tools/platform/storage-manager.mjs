@@ -45,10 +45,10 @@ export async function storageManager(c){
  if(path===base&&method==='GET'){
   await limit(db,'server-storage:'+c.user.id,6,60);
   const [provider,pools,assignments,distribution]=await Promise.all([cloudflareMetrics(c.config),
-   db.all('SELECT s.*,COALESCE((SELECT SUM(a.reserved_bytes) FROM so_save_assignments a WHERE a.pool=s.pool),0) AS reserved FROM so_save_pools s ORDER BY s.pool LIMIT 100'),
-   db.all('SELECT a.*,p.name FROM so_save_assignments a JOIN products p ON p.id=a.product ORDER BY a.product LIMIT 500'),
+   db.all('SELECT s.*,COALESCE((SELECT SUM(a.reserved_bytes) FROM so_save_assignments a WHERE a.pool=s.pool),0) AS reserved,COALESCE((SELECT SUM(v.stored_bytes) FROM so_save_versions v WHERE v.pool=s.pool),0) AS accounted FROM so_save_pools s ORDER BY s.pool LIMIT 100'),
+   db.all('SELECT a.*,p.name,COALESCE((SELECT SUM(v.stored_bytes) FROM so_save_versions v WHERE v.product=a.product),0) AS accounted FROM so_save_assignments a JOIN products p ON p.id=a.product ORDER BY a.product LIMIT 500'),
    db.all('SELECT repository,label,capacity_bytes,used_bytes,products,enabled FROM so_distribution_targets ORDER BY repository LIMIT 100')]);
-  return {provider,pools,assignments,distribution,budget:SAVE_BUDGET,limits:{d1:FREE_D1,account:FREE_ACCOUNT,r2:FREE_R2},saveWritesEnabled:false};
+  return {provider,pools,assignments,distribution,budget:SAVE_BUDGET,limits:{d1:FREE_D1,account:FREE_ACCOUNT,r2:FREE_R2},saveWritesEnabled:!!c.config.gameSavesEnabled};
  }
  if(method!=='POST')fail(405,'method_not_allowed');
  if(path===base+'/pool'){

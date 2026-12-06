@@ -15,6 +15,7 @@ import { community } from './community.mjs';
 import {gameAchievements} from './game-achievements.mjs';
 import { storage } from './storage.mjs';
 import {storageManager} from './storage-manager.mjs';
+import {cloudSaves,poolEndpoints} from './cloud-saves.mjs';
 const routes = [
   desktopAuth,
   identity,
@@ -22,6 +23,7 @@ const routes = [
   consent,
   ownerOverview,
   storageManager,
+  cloudSaves,
   distributionManager,
   catalog,
   external,
@@ -47,6 +49,8 @@ export function configuration(env) {
     ownerId: env.SYSONE_DESIGN_OWNER_ID,
     factorKey: env.SYSONE_FACTOR_KEY,
     cloudKey: env.SYSONE_CLOUD_KEY,
+    gameSavesEnabled: env.SYSONE_GAME_SAVES_ENABLED==='1',
+    saveEndpoints: poolEndpoints(env.SYSONE_SAVE_ENDPOINTS),
     storageAccount: env.SYSONE_STORAGE_ACCOUNT,
     storageReadToken: env.SYSONE_STORAGE_READ_TOKEN,
     distributionKey: env.SYSONE_DISTRIBUTION_KEY,
