@@ -1,3 +1,4 @@
+import {launcherDownloadButton} from './launcher-download.mjs';
 import {desktopSignIn,desktopOAuthProvider} from './desktop-oauth.mjs';
 import {downloadPage,downloadCommand} from './downloads.mjs';
 import {storePage,productHero,offlineNotice} from './store.mjs';
@@ -52,6 +53,7 @@ async function productDetail(p, go, offline=null) {
       }),
     );
   }
+  if(!host&&p.runtime==='windows.exe/1'){const download=launcherDownloadButton();if(download)actions.push(download);}
   if (!owned && Number.isInteger(p.price))
     actions.push(
       yes(

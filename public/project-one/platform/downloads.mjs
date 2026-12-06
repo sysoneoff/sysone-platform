@@ -1,3 +1,4 @@
+import {launcherDownloadPanel} from './launcher-download.mjs';
 import {state,el,btn,empty,notify} from './ui.mjs';
 const host=()=>globalThis.window?.chrome?.webview;
 const names={queued:'Navbatda',running:'Yuklanmoqda',paused:'Pauzada',completed:'Tugallangan',failed:'Xatolik',cancelled:'Bekor qilingan'};
@@ -14,8 +15,8 @@ export function receiveDownload(d){
  snapshot=d;document.dispatchEvent(new CustomEvent('sysone:downloads'));return true;
 }
 export function downloadPage(go){
+ if(!host())return launcherDownloadPanel();
  if(!state.me?.profile)return empty('Hisobga kirish kerak','Yuklamalar Windows Launcher va akkauntingizga bog‘langan.',btn('Hisobga kirish',()=>go('signin')));
- if(!host())return empty('Windows Launcher kerak','Brauzer Windows paketlarini o‘rnata olmaydi.',btn('Kutubxona',()=>go('library')));
  const root=el('section',{class:'downloadManager'}),account=state.me.profile.id;
  const disk=el('p',{class:'muted'}),overview=el('div',{class:'downloadOverview'}),rows=el('div',{class:'downloadRows'}),status=el('p',{class:'muted',role:'status'},'Launcher ma’lumotlari so‘ralmoqda…');
  root.append(el('div',{class:'downloadHead'},el('div',{},el('span',{class:'eyebrow'},'SYSONE'),el('h1',{},'Download Manager')),btn('Kutubxona',()=>go('library'))),el('div',{class:'downloadDisk'},el('h2',{},'Saqlash joyi'),disk,btn('Disk / papkani tanlash',()=>host().postMessage({kind:'storage'}))),overview,el('div',{class:'downloadActions'},btn('Barchasini pauza qilish',()=>downloadCommand('pause-all')),btn('Yakunlangan tarixni tozalash',()=>downloadCommand('clear')),btn('Yangilash',()=>downloadCommand('snapshot'))),status,rows);

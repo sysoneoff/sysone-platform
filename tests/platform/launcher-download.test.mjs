@@ -1,0 +1,5 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {releaseInfo} from '../../public/project-one/platform/launcher-download.mjs';
+const now=1800000000,m={schema:1,channel:'stable',version:'1.0.4',repository:'sysoneoff/launcher-releases',bytes:100,sha256:'a'.repeat(64),issued:now,expires:now+3600};
+test('bounded release metadata and derived URL',()=>{assert.equal(releaseInfo(m,now).url,'https://github.com/sysoneoff/launcher-releases/releases/download/launcher-v1.0.4/SysOneSetup.exe');for(const patch of [{repository:'evil.example/a/b'},{version:'../x'},{expires:now},{bytes:0},{channel:'test'},{sha256:'bad'}])assert.throws(()=>releaseInfo({...m,...patch},now));});

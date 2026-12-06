@@ -1,3 +1,4 @@
+import {launcherDownloadButton,welcomeDownloadOffer} from './launcher-download.mjs';
 import {receiveDownload} from './downloads.mjs';
 import {readMedia} from './product-media.mjs';
 import {
@@ -136,6 +137,7 @@ function shell(name) {
     document.querySelector('header > .topProfile')?.remove();
     t.replaceChildren(
       ...(state.me?.localStaging ? [el('span',{class:'stageName'},'Mahalliy sinov')] : []),
+      ...[launcherDownloadButton({compact:true,attrs:{'data-shell-key':'windows-download'}})].filter(Boolean),
       btn(glyph('search'),()=>go('search'),{ariaLabel:tr('search'),title:tr('search'),'data-shell-key':'search'}),
       btn(glyph('studio'),center,{ariaLabel:tr('center'),title:tr('center'),'data-shell-key':'center'}),
       btn([glyph('profile'),el('span',{class:'label'},profileName)],profileMenu,
@@ -315,6 +317,7 @@ function welcome(main) {
     start,
     el('span',{class:'entryHint'},'Click / Enter / A')
   ));
+  welcomeDownloadOffer(main);
   start.focus({preventScroll:true});
 }
 function profiles(main) {
