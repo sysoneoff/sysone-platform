@@ -429,7 +429,7 @@ async function navigate(name, params = {}, navigation = {}) {
     return;
   }
   const custom = ['profile','windows-download','guide','ticket','settings','owner','store','product','downloads','achievements','cloud'].includes(name)?null:state.edition?.pages.find((x) => x.id === name);
-  const ownerTitle={storage:'Server Storage Manager',achievements:'Achievement Manager',distribution:'Distribution Server Manager','design-history':'Dizayn nashrlari','legacy-catalog':'Katalog nashrlari',multiplayer:'Multiplayer',tickets:'Murojaatlar',audit:'Audit jurnali'};
+  const ownerTitle={storage:'Server Storage Manager',achievements:'Achievement Manager',distribution:'Distribution Server Manager','design-history':'Dizayn nashrlari','legacy-catalog':'Katalog nashrlari',multiplayer:'Multiplayer',tickets:'Murojaatlar',audit:'Audit jurnali',admins:'Adminlar'};
   const title =
     (name==='owner'&&ownerTitle[params.section]) || custom?.title || getNav().find((n) => n.key === name)?.label || label(name);
   const head = el(

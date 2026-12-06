@@ -266,6 +266,48 @@ async function multiplayerEditor(go) {
     ]))) : empty('O‘yinlar mavjud emas','Avval GAME turidagi mahsulotni katalogda nashr qiling.'));
 }
 
+const adminScopes={
+  'catalog.write':'Mahsulotlar va katalog',
+  'finance.manage':'Bucks va moliya',
+  'support.manage':'Texnik yordam',
+  'design.publish':'Dizayn va brend',
+  'platform.audit':'Xavfsizlik auditi',
+};
+async function adminManager(){
+  const root=el('section',{class:'sectionArticle'});
+  const rows=el('div',{class:'list'});
+  const status=el('p',{class:'muted',role:'status'});
+  function render(items){
+    const groups=new Map();
+    for(const g of items){
+      if(!groups.has(g.user_id))groups.set(g.user_id,{...g,scopes:[]});
+      groups.get(g.user_id).scopes.push(g.scope);
+    }
+    status.textContent=groups.size+' ta tayinlangan admin';
+    rows.replaceChildren(...(groups.size?[...groups.values()].map(g=>el('div',{class:'item'},el('div',{},
+      el('strong',{},g.name||g.user_id),
+      el('small',{},(g.email||'')+' · ID: '+g.user_id),
+      el('small',{},g.scopes.map(k=>adminScopes[k]||k).join(' · ')),
+      el('small',{},g.factor_enrolled?'Vakolat faol · Authenticator sozlangan':'Vakolat faol · Authenticator sozlanmagan')
+    ),btn('Tanlash',()=>{
+      editor.querySelector('[name="user"]').value=g.user_id;
+      editor.querySelector('[name="scope"]').value=g.scopes[0];
+    }))):[empty('Adminlar tayinlanmagan')]));
+  }
+  const editor=form([
+    ['user','Akkaunt ID'],
+    ['scope','Vakolat','select','catalog.write',Object.entries(adminScopes)],
+    ['grant','Vakolat berish (o‘chirilsa bekor qilinadi)','checkbox',true],
+  ],'Saqlash',async v=>{
+    const result=await api('owner/grants',v);
+    render(result.items);
+    notify(v.grant?'Vakolat saqlandi.':'Vakolat bekor qilindi.');
+  });
+  root.append(el('h2',{},'Tayinlangan adminlar'),status,btn('Yangilash',async()=>render((await api('owner/grants')).items)),rows,
+    el('h2',{},'Vakolat berish yoki bekor qilish'),editor);
+  render((await api('owner/grants')).items);
+  return root;
+}
 export function ownerVerification(go,params={}){
   const verification=form([['code','Autentifikator kodi']], 'Vakolatni tasdiqlash', async v=>{
     await api('auth/step-up',v);
@@ -311,6 +353,7 @@ export async function owner(go, params = {}) {
         }),
       ),
     );
+  if(params.section==='admins')return has('owner')?adminManager():empty('Owner vakolati kerak');
   if(params.section==='design-history')return has('design.publish')?history(go):empty('Dizayn boshqaruvi vakolati kerak');
   if(params.section==='legacy-catalog')return has('catalog.write')?catalogEditor(go):empty('Katalog boshqaruvi vakolati kerak');
   if(params.section==='multiplayer')return has('catalog.write')?multiplayerEditor(go):empty('Katalog boshqaruvi vakolati kerak');
@@ -380,31 +423,7 @@ export async function owner(go, params = {}) {
       ]),
     );
   group('support','Texnik yordam','Murojaatlar va qo‘llanmalar.');
-  if (has('owner'))
-    ops.push(
-      action('Admin vakolati', 'owner/grants', [
-        ['user', 'Akkaunt ID'],
-        [
-          'scope',
-          'Vakolat',
-          'select',
-          'catalog.write',
-          [
-            'catalog.write',
-            'finance.manage',
-            'support.manage',
-            'design.publish',
-            'platform.audit',
-          ].map((x) => [x, x]),
-        ],
-        [
-          'grant',
-          'Vakolat berish (o‘chirilsa bekor qilinadi)',
-          'checkbox',
-          true,
-        ],
-      ]),
-    );
+  if (has('owner')) ops.push(btn('Adminlar va vakolatlar',()=>go('owner',{section:'admins'})));
   group('admins','Adminlar','Owner tomonidan beriladigan vakolatlar.');
   if(has('owner'))ops.push(btn('Server Storage Manager',()=>go('owner',{section:'storage'})));
   group('storage','Server resurslari','D1, R2, KV, tarqatish va saqlash rezervlari.');

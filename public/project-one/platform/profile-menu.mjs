@@ -32,7 +32,7 @@ export function profilePage(go,logout){
   if(!root.isConnected||state.me?.profile?.id!==account)return;
   const names={GOOGLE:'Google',EPIC:'Epic Games',TELEGRAM:'Telegram',EMAIL:'Email',PASSWORD:'Parol'};
   const linked=Array.isArray(d.providers)?[...new Set(d.providers)].filter(x=>Object.hasOwn(names,x)).map(x=>names[x]):[];
-  providers.replaceChildren(el('div',{class:'accountInfoRow'},el('span',{},'Bog‘langan kirish usullari'),el('strong',{},linked.length?linked.join(' · '):'Ko‘rsatilmagan')),el('div',{class:'accountInfoRow'},el('span',{},'Authenticator'),el('strong',{},d.factorEnrolled?'Sozlangan':'Sozlanmagan')),...(me.scopes?.length?[el('div',{class:'accountInfoRow'},el('span',{},'Admin tasdig‘i'),el('strong',{},summary.elevated?'Tasdiqlangan':'Qayta tasdiqlash kerak'))]:[]));
+  providers.replaceChildren(el('div',{class:'accountInfoRow'},el('span',{},'Bog‘langan kirish usullari'),el('strong',{},linked.length?linked.join(' · '):'Ko‘rsatilmagan')),el('div',{class:'accountInfoRow'},el('span',{},'Authenticator'),el('strong',{},d.factorEnrolled?'Sozlangan':'Sozlanmagan')),...(me.scopes?.length?[el('div',{class:'accountInfoRow'},el('span',{},'Boshqaruv vakolati'),el('strong',{},'Faol')),el('div',{class:'accountInfoRow'},el('span',{},'Boshqaruv sessiyasi'),el('strong',{},summary.elevated?'Tasdiqlangan':d.factorEnrolled?'Owner Center uchun xavfsizlik tasdig‘i kerak':'Authenticator sozlanishi kerak'))]:[]));
  }).catch(()=>{if(root.isConnected&&state.me?.profile?.id===account)providers.textContent='Hisob himoyasi ma’lumotlarini olish imkoni bo‘lmadi.';});
  return root;
 }

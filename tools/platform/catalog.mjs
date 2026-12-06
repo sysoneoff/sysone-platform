@@ -249,7 +249,11 @@ export async function catalog(c) {
     }
     return {
       items: await db.all(
-        'SELECT user_id,scope FROM so_grants ORDER BY user_id,scope',
+        `SELECT g.user_id,g.scope,u.name,u.email,g.issuer,
+                CASE WHEN f.user_id IS NULL THEN 0 ELSE 1 END AS factor_enrolled
+           FROM so_grants g JOIN users u ON u.id=g.user_id
+           LEFT JOIN so_factors f ON f.user_id=g.user_id
+           ORDER BY g.user_id,g.scope`,
       ),
     };
   }
