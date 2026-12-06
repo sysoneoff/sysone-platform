@@ -1,3 +1,4 @@
+import {achievementsPage} from './game-achievements.mjs';
 import {launcherDownloadButton} from './launcher-download.mjs';
 import {desktopSignIn,desktopOAuthProvider} from './desktop-oauth.mjs';
 import {downloadPage,downloadCommand} from './downloads.mjs';
@@ -35,6 +36,7 @@ async function productDetail(p, go, offline=null) {
   const owned = state.lib.some((x) => x.product === p.product),
     host = window.chrome?.webview,
     actions = [];
+  if(owned&&p.kind==='GAME')actions.push(btn('Yutuqlar',()=>go('achievements',{product:p.product})));
   async function buy() {
     if (!state.me?.profile) return go('signin');
     const k = uid();
@@ -442,18 +444,7 @@ export async function screen(name, go, params = {}) {
       data.items.length ? null : empty('Hozircha bildirishnomalar yo‘q'),
     );
   }
-  if (name === 'achievements') {
-    const a = await api(name);
-    return list(
-      el('div', { class: 'balance' }, fmt(a.xp) + ' XP'),
-      ...a.items.map((x) => item(x.label, '+' + fmt(x.xp) + ' XP')),
-      a.items.length ? null : empty('Hali yutuq ochilmagan'),
-      a.leaderboard.length ? el('h2', {}, 'Ochiq reyting') : null,
-      ...a.leaderboard.map((x, i) =>
-        item(i + 1 + '. ' + x.name, fmt(x.xp) + ' XP'),
-      ),
-    );
-  }
+  if (name === 'achievements') return achievementsPage(go,params);
   if (name === 'devices') {
     const v = await api(name);
     return list(

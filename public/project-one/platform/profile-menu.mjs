@@ -16,6 +16,7 @@ export function openProfileMenu(go,logout){
   el('section',{class:'accountSection'},el('h4',{},'Hisob va himoya'),providers,el('details',{class:'accountDetails'},el('summary',{},'Hisob identifikatori'),el('code',{},p.id),btn('ID nusxalash',async()=>{if(!navigator.clipboard?.writeText)throw Error('Nusxalash mavjud emas. ID matnini belgilang.');await navigator.clipboard.writeText(p.id);notify('ID nusxalandi.');}))),
   el('section',{class:'accountSection'},el('h4',{},'Tezkor boshqaruv'),el('div',{class:'accountActionGrid'},
    shortcut('library','Kutubxona','Olingan o‘yin va dasturlar',()=>go('library')),
+   shortcut('history','Yutuqlar','XP va o‘yin progressi',()=>go('achievements')),
    shortcut('stack','Hamyon','Bucks, xaridlar va promokodlar',()=>go('wallet')),
    shortcut('pc','Qurilmalar','Faol sessiyalarni boshqarish',()=>go('devices')),
    shortcut('profile','Profilni tanlash','Profil ekraniga qaytish',()=>go('profiles')),
