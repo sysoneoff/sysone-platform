@@ -60,7 +60,7 @@ const meta = {
 const getNav = () =>
   state.edition
     ? state.edition.nav
-        .filter((n) => n.visible && !retired.has(n.id) && n.id !== 'store')
+        .filter((n) => n.visible && !retired.has(n.id) && n.id !== 'store' && n.id !== 'settings')
         .map((n) => ({ key: n.id, label: n.label, icon: n.icon }))
     : ['home', 'library', 'apps', 'games'].map((key) => ({ key }));
 function label(k) {
@@ -81,7 +81,6 @@ function profileMenu() {
     p.name,
     el('p', {}, p.email || p.id),
     el('p', { class: 'muted' }, 'ID · ' + p.id),
-    btn(tr('settings'), () => go('settings')),
     btn(tr('welcome'),()=>go('profiles')),
     ...(state.me?.scopes?.length?[btn('Owner Center',()=>go('owner'))]:[]),
     btn('Hisobdan chiqish', async () => {
@@ -135,7 +134,6 @@ function shell(name) {
     t.replaceChildren(
       ...(state.me?.localStaging ? [el('span',{class:'stageName'},'Mahalliy sinov')] : []),
       btn(glyph('search'),()=>go('search'),{ariaLabel:tr('search'),title:tr('search'),'data-shell-key':'search'}),
-      btn(glyph('settings'),()=>go('settings'),{ariaLabel:tr('settings'),title:tr('settings'),'data-shell-key':'quick-settings'}),
       btn(glyph('studio'),center,{ariaLabel:tr('center'),title:tr('center'),'data-shell-key':'center'}),
       btn([glyph('profile'),el('span',{class:'label'},profileName)],profileMenu,
         {ariaLabel:'Profil',class:'topProfile','data-shell-key':'profile'}),
@@ -317,7 +315,7 @@ function welcome(main) {
 }
 function profiles(main) {
   const p = state.me?.profile;
-  const choices = p ? [[p.name,'profile',()=>go('home')],['Hisobni boshqarish','settings',()=>go('settings')]]
+  const choices = p ? [[p.name,'profile',()=>go('home')]]
     : [[tr('signin'),'profile',()=>go('signin')],[tr('guest'),'home',()=>go('home')]];
   const row = el('div',{class:'profileRow'});
   const buttons=choices.map(([name,icon,action])=>btn([el('span',{class:'profileOrb'},glyph(icon)),el('span',{},name)],()=>{cue('profile');return action()},{class:'roundProfile'}));
