@@ -274,6 +274,10 @@ export const list = (...items) => el('div', { class: 'list' }, items);
 export function sheet(title, ...content) {
   const d = $('#sheet');
   $('#sheetTitle').textContent = title;
+  const closeLabel=({en:'Close',ru:'Закрыть','uz-Cyrl':'Ёпиш'})[state.locale]||'Yopish';
+  $('#sheetClose').setAttribute('aria-label',closeLabel);
+  $('#sheetClose').title=closeLabel;
+  $('#sheetClose').querySelector('span').textContent=closeLabel;
   $('#sheetBody').replaceChildren(...content.flat().filter((x) => x != null));
   if (!d.open) d.showModal();
   const first = $('#sheetBody input:not([type=checkbox]),#sheetBody button');

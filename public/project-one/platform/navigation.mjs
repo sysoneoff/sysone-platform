@@ -1,0 +1,22 @@
+// In-memory navigation only: never store credentials, auth errors or prior account pages.
+export function routeSnapshot(route,params={},railKey=null){
+ if(!route)return null;
+ const safe={};
+ if(route==='settings'&&typeof params.section==='string'&&/^[a-z]{1,24}$/.test(params.section))safe.section=params.section;
+ if(route==='signin'&&params.mode==='register')safe.mode='register';
+ return {name:route,params:safe,railKey:typeof railKey==='string'?railKey:null};
+}
+export function recordRoute(stack,current,next,{accountChanged=false,back=false}={}){
+ if(accountChanged||next==='welcome'||next==='home')return [];
+ if(back||!current||current.name===next)return stack.slice();
+ return [...stack,current].slice(-32);
+}
+export function previousRoute(stack,route){
+ if(route==='welcome')return null;
+ const last=stack[stack.length-1];if(last)return last;
+ if(route==='profiles')return routeSnapshot('welcome');
+ if(route==='signin')return routeSnapshot('profiles');
+ if(route==='home'||!route)return null;
+ return routeSnapshot('home');
+}
+export function railIndex(index,delta,count){return count>0?Math.max(0,Math.min(count-1,index+delta)):0;}

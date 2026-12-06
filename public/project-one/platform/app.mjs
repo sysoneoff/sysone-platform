@@ -19,9 +19,21 @@ import { screen, detail, stopMusic } from './screens.mjs';
 import { owner } from './owner.mjs';
 import { cue } from './sound.mjs';
 import {devicePrefs,applyDevicePrefs} from './settings-prefs.mjs';
+import {routeSnapshot,recordRoute,previousRoute,railIndex} from './navigation.mjs';
 import { toggleDock, closeDock, dockOpen, dockShortcut, moveDock } from './command-dock.mjs';
 import { carouselOffset, startScene, homeProducts, wheelPixels, isConsoleRoute, libraryStatus, SHELL_MOTION, shellBoxTransform, navigationMotion } from './scene.mjs';
 const homeRoutes = new Set(['home','apps','games']);
+let routeHistory=[], routeParams={}, historyAccount;
+function activeAccount(){return state.me?.profile?.id||null;}
+function backTarget(){return previousRoute(historyAccount===activeAccount()?routeHistory:[],state.route);}
+function back(){
+  if(dockOpen()){closeDock();return;}
+  if($('#sheet').open){close();return;}
+  if(transitioning||document.body.classList.contains('booting')||!$('#boot').hidden||$('#productRuntime'))return;
+  const target=backTarget();if(!target)return;
+  if(historyAccount===activeAccount()&&routeHistory.length)routeHistory.pop();
+  return go(target.name,target.params,{back:true,railKey:target.railKey});
+}
 let inventory = { account: null, ids: [] }, inventoryRequest = 0;
 function requestInventory() {
   const account = state.me?.profile?.id || null;
@@ -70,6 +82,8 @@ function profileMenu() {
     el('p', {}, p.email || p.id),
     el('p', { class: 'muted' }, 'ID · ' + p.id),
     btn(tr('settings'), () => go('settings')),
+    btn(tr('welcome'),()=>go('profiles')),
+    ...(state.me?.scopes?.length?[btn('Owner Center',()=>go('owner'))]:[]),
     btn('Hisobdan chiqish', async () => {
       await api('auth/logout', {});
       stopMusic();
@@ -120,8 +134,9 @@ function shell(name) {
     document.querySelector('header > .topProfile')?.remove();
     t.replaceChildren(
       ...(state.me?.localStaging ? [el('span',{class:'stageName'},'Mahalliy sinov')] : []),
-      btn(glyph('search'),()=>go('search'),{ariaLabel:tr('search'),'data-shell-key':'search'}),
-      btn(glyph('studio'),center,{ariaLabel:tr('center'),'data-shell-key':'center'}),
+      btn(glyph('search'),()=>go('search'),{ariaLabel:tr('search'),title:tr('search'),'data-shell-key':'search'}),
+      btn(glyph('settings'),()=>go('settings'),{ariaLabel:tr('settings'),title:tr('settings'),'data-shell-key':'quick-settings'}),
+      btn(glyph('studio'),center,{ariaLabel:tr('center'),title:tr('center'),'data-shell-key':'center'}),
       btn([glyph('profile'),el('span',{class:'label'},profileName)],profileMenu,
         {ariaLabel:'Profil',class:'topProfile','data-shell-key':'profile'}),
       el('time',{class:'clock','data-shell-key':'clock'})
@@ -129,8 +144,9 @@ function shell(name) {
     nav.replaceChildren(...navItems.map(n=>btn([glyph(n.icon || routeIcon[n.key]),n.label || label(n.key)],()=>go(n.key),
       {'data-route-key':n.key,'data-shell-key':'nav:'+n.key})));
     footer.replaceChildren(
+      el('div',{class:'footerNav'},btn([glyph('left'),el('span',{},tr('back'))],back,{id:'shellBack',class:'mouseNav',ariaLabel:tr('back'),title:tr('back')+' · Esc','data-shell-key':'footer-back'}),btn([glyph('home'),el('span',{},tr('home'))],()=>go('home'),{id:'shellHome',class:'mouseNav',ariaLabel:tr('home'),title:tr('home'),'data-shell-key':'footer-home'})),
       el('span',{class:'hint','data-shell-key':'footer-hint'},el('kbd',{},'← →'),' Tanlash · Mouse scroll　',el('kbd',{},'Enter'),' Ochish'),
-      btn([el('kbd',{'data-dock-shortcut':''},devicePrefs().shortcut),' '+tr('center')],center,{'data-shell-key':'footer-center'})
+      btn([glyph('studio'),el('span',{},tr('center')),el('kbd',{'data-dock-shortcut':''},devicePrefs().shortcut)],center,{class:'mouseNav',title:tr('center'),'data-shell-key':'footer-center'})
     );
     shell.signature = signature;
   }
@@ -153,7 +169,12 @@ function shell(name) {
     (isConsoleRoute(name) && state.edition?.layout.hidden.includes('navigation'));
   document.querySelector('header').hidden = entry ||
     (isConsoleRoute(name) && state.edition?.layout.header === false);
-  footer.hidden = entry || (isConsoleRoute(name) && state.edition?.layout.footer === false);
+  // Keep visible mouse navigation even on entry and compact screens.
+  footer.hidden = name==='welcome';
+  $('#shellBack').hidden = !backTarget();
+  $('#shellHome').hidden = name==='home';
+  footer.querySelector('[data-shell-key="footer-center"]').hidden=entry;
+  footer.querySelector('.hint').hidden=!homeRoutes.has(name);
   const tick = () => {
     const clock = $('.clock');
     if (clock) clock.textContent = new Intl.DateTimeFormat(state.locale,{
@@ -188,11 +209,13 @@ function home(main, filter = 'home', previousKey = null) {
   const mask = el('div', { class:'rail-mask' }, rail);
   const title = el('h1', { class:'selectedTitle', 'aria-live':'polite' });
   const summary = el('div', { class:'selectionSummary' });
-  const consoleRow = el('section', { class:'consoleRow' }, title, mask, summary);
+  const prev=btn(glyph('left'),()=>state.move?.(-1),{class:'railArrow railPrev',ariaLabel:'Oldingi card',title:'Oldingi card'});
+  const next=btn(glyph('right'),()=>state.move?.(1),{class:'railArrow railNext',ariaLabel:'Keyingi card',title:'Keyingi card'});
+  const consoleRow = el('section', { class:'consoleRow' }, title, el('div',{class:'railViewport'},mask,prev,next), summary);
   main.append(consoleRow);
   showWallpaper();
   const tiles = items.map((x,i) => {
-    const tile = btn([glyph(x.icon), el('span',{},x.title)], () => i === state.index ? activate() : select(i,true), {class:'tile',ariaLabel:x.title});
+    const tile = btn([glyph(x.icon), el('span',{},x.title)], () => {if(i!==state.index)select(i,true);return activate();}, {class:'tile',ariaLabel:x.title,title:x.title});
     tile.dataset.tone = String(i % 4);
     if (!x.product) tile.classList.add('systemTile');
     tile.dataset.railKey = (x.product ? 'product:' : 'system:') + x.k;
@@ -225,6 +248,7 @@ function home(main, filter = 'home', previousKey = null) {
       t.tabIndex = j===i ? 0 : -1;
       t.setAttribute('aria-pressed',String(j===i));
     });
+    prev.disabled=i===0;next.disabled=i===items.length-1;
     title.textContent = x.title;
     summary.replaceChildren(el('span',{}, x.product ? (x.product.about || '') : (info[x.k] || '')),btn(tr('open'),activate,{class:'railOpen'}));
     position();
@@ -232,7 +256,7 @@ function home(main, filter = 'home', previousKey = null) {
   }
   select(state.index);
   state.move = dir => {
-    const next = Math.max(0,Math.min(items.length-1,state.index+dir));
+    const next = railIndex(state.index,dir,items.length);
     if(next !== state.index) { select(next,true); cue('focus'); }
   };
   state.resize = position;
@@ -284,7 +308,7 @@ function welcome(main) {
   main.append(el('section',{class:'entryScreen'},
     el('p',{class:'entryPrompt'},'Davom etish uchun SysOne tugmasini bosing'),
     start,
-    el('span',{class:'entryHint'},'Enter / A')
+    el('span',{class:'entryHint'},'Click / Enter / A')
   ));
   start.focus({preventScroll:true});
 }
@@ -315,16 +339,16 @@ function redrawConsole() {
   main.scrollTop = scroll;
   if (focused) [...main.querySelectorAll('.libraryCard')].find(n=>n.dataset.productKey===focused)?.focus({preventScroll:true});
 }
-export async function go(name, params = {}) {
+export async function go(name, params = {}, navigation = {}) {
   closeDock(false);
   if (retired.has(name)) name = 'home';
   if (transitioning) {
     if (pendingNavigation) pendingNavigation.resolve();
-    return new Promise(resolve=>{pendingNavigation={name,params,resolve};});
+    return new Promise(resolve=>{pendingNavigation={name,params,navigation,resolve};});
   }
   const main = $('#page');
   const plan = typeof main.animate === 'function' ? navigationMotion(state.route,name,main.clientWidth,shellReduced()) : null;
-  if (!plan) return navigate(name,params);
+  if (!plan) return navigate(name,params,navigation);
   transitioning = true;
   main.inert = true;
   state.move = state.resize = null;
@@ -333,7 +357,7 @@ export async function go(name, params = {}) {
     close();
     animation = main.animate(plan.exit,plan.exitOptions);
     await animation.finished.catch(()=>{});
-    await navigate(name,params);
+    await navigate(name,params,navigation);
     animation.cancel();
     animation = main.animate(plan.enter,plan.enterOptions);
     await animation.finished.catch(()=>{});
@@ -347,13 +371,17 @@ export async function go(name, params = {}) {
     else if (state.route==='signin') main.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
     const next=pendingNavigation;
     pendingNavigation=null;
-    if (next) {try {if(next.name!==state.route) await go(next.name,next.params);} finally {next.resolve();}}
+    if (next) {try {await go(next.name,next.params,next.navigation);} finally {next.resolve();}}
   }
 }
-async function navigate(name, params = {}) {
+async function navigate(name, params = {}, navigation = {}) {
   const from = state.route;
+  const account=activeAccount();
+  const current=routeSnapshot(from,{...routeParams,...(from==='settings'?{section:$('#page .settingsShell')?.dataset.section||routeParams.section}:{}),...(from==='signin'?{mode:$('#page .authPanel')?.dataset.mode||routeParams.mode}:{})},selectedRailKey());
+  routeHistory=recordRoute(routeHistory,current,name,{accountChanged:historyAccount!==account,back:!!navigation.back});
+  historyAccount=account;routeParams=params;
   if (homeRoutes.has(from) && name === 'library') lastHomeKey = selectedRailKey();
-  const previousKey = from === 'library' && homeRoutes.has(name) ? lastHomeKey : null;
+  const previousKey = navigation.railKey || (from === 'library' && homeRoutes.has(name) ? lastHomeKey : null);
   if (isConsoleRoute(name) && from !== name) state.index = 0;
   if (!isConsoleRoute(name)) showWallpaper();
   close();
@@ -448,7 +476,7 @@ document.addEventListener('keydown', (e) => {
     if(!e.repeat)center();
     return;
   }
-  if (dockOpen() || transitioning || $('#sheet').open || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))
+  if (dockOpen() || transitioning || $('#sheet').open || $('#productRuntime') || e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))
     return;
   if (state.route === 'library' && e.target.closest?.('.libraryPanel') && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) {
     const cards = [...document.querySelectorAll('.libraryCard')];
@@ -471,8 +499,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     state.move(e.key === 'ArrowLeft' ? -1 : 1);
   }
-  if (e.key === 'Escape' && state.route === 'profiles') go('welcome');
-  else if (e.key === 'Escape' && state.route !== 'home' && state.route !== 'welcome') go('home');
+  if (e.key==='Escape'&&backTarget()){e.preventDefault();back();}
 });
 window.addEventListener('resize', () => state.resize?.());
 let wheelTotal = 0, wheelTime = 0, wheelStep = -Infinity, wheelRoute = '';
@@ -532,6 +559,7 @@ function pad() {
         else closeDock();
         return;
       }
+      if($('#productRuntime')||!$('#boot').hidden)return;
       const inSheet = $('#sheet').open;
       if (i < 2) {
         if (state.move && !inSheet && !document.activeElement?.closest('.libraryPanel')) state.move(i ? 1 : -1);
@@ -550,15 +578,13 @@ function pad() {
         if (
           !inSheet &&
           isConsoleRoute(state.route) && state.move &&
-          !document.activeElement?.closest('.libraryPanel') &&
-          !document.activeElement?.classList.contains('tile')
+          (document.activeElement===document.body||document.activeElement===$('#page'))
         )
           $('.tile.active')?.click();
         else document.activeElement?.click();
       } else if (i === 3) {
         if (inSheet) close();
-        else if (state.route === 'profiles') go('welcome');
-        else if (state.route !== 'welcome') go('home');
+        else back();
       } else center();
     });
     lastButtons = vals;

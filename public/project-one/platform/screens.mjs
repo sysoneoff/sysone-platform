@@ -156,6 +156,7 @@ export async function screen(name, go, params = {}) {
       'epic-failed':'Epic orqali kirish yakunlanmadi. Qayta urinib ko‘ring.'
     };
     function render(focus=false) {
+      panel.dataset.mode=mode;
       const register=mode==='register', content=[];
       const tabs=el('div',{class:'authTabs',role:'group',ariaLabel:'Hisob rejimi'},
         ...[['login','Kirish'],['register','Ro‘yxatdan o‘tish']].map(([key,title])=>btn(title,()=>{mode=key;render(true)},{'aria-pressed':String(mode===key)})));

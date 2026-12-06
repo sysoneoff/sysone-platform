@@ -1154,3 +1154,27 @@ main.settingsPage .pane{min-height:0;flex:1;max-width:none;display:flex;padding:
 .settingsNote{margin:12px 2px}
 @media(max-width:720px){main.settingsPage{overflow:auto}.settingsShell{display:flex;flex-direction:column}.settingsSidebar{flex:none}.settingsNav{flex-direction:row;overflow:auto}.settingsNavItem{white-space:nowrap;flex:none}.settingsNavItem .glyph:last-child{display:none}.settingsContent{overflow:visible}.settingsRow{align-items:flex-start}.settingsControl{max-width:52%}main.settingsPage .pane{display:block;overflow:visible}}
 @media(max-width:390px){.settingsRow{flex-direction:column}.settingsControl{max-width:100%;width:100%;justify-content:flex-start;text-align:left}}
+
+/* Pointer-first navigation. Console/keyboard controls remain available. */
+.workspace footer:not([hidden]){display:flex;justify-content:space-between;align-items:center;gap:10px;flex:none;padding:8px var(--gutter) max(10px,env(safe-area-inset-bottom));}
+.footerNav{display:flex;align-items:center;gap:6px;flex:none}
+.workspace footer .mouseNav{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:7px 11px;color:var(--ink);background:#ffffff0b;border:1px solid #ffffff22;border-radius:11px;white-space:nowrap}
+.workspace footer .mouseNav:hover{background:#ffffff20;border-color:#ffffff40}
+.workspace footer .mouseNav:active{background:#ffffff2c}
+.workspace footer .mouseNav .glyph{width:18px;height:18px}
+.workspace footer .hint{margin-left:auto;color:var(--muted)}
+.workspace footer .mouseNav kbd{margin-left:4px;font-size:10px}
+.railViewport{position:relative;min-width:0}
+.consoleRow .railArrow{position:absolute;top:50%;transform:translateY(-25%);z-index:3;display:grid;place-items:center;width:38px;height:46px;padding:7px;background:#141418df;color:#fff;border:1px solid #ffffff39;border-radius:12px;box-shadow:0 4px 16px #0006}
+.consoleRow .railPrev{left:6px}.consoleRow .railNext{right:clamp(8px,2vw,30px)}
+.consoleRow .railArrow:disabled{opacity:.23;cursor:default;box-shadow:none}
+.consoleRow .railArrow:not(:disabled):hover{background:#3b3b40;border-color:#ffffff7a}
+.consoleRow .tile:not(.active):hover{border-color:#ffffffa0;filter:brightness(1.09)}
+#sheetClose{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;min-height:36px;background:#ffffff0c;border:1px solid #ffffff25;border-radius:10px}
+#sheetClose span{font-size:12px}
+.dockRailWrap{display:grid;grid-template-columns:34px minmax(0,1fr) 34px;align-items:center;gap:5px}
+#commandDock .dockRailArrow{width:34px;height:42px;padding:6px;border-radius:10px;background:#ffffff0b;border:1px solid #ffffff25;display:grid;place-items:center}
+#commandDock .dockRailArrow:hover{background:#ffffff20}
+#commandDock .dockRail{min-width:0}
+@media(max-width:650px){.workspace footer:not([hidden]){padding:6px 10px 9px;gap:5px}.workspace footer .mouseNav{min-height:38px;padding:7px 9px;font-size:11px}.workspace footer .hint,.workspace footer .mouseNav kbd{display:none}.consoleRow .railArrow{width:32px;height:40px}.consoleRow .railPrev{left:3px}.consoleRow .railNext{right:9px}.headerTools{gap:3px}.headerTools button{padding:6px}}
+@media(max-width:390px){.workspace footer .mouseNav[data-shell-key="footer-center"] span{display:none}.headerTools button{padding:4px}.identity{letter-spacing:.06em}.identity img{width:1.9em;height:1.9em}}

@@ -33,7 +33,7 @@ function initialize(){
   rail=el('div',{class:'dockRail',role:'group',ariaLabel:tr('center')});
   dialog=el('dialog',{id:'commandDock','aria-labelledby':'dockTitle'},
     el('div',{class:'dockTop'},el('div',{class:'dockIdentity'},el('img',{src:'../assets/brand/white.svg',alt:''}),el('div',{},el('span',{class:'dockKicker'},'SYSONE / COMMAND DOCK'),el('h2',{id:'dockTitle'},tr('center')))),action(glyph('close'),()=>closeDock(),{class:'dockClose',ariaLabel:word('close')})),
-    panel,status,rail,el('div',{class:'dockFooter'},el('span',{},el('kbd',{},'← →'),' ',word('select'),' · ',el('kbd',{},'Enter'),' ',tr('open')),el('span',{},el('kbd',{'data-dock-shortcut':''},devicePrefs().shortcut),' / ',el('kbd',{},'Esc'),' ',word('close'))));
+    panel,status,el('div',{class:'dockRailWrap'},action(glyph('left'),()=>moveDock(-1),{class:'dockRailArrow',ariaLabel:'Oldingi bo‘lim',title:'Oldingi bo‘lim'}),rail,action(glyph('right'),()=>moveDock(1),{class:'dockRailArrow',ariaLabel:'Keyingi bo‘lim',title:'Keyingi bo‘lim'})),el('div',{class:'dockFooter'},el('span',{},el('kbd',{},'← →'),' ',word('select'),' · ',el('kbd',{},'Enter'),' ',tr('open')),el('span',{},el('kbd',{'data-dock-shortcut':''},devicePrefs().shortcut),' / ',el('kbd',{},'Esc'),' ',word('close'))));
   document.body.append(dialog);
   dialog.addEventListener('cancel',e=>{e.preventDefault();closeDock();});
   dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeDock();}});

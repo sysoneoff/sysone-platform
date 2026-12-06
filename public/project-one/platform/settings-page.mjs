@@ -81,7 +81,7 @@ export function settingsPage(go,params={}){
  }
  function reset(keys){return action('Standart qiymatlarni tiklash','Faqat ushbu qurilmadagi mazkur bo‘lim',()=>sheet('Standart sozlamalar',note('Tanlangan bo‘limning mahalliy sozlamalari tiklanadi.'),btn('Tasdiqlash',()=>{saveDevicePrefs(Object.fromEntries(keys.map(k=>[k,DEFAULT_PREFS[k]])));$('#sheet').close();render(selected);})), 'Tiklash');}
  function render(key){
-  selected=key;const t=++serial,c=categories.find(c=>c[0]===key);
+  selected=key;wrapper.dataset.section=key;const t=++serial,c=categories.find(c=>c[0]===key);
   rail.querySelectorAll('button').forEach(b=>{const on=b.dataset.section===key;b.setAttribute('aria-current',on?'page':'false');});
   status.textContent='';const body=el('div',{class:'settingsBody'});
   content.replaceChildren(el('div',{class:'settingsHeading'},el('span',{class:'settingsHeadingIcon'},glyph(c[1])),el('div',{},el('h2',{},title(c)),el('p',{},'SYSONE / SETTINGS'))),status,body);
