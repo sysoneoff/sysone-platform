@@ -4,6 +4,7 @@ export function routeSnapshot(route,params={},railKey=null){
  const safe={};
  if(route==='settings'&&typeof params.section==='string'&&/^[a-z]{1,24}$/.test(params.section))safe.section=params.section;
  if(route==='signin'&&params.mode==='register')safe.mode='register';
+ if(route==='product'&&typeof params.product==='string'&&/^[A-Za-z0-9][\w-]{0,95}$/.test(params.product))safe.product=params.product;
  return {name:route,params:safe,railKey:typeof railKey==='string'?railKey:null};
 }
 export function recordRoute(stack,current,next,{accountChanged=false,back=false}={}){

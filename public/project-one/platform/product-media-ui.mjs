@@ -50,10 +50,10 @@ export function mediaEditor(initial,changed){
  root.append(requirements);
  return {root,value:()=>validateMedia({...Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,n.value.trim()])),screenshots:gallery.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),trailer:trailer.value.trim(),...Object.fromEntries(Object.entries(req).map(([g,r])=>[g,Object.fromEntries(Object.entries(r).map(([k,n])=>[k,n.value]))]))})};
 }
-export function productMediaView(media,name,{compact=false}={}){
+export function productMediaView(media,name,{compact=false,showHero=true}={}){
  const root=el('section',{class:'productMediaView'});
- if(media.banner||media.wallpaper||media.cover)root.append(mediaImage(media.banner||media.wallpaper||media.cover,name,{class:'productMediaHero'}));
- if(media.logo)root.append(mediaImage(media.logo,name+' logosi',{class:'productMediaLogo'}));
+ if(showHero&&(media.banner||media.wallpaper||media.cover))root.append(mediaImage(media.banner||media.wallpaper||media.cover,name,{class:'productMediaHero'}));
+ if(showHero&&media.logo)root.append(mediaImage(media.logo,name+' logosi',{class:'productMediaLogo'}));
  if(compact)return root;
  if(media.screenshots?.length){
    const gallery=el('div',{class:'productMediaGallery'});

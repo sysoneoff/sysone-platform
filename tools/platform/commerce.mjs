@@ -64,7 +64,7 @@ export async function commerce(c) {
   if (path === 'catalog' && method === 'GET')
     return {
       items: await db.all(
-        `SELECT product,revision,name,about,kind,price,(SELECT media_json FROM so_product_media m WHERE m.product=so_catalog.product AND m.revision=so_catalog.revision) AS media_json,package_digest IS NOT NULL AS installable,CASE WHEN EXISTS(SELECT 1 FROM so_external_products x WHERE x.product=so_catalog.product AND x.revision=so_catalog.revision) THEN 'external/web' ELSE (SELECT k.runtime FROM so_packages k WHERE k.digest=so_catalog.package_digest) END AS runtime FROM so_catalog ORDER BY name COLLATE NOCASE`,
+        `SELECT product,revision,name,about,kind,price,created,(SELECT media_json FROM so_product_media m WHERE m.product=so_catalog.product AND m.revision=so_catalog.revision) AS media_json,package_digest IS NOT NULL AS installable,CASE WHEN EXISTS(SELECT 1 FROM so_external_products x WHERE x.product=so_catalog.product AND x.revision=so_catalog.revision) THEN 'external/web' ELSE (SELECT k.runtime FROM so_packages k WHERE k.digest=so_catalog.package_digest) END AS runtime FROM so_catalog ORDER BY name COLLATE NOCASE`,
       ),
     };
   if (path === 'library' && method === 'GET') {

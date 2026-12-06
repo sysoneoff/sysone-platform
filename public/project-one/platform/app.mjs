@@ -395,7 +395,7 @@ async function navigate(name, params = {}, navigation = {}) {
   shell(name);
   const main = $('#page');
   main.className =
-    name === 'owner' ? 'ownerPage' : name === 'settings' ? 'settingsPage' : name === 'signin' ? 'authPage' : name === 'library' ? 'home consoleHome consoleLibrary' : homeRoutes.has(name) ? 'home consoleHome' : ['welcome','profiles'].includes(name) ? 'welcomePage' : '';
+    name === 'store' ? 'storePage' : name === 'product' ? 'storeDetailPage' : name === 'owner' ? 'ownerPage' : name === 'settings' ? 'settingsPage' : name === 'signin' ? 'authPage' : name === 'library' ? 'home consoleHome consoleLibrary' : homeRoutes.has(name) ? 'home consoleHome' : ['welcome','profiles'].includes(name) ? 'welcomePage' : '';
   main.replaceChildren();
   main.scrollTop = 0;
   if (isConsoleRoute(name)) {
@@ -420,7 +420,7 @@ async function navigate(name, params = {}, navigation = {}) {
     }
     return;
   }
-  const custom = ['settings','owner'].includes(name)?null:state.edition?.pages.find((x) => x.id === name);
+  const custom = ['settings','owner','store','product'].includes(name)?null:state.edition?.pages.find((x) => x.id === name);
   const title =
     custom?.title || getNav().find((n) => n.key === name)?.label || label(name);
   const head = el(
@@ -437,7 +437,7 @@ async function navigate(name, params = {}, navigation = {}) {
       el('h1', {}, title),
     ),
   );
-  if(name!=='owner'||!['design','publisher'].includes(params.section))main.append(head);
+  if(!['store','product'].includes(name)&&(name!=='owner'||!['design','publisher'].includes(params.section)))main.append(head);
   const loading = el('p', { role: 'status', class: 'muted' }, 'Yuklanmoqda…');
   main.append(loading);
   try {

@@ -1,3 +1,4 @@
+import {storePage,productHero} from './store.mjs';
 import {readMedia} from './product-media.mjs';
 import {productMediaView,mediaImage} from './product-media-ui.mjs';
 import { settingsPage } from './settings-page.mjs';
@@ -25,7 +26,8 @@ import {
 } from './ui.mjs';
 const yes = (name, action) => btn(name, action, { class: 'primary' });
 const row = (...children) => el('div', { class: 'actions' }, children);
-export async function detail(p, go) {
+export function detail(p,go){return go('product',{product:p.product});}
+async function productDetail(p, go) {
   const owned = state.lib.some((x) => x.product === p.product),
     host = window.chrome?.webview,
     actions = [];
@@ -34,7 +36,7 @@ export async function detail(p, go) {
     const k = uid();
     sheet(
       p.name,
-      el('p', {}, fmt(p.price) + ' SB hisobingizdan yechiladi.'),
+      el('p', {}, p.price===0?'Bepul mahsulot kutubxonangizga qo‘shiladi.':fmt(p.price) + ' SB hisobingizdan yechiladi.'),
       yes('Xaridni tasdiqlash', async () => {
         await api('purchases', {
           product: p.product,
@@ -113,10 +115,10 @@ export async function detail(p, go) {
           notify('Vasiyga so‘rov yuborildi.');
         }),
       );
-  sheet(
-    p.name,
-    productMediaView(readMedia(p),p.name),
-    el('p', {}, p.about || p.kind),
+  return el('section',{class:'storeProductPage'},
+    productHero(p,actions,go,owned),
+    el('section',{class:'storeDescription'},el('h2',{},'Mahsulot haqida'),el('p', {}, p.about || p.kind)),
+    productMediaView(readMedia(p),p.name,{showHero:false}),
     p.runtime==='windows.exe/1' ? el('p',{class:'muted'},'Windows fayllari tashqi tarqatish serveridan yuklanadi. EXE Runtime ishga tushirish integratsiyasi hali mavjud emas.') : null,
     owned && !host && p.installable
       ? el(
@@ -125,7 +127,6 @@ export async function detail(p, go) {
           'Mahalliy o‘rnatish va ishga tushirish Windows Launcher’da mavjud.',
         )
       : null,
-    row(...actions),
   );
 }
 export async function screen(name, go, params = {}) {
@@ -191,7 +192,14 @@ export async function screen(name, go, params = {}) {
     }
     render();return panel;
   }
-  if (name === 'store' || name === 'library') {
+  if(name==='store')return storePage(go);
+  if(name==='product'){
+    if(typeof params.product!=='string'||! /^[A-Za-z0-9][\w-]{0,95}$/.test(params.product))return empty('Mahsulot topilmadi');
+    const catalog=(await api('catalog')).items;
+    const p=catalog.find(x=>x.product===params.product)||state.lib.find(x=>x.product===params.product);
+    return p?productDetail(p,go):list(empty('Mahsulot topilmadi','Mahsulot katalogdan olingan bo‘lishi mumkin.'),btn('Store’ga qaytish',()=>go('store')));
+  }
+  if (name === 'library') {
     if (name === 'library' && !profile)
       return list(
         need(),
