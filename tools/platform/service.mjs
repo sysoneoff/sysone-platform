@@ -12,6 +12,7 @@ import { multiplayer } from './multiplayer.mjs';
 import { commerce } from './commerce.mjs';
 import { billing, sandboxClick } from './billing.mjs';
 import { community } from './community.mjs';
+import {gameAchievements} from './game-achievements.mjs';
 import { storage } from './storage.mjs';
 const routes = [
   desktopAuth,
@@ -25,6 +26,7 @@ const routes = [
   multiplayer,
   commerce,
   billing,
+  gameAchievements,
   community,
   storage,
 ];
