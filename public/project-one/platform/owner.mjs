@@ -14,21 +14,8 @@ import {
   refresh,
 } from './ui.mjs';
 import { DEFAULT, clone, validate, cueNames, iconNames } from '../model.mjs';
-import { useEdition, loadDesign } from './design.mjs';
+import { useEdition, loadDesign, baseEdition, asset } from './design.mjs';
 import { ticket } from './screens.mjs';
-const columns = [
-  ['name', 'Brend nomi', 'brand.name', 'text'],
-  ['accent', 'Asosiy rang', 'theme.accent', 'color'],
-  ['focus', 'Fokus rangi', 'theme.focus', 'color'],
-  ['canvas', 'Asosiy fon rangi', 'theme.canvas', 'color'],
-  ['muted', 'Ikkinchi darajali matn rangi', 'theme.muted', 'color'],
-  ['surface', 'Panel rangi', 'theme.surface', 'color'],
-  ['ink', 'Matn rangi', 'theme.ink', 'color'],
-  ['radius', 'Burchak radiusi (0–28)', 'theme.radius', 'number'],
-  ['motion', 'Animatsiya (0–500 ms)', 'theme.motion', 'number'],
-  ['scale', 'Matn o‘lchami (80–120%)', 'theme.scale', 'number'],
-  ['bootMs', 'Intro davomiyligi (250–6000 ms)', 'experience.bootMs', 'number'],
-];
 async function studio(path, options) {
   const r = await fetch('/api/project-one/' + path, {
     credentials: 'same-origin',
@@ -47,218 +34,87 @@ async function publish(base, design) {
     body: JSON.stringify({ base, design }),
   });
 }
-const sx = {
-  tiles: ['store', 'library', 'support'],
-  labels: {},
-  sounds: {},
-  bootMs: 1200,
-};
+const sx = {tiles:['store','library','support'],labels:{},sounds:{},bootMs:1650};
 async function designer(go) {
-  const fresh = await studio('edition'),
-    base = fresh.revision;
-  const draft = clone(base ? fresh.design : DEFAULT);
-  if (!base) {
-    draft.boot.mode = 'instant';
-    draft.boot.sound = true;
-    draft.boot.audio = '';
-    draft.layout.tiles = 'square';
-    draft.layout.wallMode = 'fixed';
-    draft.products = [];
+  const fresh=await studio('edition'),base=fresh.revision;
+  const draft=clone(base?fresh.design:baseEdition().design);
+  draft.experience??=clone(sx);
+  // Old layout and catalog fields stay intact for compatible historical revisions.
+  // Only expose options the current Launcher actually consumes.
+  draft.boot.mode=draft.boot.mode==='off'?'off':'instant';
+  const root=el('section',{class:'ownerStudio'}),rail=el('nav',{class:'ownerStudioRail',ariaLabel:'Dizayn bo‘limlari'}),
+    body=el('div',{class:'ownerStudioBody'}),status=el('p',{role:'status',class:'muted'},'Joriy nashr: '+base+' · Qoralama');
+  const panels=new Map(),tabs=new Map();let uploads=0,busy=false;
+  const imageTypes='image/png,image/jpeg,image/webp',audioTypes='audio/wav,audio/mpeg,audio/ogg';
+  const group=(id,title,desc)=>{const panel=el('section',{class:'ownerStudioPanel',hidden:true},el('h2',{},title),el('p',{class:'muted'},desc));panels.set(id,panel);body.append(panel);return panel;};
+  function select(id){for(const [key,node] of panels){node.hidden=key!==id;tabs.get(key)?.setAttribute('aria-pressed',String(key===id));}}
+  function control(container,title,obj,key,type='text',choices=[],limits={}){
+    const input=type==='select'?el('select',{},choices.map(([value,label])=>el('option',{value},label))):el('input',{type,...limits});
+    if(type==='checkbox')input.checked=!!obj[key];else input.value=obj[key]??'';
+    input.addEventListener('input',()=>{obj[key]=type==='checkbox'?input.checked:type==='number'?input.valueAsNumber:input.value;});
+    container.append(el('label',{class:type==='checkbox'?'ownerCheck':''},type==='checkbox'?[input,title]:[title,input]));return input;
   }
-  draft.experience ??= clone(sx);
-  const fields = columns.map(([key, label, path, type]) => {
-    const [obj, k] = path.split('.');
-    return [key, label, type, draft[obj][k]];
-  });
-  fields.push(
-    [
-      'tiles',
-      'Bosh ekran plitkalari (vergul bilan)',
-      'text',
-      draft.experience.tiles.join(', '),
-    ],
-    [
-      'mode',
-      'Intro',
-      'select',
-      draft.boot.mode === 'off' ? 'off' : 'instant',
-      [
-        ['instant', 'Oq logotip · Fade Boot'],
-        ['off', 'O‘chirilgan'],
-      ],
-    ],
-    ['sound', 'Startup ovozi', 'checkbox', draft.boot.sound],
-  );
-  const extras = el('div', { class: 'controls' });
-  const mediaFields = [
-    ['Logo', 'brand', 'logo', 'image/png,image/jpeg,image/webp'],
-    ['Ilova ikonkasi', 'brand', 'icon', 'image/png,image/jpeg,image/webp'],
-    ['Wallpaper', 'layout', 'wallpaper', 'image/png,image/jpeg,image/webp'],
-    ['Startup audio', 'boot', 'audio', 'audio/wav,audio/mpeg,audio/ogg'],
-  ];
-  let uploads = 0;
-  function mediaInput(title, accept, assign) {
-    const input = el('input', { type: 'file', accept });
-    input.onchange = async () => {
-      const file = input.files[0];
-      if (!file) return;
-      const update = assign();
-      input.disabled = true;
-      uploads++;
-      try {
-        const record = await studio('media', {
-          method: 'POST',
-          headers: { 'content-type': file.type },
-          body: file,
-        });
-        update(record.ref);
-        notify(title + ' qoralamaga qo‘shildi.');
-      } catch (error) {
-        notify(error.message);
-      } finally {
-        input.disabled = false;
-        input.value = '';
-        uploads--;
-      }
-    };
-    return el('label', {}, title, input);
+  function upload(container,title,accept,get,set,reset){
+    const file=el('input',{type:'file',accept,ariaLabel:title}),info=el('small',{class:'muted'},get()||'Biriktirilmagan');
+    const img=accept===imageTypes?el('img',{class:'ownerAssetThumb',alt:title,hidden:!get(),src:asset(get())||undefined}):null;
+    const update=()=>{info.textContent=get()||'Biriktirilmagan';if(img){const url=asset(get());img.hidden=!url;if(url)img.src=url;else img.removeAttribute('src');}};
+    file.addEventListener('change',async()=>{const f=file.files[0];if(!f)return;file.disabled=true;uploads++;try{const r=await studio('media',{method:'POST',headers:{'content-type':f.type},body:f});set(r.ref);update();status.textContent=title+' qoralamaga qo‘shildi.';}catch(e){status.textContent=e.message;}finally{uploads--;file.disabled=false;file.value='';}});
+    container.append(el('div',{class:'ownerAsset'},img,el('div',{},el('strong',{},title),info,file),reset?btn('Asl holat',()=>{reset();update();}):null));
+    return update;
   }
-  for (const [title, group, key, accept] of mediaFields)
-    extras.append(
-      mediaInput(title, accept, () => (ref) => {
-        draft[group][key] = ref;
-      }),
-    );
-  const iconSelect = el(
-    'select',
-    { ariaLabel: 'Tizim belgisi' },
-    iconNames.map((key) => el('option', { value: key }, key)),
-  );
-  extras.append(
-    el(
-      'details',
-      {},
-      el('summary', {}, 'Tizim ikonkalari'),
-      el('label', {}, 'Tizim belgisi', iconSelect),
-      mediaInput('Belgi uchun rasm', 'image/png,image/jpeg,image/webp', () => {
-        const key = iconSelect.value;
-        return (ref) => {
-          draft.icons[key] = ref;
-        };
-      }),
-      btn('Asl belgini tiklash', () => {
-        delete draft.icons[iconSelect.value];
-        notify('Asl belgi qoralamaga qaytarildi.');
-      }),
-    ),
-  );
-  const layout = el('textarea', {
-    rows: 10,
-    ariaLabel: 'Sahifa va navigatsiya sozlamalari',
-    value: JSON.stringify(
-      {
-        nav: draft.nav,
-        pages: draft.pages,
-        layout: draft.layout,
-        copy: draft.copy,
-      },
-      null,
-      2,
-    ),
-  });
-  extras.append(
-    el(
-      'details',
-      {},
-      el('summary', {}, 'Sahifalar va navigatsiya'),
-      el(
-        'p',
-        { class: 'muted' },
-        'Navigatsiya tartibi, sahifa bloklari, bosh ekran joylashuvi va tugma nomlari.',
-      ),
-      layout,
-    ),
-  );
-  const advanced = el('textarea', {
-    rows: 7,
-    ariaLabel: 'Til matnlari va hodisa tovushlari',
-    value: JSON.stringify(
-      { labels: draft.experience.labels, sounds: draft.experience.sounds },
-      null,
-      2,
-    ),
-  });
-  extras.append(
-    el(
-      'details',
-      {},
-      el('summary', {}, 'Tarjimalar va hodisa tovushlari'),
-      el(
-        'p',
-        { class: 'muted' },
-        'Til kalitlari — uz, uz-Cyrl, ru, en. Hodisalar — ' +
-          cueNames.join(', ') +
-          '.',
-      ),
-      advanced,
-    ),
-  );
-  const details = el(
-    'details',
-    {},
-    el('summary', {}, 'Logo, intro va resurslar'),
-    extras,
-  );
-  const f = form(fields, 'Qoralamani ko‘rib chiqish', async (v) => {
-    if (uploads) {
-      notify('Media yuklanmoqda. Tugagach qoralamani oching.');
-      return;
-    }
-    const pageConfig = JSON.parse(layout.value);
-    if (
-      draft.layout.wallpaper !==
-      (fresh.revision
-        ? fresh.design.layout.wallpaper
-        : DEFAULT.layout.wallpaper)
-    )
-      pageConfig.layout.wallpaper = draft.layout.wallpaper;
-    for (const key of ['nav', 'pages', 'layout', 'copy'])
-      draft[key] = pageConfig[key];
-    for (const [k, , path] of columns) {
-      const [obj, prop] = path.split('.');
-      draft[obj][prop] = v[k];
-    }
-    draft.experience.tiles = v.tiles
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const values = JSON.parse(advanced.value);
-    draft.experience.labels = values.labels;
-    draft.experience.sounds = values.sounds;
-    draft.boot.mode = v.mode;
-    draft.boot.sound = v.sound;
-    validate(draft);
-    useEdition({ revision: Math.max(1, base), design: draft });
-    close();
-    const banner = el(
-      'div',
-      { id: 'previewBar', class: 'actions' },
-      el('strong', {}, 'Owner · Mahalliy ko‘rinish'),
-      btn('Nashr qilish', async () => {
-        await publish(base, draft);
-        banner.remove();
-        await loadDesign();
-        await go('owner');
-        notify('Dizayn nashr qilindi.');
-      }),
-      btn('Bekor qilish', () => {
-        location.reload();
-      }),
-    );
-    await go('home');
-    document.body.append(banner);
-  });
-  sheet('Interfeys tahriri', f, details);
+  const brand=group('brand','Brend va logotip','Yangi Launcher nomi, sarlavhasi va ikonkalari.');
+  control(brand,'Platforma nomi',draft.brand,'name','text',[],{maxLength:32});
+  control(brand,'Qo‘shimcha nom',draft.brand,'line','text',[],{maxLength:52});
+  upload(brand,'Asosiy logo',imageTypes,()=>draft.brand.logo,v=>draft.brand.logo=v,()=>draft.brand.logo=DEFAULT.brand.logo);
+  upload(brand,'Ilova ikonkasi',imageTypes,()=>draft.brand.icon,v=>draft.brand.icon=v,()=>draft.brand.icon=DEFAULT.brand.icon);
+  const theme=group('theme','Rang va tipografiya','Yangi Launcher paneli, fokus, matn va animatsiya ranglari.');
+  const colors=el('div',{class:'ownerColorGrid'});theme.append(colors);
+  for(const [key,label] of [['canvas','Fon'],['surface','Panel'],['ink','Matn'],['muted','Ikkinchi matn'],['accent','Accent'],['focus','Fokus']])control(colors,label,draft.theme,key,'color');
+  control(theme,'Shrift',draft.theme,'font','select',[['system','System'],['humanist','Humanist'],['mono','Monospace']]);
+  control(theme,'Matn o‘lchami (%)',draft.theme,'scale','number',[],{min:80,max:120});
+  control(theme,'Burchak radiusi (px)',draft.theme,'radius','number',[],{min:0,max:28});
+  control(theme,'Animatsiya (ms)',draft.theme,'motion','number',[],{min:0,max:500});
+  const bg=group('background','Fon va ko‘rinish','Abyss foni yoki maxsus wallpaper. Shaxsiy qurilma effektlari Settings orqali boshqariladi.');
+  control(bg,'Fon rejimi',draft.layout,'wallMode','select',[['fixed','Abyss / maxsus fon'],['plain','Oddiy fon']]);
+  upload(bg,'Launcher wallpaper',imageTypes,()=>draft.layout.wallpaper,v=>draft.layout.wallpaper=v,()=>draft.layout.wallpaper='');
+  control(bg,'Ro‘yxat zichligi',draft.layout,'density','select',[['compact','Ixcham'],['regular','Standart'],['spacious','Keng']]);
+  control(bg,'Bosh ekran header',draft.layout,'header','checkbox');
+  const boot=group('boot','Instant Boot','Tasdiqlangan oq SysOne logotipi animatsiyasi. Eski video intro ishlatilmaydi.');
+  control(boot,'Intro rejimi',draft.boot,'mode','select',[['instant','Instant Boot'],['off','O‘chirilgan']]);
+  control(boot,'Ijro vaqti',draft.boot,'frequency','select',[['always','Har ishga tushishda'],['session','Seansda bir marta'],['manual','Avtomatik ijro yo‘q']]);
+  control(boot,'Davomiyligi (ms)',draft.experience,'bootMs','number',[],{min:1650,max:6000});
+  control(boot,'Startup ovozi',draft.boot,'sound','checkbox');
+  upload(boot,'Startup audio',audioTypes,()=>draft.boot.audio,v=>draft.boot.audio=v,()=>draft.boot.audio='');
+  const nav=group('navigation','Navigatsiya','Home, Library, Apps va Games tartibi. Store karusel va Control Center orqali ochiladi.');
+  const navList=el('div',{class:'ownerNavList'});nav.append(navList);
+  function renderNav(){navList.replaceChildren();const rows=draft.nav.filter(n=>n.id!=='store');for(const [i,n] of rows.entries()){
+    const label=el('input',{value:n.label,maxLength:34,ariaLabel:n.id+' nomi'});label.addEventListener('input',()=>n.label=label.value);
+    const visible=el('input',{type:'checkbox',checked:n.visible,disabled:n.id==='home',ariaLabel:n.id+' ko‘rinishi'});visible.addEventListener('change',()=>n.visible=visible.checked);
+    const move=delta=>{const other=rows[i+delta];if(!other)return;const a=draft.nav.indexOf(n),b=draft.nav.indexOf(other);[draft.nav[a],draft.nav[b]]=[draft.nav[b],draft.nav[a]];renderNav();};
+    navList.append(el('div',{class:'ownerNavRow'},el('code',{},n.id),label,el('label',{class:'ownerCheck'},visible,'Ko‘rsatish'),btn('↑',()=>move(-1),{ariaLabel:'Yuqoriga',disabled:i===0}),btn('↓',()=>move(1),{ariaLabel:'Pastga',disabled:i===rows.length-1})));
+  }}
+  renderNav();
+  const icons=group('icons','Tizim ikonkalari','Yangi Launcher ishlatadigan ikonlarni almashtirish.');
+  const iconSelect=el('select',{ariaLabel:'Ikon'},iconNames.map(k=>el('option',{value:k},k)));icons.append(iconSelect);
+  const iconSlot=el('div');icons.append(iconSlot);
+  function iconEditor(){const key=iconSelect.value;iconSlot.replaceChildren();upload(iconSlot,'Ikon: '+key,imageTypes,()=>draft.icons[key]||'',v=>draft.icons[key]=v,()=>delete draft.icons[key]);}
+  iconSelect.addEventListener('change',iconEditor);iconEditor();
+  const sounds=group('sounds','Tizim tovushlari','Yangi Launcher hodisalari uchun audio.');
+  const cueSelect=el('select',{ariaLabel:'Tovush hodisasi'},cueNames.map(k=>el('option',{value:k},k)));sounds.append(cueSelect);
+  const cueSlot=el('div');sounds.append(cueSlot);
+  function cueEditor(){const key=cueSelect.value;cueSlot.replaceChildren();upload(cueSlot,'Hodisa: '+key,audioTypes,()=>draft.experience.sounds[key]||'',v=>draft.experience.sounds[key]=v,()=>delete draft.experience.sounds[key]);}
+  cueSelect.addEventListener('change',cueEditor);cueEditor();
+  const labels=group('labels','Tarjimalar','Yangi Launcher matnlari; bo‘sh qiymat standart tarjimani saqlaydi.');
+  const locale=el('select',{ariaLabel:'Til'},[['uz','O‘zbek'],['uz-Cyrl','Ўзбек'],['ru','Русский'],['en','English']].map(([value,label])=>el('option',{value},label)));labels.append(locale);
+  const labelFields=el('div',{class:'ownerColorGrid'});labels.append(labelFields);
+  function renderLabels(){const lang=locale.value;draft.experience.labels[lang]??={};const dict=draft.experience.labels[lang];labelFields.replaceChildren();for(const key of ['home','store','library','search','settings','notifications','center','signin','guest','open','support','wallet','family','plans','welcome','back']){const input=el('input',{value:dict[key]||'',maxLength:60,placeholder:'Standart tarjima'});input.addEventListener('input',()=>{if(input.value.trim())dict[key]=input.value;else delete dict[key];});labelFields.append(el('label',{},key,input));}}
+  locale.addEventListener('change',renderLabels);renderLabels();
+  for(const [id,panel] of panels){const tab=btn(panel.querySelector('h2').textContent,()=>select(id),{class:'ownerStudioTab','aria-pressed':'false'});tabs.set(id,tab);rail.append(tab);}
+  select('brand');
+  async function save(){if(busy)return;if(uploads){status.textContent='Media yuklanishi tugashini kuting.';return;}busy=true;try{validate(draft);await publish(base,draft);await loadDesign();await go('owner');notify('Dizayn nashr qilindi.');}catch(e){status.textContent=e.message;}finally{busy=false;}}
+  async function preview(){if(busy||uploads)return;try{validate(draft);useEdition({revision:Math.max(1,base),design:clone(draft)});document.querySelector('#previewBar')?.remove();const banner=el('div',{id:'previewBar',class:'actions'},el('strong',{},'Qoralama · Yangi Launcher'),btn('Nashr qilish',async()=>{try{await publish(base,draft);banner.remove();await loadDesign();await go('owner');notify('Dizayn nashr qilindi.');}catch(e){notify(e.message);}}),btn('Bekor qilish',async()=>{banner.remove();await loadDesign();await go('owner');}));await go('home');document.body.append(banner);}catch(e){status.textContent=e.message;}}
+  root.append(el('div',{class:'ownerStudioHead'},btn('← Owner Center',()=>go('owner')),el('div',{},el('h2',{},'Owner Studio'),el('p',{class:'muted'},'Faqat yangi Launcher · nashr '+base))),el('div',{class:'ownerStudioGrid'},rail,body),el('div',{class:'ownerStudioFoot'},status,btn('Oldindan ko‘rish',preview),btn('Nashr qilish',save,{class:'primary'})));
+  return root;
 }
 async function history(go) {
   const [items, latest] = await Promise.all([
@@ -402,7 +258,7 @@ async function multiplayerEditor() {
     ]))) : empty('O‘yinlar mavjud emas','Avval GAME turidagi mahsulotni katalogda nashr qiling.'));
 }
 
-export async function owner(go) {
+export async function owner(go, params = {}) {
   const me = state.me;
   if (!me?.scopes.length) return empty('Boshqaruv vakolati kerak');
   if (!me.elevated)
@@ -412,7 +268,7 @@ export async function owner(go) {
       async (v) => {
         await api('auth/step-up', v);
         await refresh();
-        await go('owner');
+        await go('owner',params);
       },
     );
   const has = (s) => me.scopes.includes(s),
@@ -432,15 +288,11 @@ export async function owner(go) {
         }),
       ),
     );
+  if (params.section === 'design') return has('design.publish') ? designer(go) : empty('Dizayn boshqaruvi vakolati kerak');
   if (has('design.publish'))
     ops.push(
-      btn('Interfeys va brend', () => designer(go)),
+      btn('Owner Studio · Interfeys va brend', () => go('owner',{section:'design'})),
       btn('Dizayn nashrlari', () => history(go)),
-      el(
-        'a',
-        { class: 'link', href: '../index.html#studio' },
-        'Kengaytirilgan Owner Studio',
-      ),
     );
   if (has('catalog.write'))
     ops.push(

@@ -393,7 +393,7 @@ async function navigate(name, params = {}, navigation = {}) {
   shell(name);
   const main = $('#page');
   main.className =
-    name === 'settings' ? 'settingsPage' : name === 'signin' ? 'authPage' : name === 'library' ? 'home consoleHome consoleLibrary' : homeRoutes.has(name) ? 'home consoleHome' : ['welcome','profiles'].includes(name) ? 'welcomePage' : '';
+    name === 'owner' ? 'ownerPage' : name === 'settings' ? 'settingsPage' : name === 'signin' ? 'authPage' : name === 'library' ? 'home consoleHome consoleLibrary' : homeRoutes.has(name) ? 'home consoleHome' : ['welcome','profiles'].includes(name) ? 'welcomePage' : '';
   main.replaceChildren();
   main.scrollTop = 0;
   if (isConsoleRoute(name)) {
@@ -418,7 +418,7 @@ async function navigate(name, params = {}, navigation = {}) {
     }
     return;
   }
-  const custom = name==='settings'?null:state.edition?.pages.find((x) => x.id === name);
+  const custom = ['settings','owner'].includes(name)?null:state.edition?.pages.find((x) => x.id === name);
   const title =
     custom?.title || getNav().find((n) => n.key === name)?.label || label(name);
   const head = el(
@@ -435,7 +435,7 @@ async function navigate(name, params = {}, navigation = {}) {
       el('h1', {}, title),
     ),
   );
-  main.append(head);
+  if(name!=='owner'||params.section!=='design')main.append(head);
   const loading = el('p', { role: 'status', class: 'muted' }, 'Yuklanmoqda…');
   main.append(loading);
   try {
@@ -450,7 +450,7 @@ async function navigate(name, params = {}, navigation = {}) {
       );
     } else
       node =
-        name === 'owner' ? await owner(go) : await screen(name, go, params);
+        name === 'owner' ? await owner(go,params) : await screen(name, go, params);
     if (load !== state.sequence) return;
     loading.remove();
     main.append(
@@ -634,8 +634,9 @@ if (!state.online) {
   } else {
     const requested=url.searchParams.get('view');
     const allowed=new Set(['home','store','library','apps','games','signin','settings','owner','support']);
-    if(requested){url.searchParams.delete('view');history.replaceState(null,'',url);}
-    await go(allowed.has(requested)?requested:'welcome');
+    const section=requested==='owner'&&url.searchParams.get('section')==='design'?'design':undefined;
+    if(requested){url.searchParams.delete('view');url.searchParams.delete('section');history.replaceState(null,'',url);}
+    await go(allowed.has(requested)?requested:'welcome',section?{section}:{});
   }
 }
 });

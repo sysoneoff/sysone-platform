@@ -1218,3 +1218,30 @@ body[data-route="settings"] .workspace footer:not([hidden]){max-width:1500px;wid
 @media(max-width:650px){#commandDock{width:calc(100vw - 16px);padding:12px 10px 8px;bottom:8px;border-radius:18px}#commandDock .dockRailWrap{grid-template-columns:28px minmax(0,1fr) 28px;gap:3px}#commandDock .dockRailArrow{width:28px}#commandDock .dockItem{width:48px;height:48px;flex-basis:48px}#commandDock .dockRail{padding-inline:10px;gap:6px}#commandDock .dockPanel{padding:10px}#commandDock .dockCaption{font-size:12px}}
 @media(prefers-reduced-motion:reduce){#commandDock[open].dockClosing,#commandDock.dockClosing::backdrop{animation:none}#commandDock .dockQuickToggle input::before{transition:none}}
 body.reduced #commandDock[open].dockClosing,body.reduced #commandDock.dockClosing::backdrop{animation:none}
+
+/* Native Owner Studio; no legacy shell dependency. */
+body[data-route="owner"] #wall,body[data-route="owner"] #particles{visibility:hidden}
+body[data-route="owner"] .workspace{background:#09090b}
+body[data-route="owner"] .workspace>#navigation{display:none!important}
+.ownerPage .pane{max-width:none;width:100%}
+.ownerStudio{max-width:1380px;margin:auto;color:var(--ink);display:grid;gap:18px}
+.ownerStudioHead,.ownerStudioFoot{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:16px;background:#151519;border:1px solid #ffffff18;border-radius:12px}
+.ownerStudioHead h2,.ownerStudioHead p,.ownerStudioFoot p{margin:0}
+.ownerStudioFoot p{margin-right:auto;flex:1;min-width:180px}
+.ownerStudioGrid{display:grid;grid-template-columns:235px minmax(0,1fr);gap:18px;align-items:start}
+.ownerStudioRail{display:grid;gap:7px;padding:12px;background:#111114;border:1px solid #ffffff18;border-radius:12px;position:sticky;top:0}
+.ownerStudioTab{text-align:left;justify-content:flex-start;min-height:44px;border:1px solid transparent;background:transparent}
+.ownerStudioTab[aria-pressed=true]{background:#ffffff13;border-color:#ffffff35;color:var(--ink)}
+.ownerStudioBody{min-width:0;background:#151519;border:1px solid #ffffff18;border-radius:12px;padding:24px}
+.ownerStudioPanel:not([hidden]){display:grid;gap:15px;max-width:100%}
+.ownerStudioPanel[hidden]{display:none!important}
+.ownerStudioPanel h2,.ownerStudioPanel p{margin:0}
+.ownerStudioPanel label{display:grid;gap:7px;min-width:0}
+.ownerStudioPanel label.ownerCheck{display:flex;align-items:center;gap:8px}
+.ownerStudioPanel input:not([type=checkbox]),.ownerStudioPanel select{min-width:0;width:100%;max-width:100%}
+.ownerColorGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.ownerAsset{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid #ffffff18;border-radius:9px;flex-wrap:wrap}
+.ownerAsset>div{flex:1;min-width:180px;display:grid;gap:6px;overflow-wrap:anywhere}
+.ownerAssetThumb{width:60px;height:60px;object-fit:contain;border-radius:8px;background:#08080a}
+.ownerNavList{display:grid;gap:10px}.ownerNavRow{display:grid;grid-template-columns:80px minmax(120px,1fr) auto auto auto;gap:8px;align-items:center}
+@media(max-width:750px){.ownerStudioGrid{grid-template-columns:1fr}.ownerStudioRail{position:static;display:flex;overflow-x:auto}.ownerStudioTab{flex:none}.ownerStudioBody{padding:14px}.ownerNavRow{grid-template-columns:minmax(100px,1fr) auto auto}.ownerNavRow code,.ownerNavRow input:not([type=checkbox]){grid-column:1/-1}}
