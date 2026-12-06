@@ -60,3 +60,15 @@ test('Native publisher correlates responses by account and request, and cleans u
  for(const fn of listeners)fn({data:{kind:'publisher-result',request:sent.request,account:'account-a',ok:true,cancelled:true}});
  assert.equal((await p).cancelled,true);assert.equal(listeners.size,0);
 });
+
+test('Native upload progress only accepts matching request and bounded byte counts',async()=>{
+ const listeners=new Set(),progress=[];let sent;
+ const bridge={addEventListener:(n,f)=>listeners.add(f),removeEventListener:(n,f)=>listeners.delete(f),postMessage:v=>{sent=v;}};
+ const p=nativePublisherRequest('upload','account-a',bridge,1000,d=>progress.push(d.done));
+ const send=d=>{for(const fn of listeners)fn({data:{request:sent.request,account:'account-a',...d}});};
+ send({kind:'publisher-progress',account:'wrong',done:1,total:2,elapsedMs:1});
+ send({kind:'publisher-progress',done:3,total:2,elapsedMs:1});
+ send({kind:'publisher-progress',done:1,total:2,elapsedMs:1});
+ send({kind:'publisher-result',ok:true});
+ await p;assert.deepEqual(progress,[1]);assert.equal(listeners.size,0);
+});

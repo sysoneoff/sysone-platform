@@ -57,13 +57,13 @@ export async function saveImportedDraft(request, imported, previous, metadata, c
  check();
  return request('owner/catalog',productPayload(details,revision,'windows',{product:p,digest:result.digest,encrypted:false},'draft'));
 }
-export function nativePublisherRequest(action,account,bridge=globalThis.chrome?.webview,timeout=180000){
- if(!bridge||!account||!['plan','import','prepare'].includes(action))return Promise.reject(Error('Native Publisher mavjud emas.'));
+export function nativePublisherRequest(action,account,bridge=globalThis.chrome?.webview,timeout=180000,onProgress=()=>{}){
+ if(!bridge||!account||!['plan','import','prepare','upload'].includes(action))return Promise.reject(Error('Native Publisher mavjud emas.'));
  const request=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
  return new Promise((resolve,reject)=>{
    let timer;
    const finish=(error,value)=>{clearTimeout(timer);bridge.removeEventListener('message',receive);error?reject(error):resolve(value);};
-   function receive(event){const d=event.data;if(d?.kind!=='publisher-result'||d.request!==request||d.account!==account)return;finish(d.ok?null:Error(d.error||'Native amal bajarilmadi.'),d);}
+   function receive(event){const d=event.data;if(d?.request!==request||d.account!==account)return;if(d.kind==='publisher-progress'){if(Number.isSafeInteger(d.done)&&Number.isSafeInteger(d.total)&&d.total>0&&d.done>=0&&d.done<=d.total&&Number.isFinite(d.elapsedMs)&&d.elapsedMs>0)onProgress(d);return;}if(d.kind!=='publisher-result')return;finish(d.ok?null:Error(d.error||'Native amal bajarilmadi.'),d);}
    bridge.addEventListener('message',receive);
    timer=setTimeout(()=>finish(Error('Native Publisher javob bermadi. Launcherni yangilang yoki fayl importidan foydalaning.')),timeout);
    try{bridge.postMessage({kind:'publisher-native',request,account,action});}catch(e){finish(e);}
@@ -102,7 +102,11 @@ export async function publisher(go){
      checkImport();
      let text;
      if(native){
-       const result=await nativePublisherRequest('import',account);
+       const result=await nativePublisherRequest(native==='upload'?'upload':'import',account,globalThis.chrome.webview,native==='upload'?86400000:180000,d=>{
+         if(!root.isConnected||state.me?.profile?.id!==account)return;
+         const mib=n=>(n/1048576).toFixed(1);
+         message(d.phase+' · '+(100*d.done/d.total).toFixed(1)+'% · '+mib(d.done)+'/'+mib(d.total)+' MiB · '+mib(d.done*1000/d.elapsedMs)+' MiB/s');
+       });
        checkImport();if(result.cancelled)return;
        text=result.envelope;
      }else{
@@ -151,7 +155,7 @@ export async function publisher(go){
        checkImport();const r=await nativePublisherRequest('prepare',account,globalThis.chrome.webview,3600000);checkImport();
        if(!r.cancelled)message('Mahalliy paket imzolandi. GitHub yuklash bosqichi alohida bajariladi.');
      }catch(e){message(e.message);}finally{importing=false;}
-   }),btn('Native manifest',()=>importFrom(true)),btn('Server tanlash',async()=>{
+   }),btn('Native yuklash',()=>importFrom('upload')),btn('Native manifest',()=>importFrom(true)),btn('Server tanlash',async()=>{
      if(importing)return;
      importing=true;
      try{

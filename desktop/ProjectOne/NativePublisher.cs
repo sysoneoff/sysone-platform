@@ -6,6 +6,10 @@ using System.Text;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Drawing;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Diagnostics;
+using System.Collections;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -117,6 +121,53 @@ namespace SysOne.ProjectOne
             return true;
         }
 
+        async Task<string> UploadNativePackage(string account,Action<long,long,string> progress)
+        {
+            if(!NativeOperatorEnabled)throw new InvalidOperationException("Ishonchli operator rejimi yoqilmagan.");
+            string path;
+            using(var picker=new OpenFileDialog{Title="Tayyor paket manifesti",Filter="SysOne manifest (envelope.json)|envelope.json",CheckFileExists=true,Multiselect=false}){
+                if(picker.ShowDialog(this)!=DialogResult.OK)return null;
+                path=picker.FileName;
+            }
+            var text=await Task.Run(()=>ReadPublicPublisherEnvelope(path));
+            var envelope=PackageFormat.Parse<Envelope>(Encoding.UTF8.GetBytes(text));
+            var groups=NativeReleaseUploader.Plan(envelope,PublisherTrust());
+            var repositories=groups.Select(g=>g.repository).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            async Task CheckTarget(){
+                await RequirePublisher(account);
+                var result=PublisherJson().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(await PrivateGet("/api/v1/owner/distribution-targets",262144)));
+                if(!result.TryGetValue("policy",out var policy)||!(policy is Dictionary<string,object> p)||!p.TryGetValue("targets",out var targets)||!(targets is IEnumerable rows))throw new InvalidDataException("Server siyosati mavjud emas.");
+                var allowed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach(var row in rows)if(row is Dictionary<string,object> d&&d.TryGetValue("repository",out var r)&&r is string name)allowed.Add(name);
+                if(repositories.Any(r=>!allowed.Contains(r)))throw new InvalidDataException("Paketdagi server faol emas.");
+            }
+            await CheckTarget();
+            if(MessageBox.Show(this,"Ochiq GitHub relizlari yaratilsinmi?\n"+string.Join("\n",repositories)+"\nMavjud relizlar ustiga yozilmaydi. Qisman xatoda qoralamalar qolishi mumkin.","SysOne · Distribution",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return null;
+            string token;
+            using(var dialog=new Form{Text="GitHub · Operator",StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(460,150),FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
+                var input=new TextBox{Left=20,Top=45,Width=420,UseSystemPasswordChar=true,MaxLength=512};
+                var ok=new Button{Text="Yuklash",Left=220,Top=95,Width=100,DialogResult=DialogResult.OK};
+                var cancel=new Button{Text="Bekor qilish",Left=330,Top=95,Width=110,DialogResult=DialogResult.Cancel};
+                dialog.Controls.AddRange(new Control[]{new Label{Text="Repository Contents: Read and write tokeni (saqlanmaydi)",Left=20,Top=18,AutoSize=true},input,ok,cancel});
+                dialog.AcceptButton=ok;dialog.CancelButton=cancel;
+                if(dialog.ShowDialog(this)!=DialogResult.OK)return null;
+                token=input.Text.Trim();input.Clear();
+            }
+            if(!Regex.IsMatch(token,@"\A[A-Za-z0-9_]{20,512}\z"))throw new InvalidDataException("GitHub tokeni yaroqsiz.");
+            await CheckTarget();
+            using(var handler=new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false})
+            using(var client=new HttpClient(handler){Timeout=TimeSpan.FromMinutes(10)}){
+                client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",token);
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("SysOne-NativePublisher/1.0");
+                client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+                client.DefaultRequestHeaders.Add("X-GitHub-Api-Version","2022-11-28");
+                token=null;
+                await NativeReleaseUploader.Upload(client,groups,Path.GetDirectoryName(path),CheckTarget,progress);
+            }
+            await RequirePublisher(account);
+            return text;
+        }
+
         string ReadPublicPublisherEnvelope(string path)
         {
             byte[] bytes;
@@ -141,7 +192,7 @@ namespace SysOne.ProjectOne
         {
             if(!data.TryGetValue("request",out var request)||request==null||!Regex.IsMatch(request,@"\A[a-f0-9]{32}\z")
                 ||!data.TryGetValue("account",out var account)||account==null||account.Length>128
-                ||!data.TryGetValue("action",out var action)||(action!="plan"&&action!="import"&&action!="prepare"))return;
+                ||!data.TryGetValue("action",out var action)||(action!="plan"&&action!="import"&&action!="prepare"&&action!="upload"))return;
             Action<object> reply=value=>{
                 if(!DesktopClosing&&view.CoreWebView2!=null&&SameOrigin(view.Source.AbsoluteUri)&&IsShellDocument(view.Source))
                     view.CoreWebView2.PostWebMessageAsJson(PublisherJson().Serialize(value));
@@ -150,7 +201,11 @@ namespace SysOne.ProjectOne
             publisherBusy=true;
             try{
                 await RequirePublisher(account);
-                if(action=="prepare"){
+                if(action=="upload"){
+                    var clock=Stopwatch.StartNew();
+                    var envelope=await UploadNativePackage(account,(done,total,phase)=>reply(new {kind="publisher-progress",request,account,done,total,phase,elapsedMs=Math.Max(1,clock.ElapsedMilliseconds)}));
+                    reply(new {kind="publisher-result",request,account,ok=true,cancelled=envelope==null,envelope});
+                }else if(action=="prepare"){
                     var prepared=await PrepareNativePackage(account);
                     reply(new {kind="publisher-result",request,account,ok=true,cancelled=!prepared,prepared});
                 }else if(action=="plan"){
@@ -174,7 +229,7 @@ namespace SysOne.ProjectOne
                     await RequirePublisher(account);
                     reply(new {kind="publisher-result",request,account,ok=true,envelope});
                 }
-            }catch(Exception){reply(new {kind="publisher-result",request,account,ok=false,error="Vakolat, fayl, imzo yoki server tekshiruvi bajarilmadi."});}
+            }catch(Exception ex){reply(new {kind="publisher-result",request,account,ok=false,error=ex is InvalidDataException||ex is InvalidOperationException?ex.Message:"Vakolat, fayl, imzo yoki server tekshiruvi bajarilmadi. Qisman relizlar qolgan bo‘lishi mumkin."});}
             finally{publisherBusy=false;}
         }
     }

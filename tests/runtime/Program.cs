@@ -56,6 +56,16 @@ class Suite
                 Check(verified.files.Length==2&&verified.files.All(f=>f.chunks.Length==2&&f.sha256==PackageFormat.Digest(payload)));
                 Check(Directory.GetFiles(Path.Combine(output,"objects")).Length==2);
                 Check(File.Exists(Path.Combine(output,"envelope.json")));
+                var groups=NativeReleaseUploader.Plan(env,trust);
+                Check(groups.Sum(g=>g.parts.Length)==2&&groups.All(g=>g.repository=="org/repo"&&g.tag.StartsWith("fixture-1.0.0-p")));
+                var part=groups[0].parts[0];
+                Check(NativeReleaseUploader.ReadPart(output,part).Length==part.bytes);
+                await NativeUploadFixture.Run(groups,output);
+                Pass("Native uploader: mocked GitHub drafts, SHA-256 asset verification, publication and collision rejection");
+                var partFile=Path.Combine(output,"objects",part.digest);
+                using(var stream=File.OpenWrite(partFile)){stream.WriteByte(255);}
+                await Reject(()=>Task.Run(()=>NativeReleaseUploader.ReadPart(output,part)));
+                Pass("Native uploader: verified release shard plan and corrupt block rejection");
                 await Reject(()=>Task.Run(()=>NativePackageBuilder.Prepare("fixture","1.0.0",exe,src,output,"org/repo",rsa,trust)));
                 await Reject(()=>Task.Run(()=>NativePackageBuilder.Prepare("fixture","1.0.0",exe,src,Path.Combine(src,"nested"),"org/repo",rsa,trust)));
                 using(var wrong=RSA.Create(2048))await Reject(()=>Task.Run(()=>NativePackageBuilder.Prepare("fixture","1.0.0",exe,src,Path.Combine(pubRoot,"wrong"),"org/repo",wrong,trust)));
