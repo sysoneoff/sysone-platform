@@ -51,6 +51,14 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(publisher.suggested_entry(self.src), str(self.src / "Game.exe"))
         (self.src / "Other.exe").write_bytes(b"test")
         self.assertEqual(publisher.suggested_entry(self.src), "")
+    def test_explicit_key_detection(self):
+        self.assertEqual(publisher.configured_key("", {"SYSONE_PUBLISHER_KEY_FILE": self.v["key"]}), self.v["key"])
+        self.assertEqual(publisher.configured_key("", {}), "")
+    def test_upload_progress_counts_completed_bytes(self):
+        result = publisher.upload_progress('SYSONE_UPLOAD {"completedBytes":100,"totalBytes":400,"elapsedMs":2000}')
+        self.assertEqual(result, (25.0, 100, 400, 50.0))
+        self.assertIsNone(publisher.upload_progress('SYSONE_UPLOAD {"completedBytes":500,"totalBytes":400,"elapsedMs":2000}'))
+        self.assertIsNone(publisher.upload_progress('SYSONE_UPLOAD invalid'))
     def test_duplicate_targets(self):
         with self.assertRaises(ValueError):
             publisher.plan(dict(self.v, repos="sysoneoff/dist,SysOneOff/Dist"))

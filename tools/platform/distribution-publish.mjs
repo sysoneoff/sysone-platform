@@ -49,6 +49,10 @@ if(action==='plan'){
    if(bytes.length!==size||createHash('sha256').update(bytes).digest('hex')!==digest)throw Error('Corrupt part '+digest);
  }
  const total=groups.size*repositories.length;let checked=0,published=0;
+ const totalBytes=[...groups.values()].reduce((n,parts)=>n+[...parts.values()].reduce((a,b)=>a+b,0),0)*repositories.length;
+ let completedBytes=0;const started=Date.now();
+ const progress=()=>console.log('SYSONE_UPLOAD '+JSON.stringify({completedBytes,totalBytes,elapsedMs:Math.max(1,Date.now()-started)}));
+ progress();
  console.log('Upload: '+total+' repository/tag groups.');
  for(const repo of repositories){
    const info=JSON.parse(gh(['repo','view',repo,'--json','visibility']));
@@ -60,7 +64,11 @@ if(action==='plan'){
      if(!existing)gh(['release','create',tag,'--repo',repo,'--draft','--title',m.product+' '+m.version+' · '+tag.slice(-2),'--notes','Signed SysOne distribution parts.']);
      // Retry a draft by replacing its assets; never overwrite a published version.
      const names=[...parts.keys()];
-     for(let i=0;i<names.length;i+=20)gh(['release','upload',tag,...names.slice(i,i+20).map(n=>path.join(output,'objects',n)),'--repo',repo,'--clobber']);
+     for(let i=0;i<names.length;i+=20){
+       const batch=names.slice(i,i+20);
+       gh(['release','upload',tag,...batch.map(n=>path.join(output,'objects',n)),'--repo',repo,'--clobber']);
+       completedBytes+=batch.reduce((n,name)=>n+parts.get(name),0);progress();
+     }
      const assets=JSON.parse(gh(['release','view',tag,'--repo',repo,'--json','assets'])).assets;
      for(const [name,size] of parts)if(!assets.some(a=>a.name===name&&a.size===size))throw Error('Remote asset missing or size mismatch: '+name);
      console.log('Verified groups: '+(++checked)+'/'+total+' · '+repo+'/'+tag);
