@@ -1,3 +1,5 @@
+import { desktopDB, desktopConfirmUrl } from "@/lib/server/desktop-auth";
+import {completeDesktop} from "@/tools/platform/desktop-auth.mjs";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
@@ -154,8 +156,9 @@ export async function GET(request: Request) {
       },
     );
 
+    const desktop=await completeDesktop(desktopDB(),'google',state,session.id);
     const response = NextResponse.redirect(
-      new URL("https://sysone.top/project-one/platform/?auth=google-success"),
+      new URL(desktop?desktopConfirmUrl(desktop):"https://sysone.top/project-one/platform/?auth=google-success"),
       {
         status: 302,
         headers: {

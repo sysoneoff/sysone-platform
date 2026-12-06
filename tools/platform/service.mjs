@@ -2,6 +2,7 @@ import { hash, json, fail, readBody, reqToken, session } from './common.mjs';
 import { passwords } from './passwords.mjs';
 import { consent } from './renewals.mjs';
 import { identity } from './identity.mjs';
+import {desktopAuth} from './desktop-auth.mjs';
 import { catalog } from './catalog.mjs';
 import {ownerOverview} from './owner-overview.mjs';
 import { external } from './external.mjs';
@@ -12,6 +13,7 @@ import { billing, sandboxClick } from './billing.mjs';
 import { community } from './community.mjs';
 import { storage } from './storage.mjs';
 const routes = [
+  desktopAuth,
   identity,
   passwords,
   consent,

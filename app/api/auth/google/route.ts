@@ -1,3 +1,5 @@
+import { desktopDB, desktopConfirmUrl } from "@/lib/server/desktop-auth";
+import {bindDesktop} from "@/tools/platform/desktop-auth.mjs";
 import { NextResponse } from "next/server";
 import {
   createGoogleAuthorizationRequest,
@@ -18,6 +20,8 @@ export async function GET(request: Request) {
       transaction,
     } = await createGoogleAuthorizationRequest(request);
 
+    const desktop=new URL(request.url).searchParams.get('desktop');
+    if(desktop!==null)await bindDesktop(desktopDB(),desktop,'google',transaction.state);
     const response = NextResponse.redirect(
       authorizationUrl,
       {

@@ -1,3 +1,5 @@
+import { desktopDB, desktopConfirmUrl } from "@/lib/server/desktop-auth";
+import {completeDesktop} from "@/tools/platform/desktop-auth.mjs";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getSysOneEnv } from "@/lib/server/cloudflare";
@@ -5,8 +7,8 @@ import { createUserWithIdentity,getUserByIdentity } from "@/lib/server/user-iden
 import { createUserSession,USER_SESSION_COOKIE,userSessionCookieOptions } from "@/lib/server/user-auth";
 import { epicConfig,epicProfile,validEpicState,EPIC_COOKIE,EPIC_ORIGIN } from "@/tools/platform/epic-oauth.mjs";
 export const dynamic="force-dynamic";
-function finish(status:string){
- const r=NextResponse.redirect(EPIC_ORIGIN+"/project-one/platform/?auth="+status,{status:302,headers:{"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
+function finish(status:string,desktop:string|null=null){
+ const r=NextResponse.redirect(desktop?desktopConfirmUrl(desktop):EPIC_ORIGIN+"/project-one/platform/?auth="+status,{status:302,headers:{"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
  r.cookies.set(EPIC_COOKIE,"",{httpOnly:true,secure:true,sameSite:"lax",path:"/",maxAge:0});
  return r;
 }
@@ -31,7 +33,8 @@ export async function GET(request:Request){
   }
   stage="epic-session";
   const session=await createUserSession(user.id,{deviceLabel:"Epic Games Sign-in"});
-  const r=finish("epic-success");
+  const desktop=await completeDesktop(desktopDB(),"epic",url.searchParams.get("state")!,session.id);
+  const r=finish("epic-success",desktop);
   r.cookies.set(USER_SESSION_COOKIE,session.token,{...userSessionCookieOptions(),secure:true});
   return r;
  }catch(error){
