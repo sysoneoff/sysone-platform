@@ -317,7 +317,8 @@ namespace SysOne.ProjectOne
         static void StorePart(string folder,Chunk part,byte[] bytes)
         {
             if(bytes==null||bytes.Length!=part.bytes||PackageFormat.Digest(bytes)!=part.sha256)throw new InvalidDataException("Bo‘lak SHA-256 mos emas.");
-            var path=Path.Combine(folder,part.sha256),temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+            var path=Path.Combine(folder,part.sha256);
+            var temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
             try{File.WriteAllBytes(temp,bytes);if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);}
             finally{if(File.Exists(temp))File.Delete(temp);}
         }
