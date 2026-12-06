@@ -569,6 +569,7 @@ namespace SysOne.ProjectOne
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)
         {
+            if(tray!=null&&keys==(Keys.Control|Keys.Shift|Keys.M)){HideDesktop();return true;}
             if (productPanel != null && keys == (Keys.Control | Keys.K))
             {
                 ToggleProductBar();

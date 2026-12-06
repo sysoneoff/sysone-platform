@@ -17,7 +17,10 @@ namespace SysOne.ProjectOne
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Launcher(args));
+            using(var instance=new InstanceGate(args)){
+                if(!instance.IsPrimary)return;
+                Application.Run(new Launcher(args,instance));
+            }
         }
     }
 
@@ -33,18 +36,22 @@ namespace SysOne.ProjectOne
         [DllImport("user32.dll")]
         private static extern bool DestroyIcon(IntPtr icon);
 
-        internal Launcher(string[] args)
+        internal Launcher(string[] args, InstanceGate instance)
         {
             arguments = args;
+            instanceGate=instance;
             verifyTimer.Tick += CheckRuntime;
             exeTimer.Tick += ExeTick;
             queueTimer.Tick += QueueTick;
             captureTimer.Tick += RecordFrame;
             FormClosing += (_, e) =>
             {
-                QueueClosing();
-                if (productPanel != null)
-                    CloseProduct();
+                if(e.CloseReason==CloseReason.UserClosing&&(activeJob!=null||queuePumping||productPanel!=null)){
+                    if(MessageBox.Show("Faol yuklama pauzaga o‘tadi va ochiq mahsulot yopiladi. Chiqasizmi?","SysOne",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes){e.Cancel=true;return;}
+                }
+                desktopExiting=true;
+                try{QueueClosing();}catch(Exception){RecordDesktopEvent("queue-close-failed");}
+                if(productPanel!=null||runtimeLease!=null)try{CloseProduct();}catch(Exception){RecordDesktopEvent("runtime-close-failed");}
             };
             Text = "SysOne · Project One";
             BackColor = Color.FromArgb(5, 9, 15);
@@ -53,6 +60,7 @@ namespace SysOne.ProjectOne
             WindowState = FormWindowState.Maximized;
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Controls.Add(view);
+            ConfigureDesktopCore();
             Shown += Initialize;
         }
 
@@ -138,8 +146,10 @@ namespace SysOne.ProjectOne
                     Text = core.DocumentTitle;
                 };
                 core.WebMessageReceived += Receive;
+                ConfigureRendererRecovery(core);
                 core.NavigationCompleted += (_, e) =>
                 {
+                    if(recovering){RendererNavigationFinished(e.IsSuccess);return;}
                     if (
                         !e.IsSuccess
                         && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled
@@ -300,6 +310,7 @@ namespace SysOne.ProjectOne
                     }
                     return;
                 }
+                if(data["kind"]=="minimize-to-tray"&&localDesktopShell&&IsShellDocument(new Uri(e.Source))){HideDesktop();return;}
                 if (data["kind"] == "window-mode")
                 {
                     fullScreen = !fullScreen;
@@ -356,7 +367,9 @@ namespace SysOne.ProjectOne
         {
             if (disposing)
             {
+                DisposeDesktopCore();
                 StopStaging();
+                queueTimer.Dispose();exeTimer.Dispose();
                 captureTimer.Dispose();
                 verifyTimer.Dispose();
                 view.Dispose();

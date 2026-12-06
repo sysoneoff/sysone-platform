@@ -70,7 +70,7 @@ namespace SysOne.ProjectOne
         bool QueueSurface()=>!closingQueue&&!IsDisposed&&view.Source!=null&&SameOrigin(view.Source.AbsoluteUri)&&view.Source.AbsolutePath.StartsWith("/project-one/platform/",StringComparison.Ordinal);
         void QueueMessage(object message)
         {
-            if(QueueSurface())view.CoreWebView2.PostWebMessageAsJson(queueJson.Serialize(message));
+            try{if(!recovering&&QueueSurface()&&view.CoreWebView2!=null)view.CoreWebView2.PostWebMessageAsJson(queueJson.Serialize(message));}catch(InvalidOperationException){}catch(System.Runtime.InteropServices.COMException){}
         }
         void PublishQueue()
         {
@@ -160,7 +160,7 @@ namespace SysOne.ProjectOne
                     finally{
                         queueTimer.Stop();job.speed=0;job.updated=DateTime.UtcNow.ToString("o");
                         queueCancel.Dispose();queueCancel=null;activeJob=null;SaveQueue();PublishQueue();
-                        if(job.state=="completed")QueueMessage(new {kind="download-finished",account=queueAccount,product=job.product});
+                        if(job.state=="completed"){QueueMessage(new {kind="download-finished",account=queueAccount,product=job.product});NotifyDesktopDownload();}
                     }
                 }
             }catch(Exception error){QueueMessage(new {kind="download-error",error=error.Message});}
