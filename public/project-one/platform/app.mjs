@@ -435,7 +435,7 @@ async function navigate(name, params = {}, navigation = {}) {
       el('h1', {}, title),
     ),
   );
-  if(name!=='owner'||params.section!=='design')main.append(head);
+  if(name!=='owner'||!['design','publisher'].includes(params.section))main.append(head);
   const loading = el('p', { role: 'status', class: 'muted' }, 'Yuklanmoqda…');
   main.append(loading);
   try {

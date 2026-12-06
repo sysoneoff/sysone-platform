@@ -258,6 +258,30 @@ export async function catalog(c) {
       ),
     };
   }
+  // Publisher reads one latest revision per product, plus the active public edition.
+  // Do not return external credentials or package signing material.
+  if(path==='owner/catalog-products' && method==='GET'){
+    await checkAccess(c,'catalog.write');
+    const offset=number(Number(c.url.searchParams.get('offset')||0),0,1000000);
+    const rows=await db.all(`SELECT e.*,k.runtime AS package_runtime,k.version AS package_version,x.launch_url AS external_url,
+      live.revision AS live_revision,live.name AS live_name,live.price AS live_price
+      FROM so_editions e LEFT JOIN so_packages k ON k.digest=e.package_digest
+      LEFT JOIN so_external_products x ON x.product=e.product AND x.revision=e.revision
+      LEFT JOIN so_catalog live ON live.product=e.product
+      WHERE e.revision=(SELECT MAX(r.revision) FROM so_editions r WHERE r.product=e.product)
+      ORDER BY e.product COLLATE NOCASE,e.product LIMIT 51 OFFSET ?`,offset);
+    return {items:rows.slice(0,50),next:rows.length>50?offset+50:null,zeroCost:!!config.zeroCost};
+  }
+  const revisions=/^owner\/catalog-history\/([\w-]+)$/.exec(path);
+  if(revisions && method==='GET'){
+    await checkAccess(c,'catalog.write');
+    const product=id(revisions[1]),before=number(Number(c.url.searchParams.get('before')||2147483647),1,2147483647);
+    const rows=await db.all(`SELECT e.*,k.runtime AS package_runtime,k.version AS package_version,x.launch_url AS external_url
+      FROM so_editions e LEFT JOIN so_packages k ON k.digest=e.package_digest
+      LEFT JOIN so_external_products x ON x.product=e.product AND x.revision=e.revision
+      WHERE e.product=? AND e.revision<? ORDER BY e.revision DESC LIMIT 51`,product,before);
+    return {items:rows.slice(0,50),next:rows.length>50?rows[49].revision:null};
+  }
   if (path === 'owner/catalog') {
     await checkAccess(c, 'catalog.write');
     if (method === 'GET')
@@ -275,7 +299,13 @@ export async function catalog(c) {
       about = str(b.about || '', 0, 4000),
       digest = b.package || null;
     if (digest && !digestPattern.test(digest)) fail(400, 'invalid_package');
-    const ext = b.external == null ? null : externalSpec(b.external, c.url.origin);
+    let ext = b.external == null ? null : externalSpec(b.external, c.url.origin);
+    if(b.externalRevision!=null){
+      if(ext||digest)fail(400,'ambiguous_runtime');
+      const old=await db.first('SELECT launch_url,key_hash FROM so_external_products WHERE product=? AND revision=?',p,number(b.externalRevision,1,2147483647));
+      if(!old)fail(404,'external_unavailable');
+      ext=externalSpec({url:old.launch_url,keyHash:old.key_hash},c.url.origin);
+    }
     if (digest && ext) fail(400, 'ambiguous_runtime');
     if(state==='live' && digest){
       const pkg=await db.first('SELECT runtime,envelope FROM so_packages WHERE product=? AND digest=?',p,digest);

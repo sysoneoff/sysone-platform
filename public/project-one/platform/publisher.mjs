@@ -1,0 +1,125 @@
+import {$,state,api,el,btn,empty,sheet,close,notify,fmt} from './ui.mjs';
+const kinds={GAME:'O‘yin',SOFTWARE:'Dastur',THEME:'Mavzu'};
+const statusName={draft:'Qoralama',live:'Nashr qilingan',hidden:'Yashirilgan'};
+const platforms={'windows.exe/1':'Windows · tashqi server','native.canvas/1':'Native Canvas','web/1':'Web paket','external/web':'Tashqi Web'};
+export function productPayload(input,base,mode,attachment,stage){
+ const product=input.product.trim(),name=input.name.trim(),about=input.about.trim(),price=Number(input.price);
+ if(!/^[A-Za-z0-9][\w-]{0,95}$/.test(product)||!name||name.length>120||about.length>4000||!Object.hasOwn(kinds,input.kind)||String(input.price).trim()===''||!Number.isSafeInteger(price)||price<0||price>100000000)throw Error('Mahsulot ma’lumotlari yaroqsiz.');
+ const record={product,name,about,kind:input.kind,price,base,state:stage};
+ if(stage==='hidden')return record;
+ if(mode==='windows'||mode==='package'){
+   if(mode==='windows'&&price!==0)throw Error('Ochiq Windows paketlari 0 SB bo‘lishi shart.');
+   if(attachment?.digest){if(!/^[a-f0-9]{64}$/.test(attachment.digest)||attachment.product!==product)throw Error('Manifest boshqa mahsulotga tegishli.');record.package=attachment.digest;}
+   else if(stage==='live')throw Error('Nashrdan oldin imzolangan manifestni biriktiring.');
+ }else if(mode==='external'){
+   if(input.keyHash.trim()){
+     let url;try{url=new URL(input.url);}catch{throw Error('HTTPS endpointni kiriting.');}
+     if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||url.port||!/^[a-f0-9]{64}$/.test(input.keyHash.trim()))throw Error('HTTPS endpoint yoki SHA-256 hash yaroqsiz.');
+     record.external={url:url.href,keyHash:input.keyHash.trim()};
+   }else if(attachment?.externalRevision&&input.url===attachment.url)record.externalRevision=attachment.externalRevision;
+   else if(stage==='live'||input.url)throw Error('Yangi endpoint uchun server kalitining SHA-256 hashi kerak.');
+ }else if(stage==='live')throw Error('Tarqatish turini tanlang.');
+ return record;
+}
+const modeOf=x=>x?.external_url?'external':x?.package_runtime==='windows.exe/1'?'windows':x?.package_digest?'package':'none';
+const attachmentOf=x=>x?.external_url?{externalRevision:x.revision,url:x.external_url}:x?.package_digest?{product:x.product,digest:x.package_digest,runtime:x.package_runtime,version:x.package_version}:null;
+export async function publisher(go){
+ const root=el('section',{class:'publisher'}),head=el('div',{class:'publisherHead'},el('div',{},el('span',{class:'eyebrow'},'SYSONE / OWNER'),el('h2',{},'Product Publisher'),el('p',{class:'muted'},'Mahsulotlar, tarqatish manbalari va nashrlar.'))),
+ workspace=el('div',{class:'publisherWorkspace'}),rail=el('aside',{class:'publisherRail'}),main=el('div',{class:'publisherMain'}),feedback=el('p',{class:'publisherFeedback',role:'status'});
+ root.append(head,feedback,workspace);workspace.append(rail,main);
+ let products=[],offset=null,zeroCost=false,selected=null,dirty=false,loading=false,filter='all';
+ const search=el('input',{type:'search',placeholder:'Mahsulot qidirish',ariaLabel:'Mahsulot qidirish'});
+ const entries=el('div',{class:'publisherEntries'}),stats=el('div',{class:'publisherStats'}),more=btn('Yana mahsulotlar',()=>loadMore());
+ function message(text){feedback.textContent=text;}
+ async function confirmDiscard(){if(!dirty)return true;return new Promise(resolve=>{let settled=false;const dialog=$('#sheet');const finish=value=>{if(settled)return;settled=true;dialog.removeEventListener('close',cancel);resolve(value);};const cancel=()=>finish(false);sheet('Saqlanmagan o‘zgarishlar',el('p',{},'Qoralamadan chiqasizmi?'),btn('Chiqish',()=>{finish(true);close();}),btn('Qolish',()=>{finish(false);close();}));dialog.addEventListener('close',cancel,{once:true});});}
+ async function switchTo(record){if(await confirmDiscard())renderEditor(record);}
+ function renderRail(){
+   const q=search.value.toLowerCase().trim(),visible=products.filter(x=>(filter==='all'||(filter==='public'?!!x.live_revision:filter==='draft'?x.state==='draft':x.state==='hidden'&&!x.live_revision))&&(!q||(x.name+' '+x.product).toLowerCase().includes(q)));
+   entries.replaceChildren(...visible.map(x=>btn([el('strong',{},x.name),el('small',{},x.product+' · '+(x.live_revision?'Store’da':'Store’da yo‘q')+' · r'+x.revision),el('span',{class:'publisherBadge'},statusName[x.state]||x.state)],()=>switchTo(x),{class:'publisherEntry','aria-pressed':String(selected===x.product)})));
+   if(!visible.length)entries.append(el('p',{class:'muted'},'Mos mahsulot yo‘q.'));
+   more.hidden=offset===null;stats.replaceChildren(el('span',{},'Yuklangan: '+products.length),el('span',{},'Store’da: '+products.filter(x=>x.live_revision).length));
+ }
+ async function loadMore(){if(loading||offset===null)return;loading=true;try{const r=await api('owner/catalog-products?offset='+offset);products.push(...r.items.filter(x=>!products.some(y=>y.product===x.product)));offset=r.next;zeroCost=r.zeroCost;renderRail();}finally{loading=false;}}
+ async function reload(){const r=await api('owner/catalog-products');products=r.items;offset=r.next;zeroCost=r.zeroCost;renderRail();}
+ const filters=el('select',{ariaLabel:'Holat filtri'},[['all','Barchasi'],['public','Store’da'],['draft','Qoralama'],['hidden','Yashirilgan']].map(([value,label])=>el('option',{value},label)));
+ search.addEventListener('input',renderRail);filters.addEventListener('change',()=>{filter=filters.value;renderRail();});
+ rail.append(btn('+ Yangi mahsulot',()=>switchTo(null),{class:'primary'}),search,filters,stats,entries,more);
+ head.append(btn('← Owner Center',async()=>{if(await confirmDiscard())await go('owner');}));
+ function renderEditor(record,latest=record){
+   selected=latest?.product||null;dirty=false;renderRail();main.replaceChildren();
+   const base=latest?.revision||0;
+   let mode=modeOf(record),attachment=attachmentOf(record),busy=false,stage=0;
+   const input={};
+   const steps=['01 · Ma’lumotlar','02 · Tarqatish','03 · Nashr'];
+   const nav=el('div',{class:'publisherSteps',role:'group',ariaLabel:'Nashr bosqichlari'});
+   const panels=steps.map(()=>el('section',{class:'publisherPanel'})),body=el('div',{class:'publisherBody'},panels),foot=el('div',{class:'publisherActions'}),status=el('p',{class:'muted',role:'status'});
+   const controls=[];
+   function field(parent,key,label,type,value,attrs={},options=[]){
+     const n=type==='select'?el('select',attrs,options.map(([v,t])=>el('option',{value:v},t))):type==='textarea'?el('textarea',attrs):el('input',{type,...attrs});n.value=value??'';input[key]=n;n.addEventListener('input',()=>{dirty=true;});parent.append(el('label',{},label,n));return n;
+   }
+   function values(){return Object.fromEntries(Object.entries(input).map(([k,n])=>[k,n.value]));}
+   function show(step){stage=step;panels.forEach((x,i)=>x.hidden=i!==step);[...nav.children].forEach((x,i)=>x.setAttribute('aria-pressed',String(i===step)));back.hidden=step===0;next.hidden=step===2;review();}
+   function locked(flag){busy=flag;controls.forEach(x=>x.disabled=flag);}
+   function action(text,fn,attrs={}){const b=btn(text,async()=>{if(busy)return;locked(true);try{await fn();}catch(e){status.textContent=e.message;}finally{locked(false);}},attrs);controls.push(b);return b;}
+   const title=el('div',{class:'publisherEditorTitle'},el('h3',{},record?.name||'Yangi mahsulot'),el('p',{class:'muted'},base?'Joriy tahrir: '+base+(latest.live_revision?' · Store nashri: '+latest.live_revision:' · Store’da yo‘q'):'Avval qoralamani yarating.'));
+   if(latest&&record?.revision!==base)title.append(el('p',{class:'publisherWarning'},'Tarixiy r'+record.revision+' asosida yangi tahrir yaratiladi; tarix o‘zgarmaydi.'));
+   field(panels[0],'product','Mahsulot ID','text',record?.product||'',{maxLength:96,readOnly:!!latest,placeholder:'million-pieces'});
+   field(panels[0],'name','Nomi','text',record?.name||'',{maxLength:120});
+   field(panels[0],'kind','Mahsulot turi','select',record?.kind||'GAME',{},Object.entries(kinds));
+   field(panels[0],'about','Tavsif','textarea',record?.about||'',{maxLength:4000,rows:5});
+   field(panels[0],'price','Narx (SB)','number',record?.price??0,{min:0,max:100000000,step:1});
+   const modeSelect=el('select',{ariaLabel:'Tarqatish turi'},[['none','Keyin tanlash'],['windows','Windows · GitHub Releases'],['external','Tashqi Web'],['package','Imzolangan ichki paket']].map(([value,label])=>el('option',{value},label)));modeSelect.value=mode;
+   const attachArea=el('div',{class:'publisherAttachment'}),externalArea=el('div',{class:'publisherPanel'}),attachmentInfo=el('p',{class:'muted'}),file=el('input',{type:'file',accept:'.json,application/json',ariaLabel:'Imzolangan envelope.json'});
+   field(externalArea,'url','HTTPS launch endpoint','url',record?.external_url||'',{placeholder:'https://product.example.com/sysone/launch'});
+   field(externalArea,'keyHash','Server kaliti SHA-256 hashi','text','',{maxLength:64,placeholder:'Kalitning o‘zi emas'});
+   externalArea.append(el('p',{class:'muted'},'Endpoint o‘zgarmasa, eski server kaliti saqlanadi. Yangi kalit faqat hash sifatida kiritiladi.'));
+   function renderAttachment(){
+     attachArea.hidden=!['windows','package'].includes(mode);externalArea.hidden=mode!=='external';
+     file.hidden=mode!=='windows'||!latest;
+     attachmentInfo.textContent=attachment?.digest?'Biriktirilgan: '+(attachment.version||'versiya')+' · '+(attachment.runtime||'paket')+' · '+attachment.digest.slice(0,16)+'…':!latest?'Avval qoralamani saqlang, keyin manifest biriktiring.':'Hali imzolangan paket biriktirilmagan.';
+     if(mode==='windows'&&input.price.value!=='0'){input.price.value='0';dirty=true;}
+     input.price.readOnly=mode==='windows';
+   }
+   modeSelect.addEventListener('change',()=>{mode=modeSelect.value;attachment=mode===modeOf(record)?attachmentOf(record):null;dirty=true;renderAttachment();review();});
+   file.addEventListener('change',async()=>{const f=file.files[0];if(!f||busy)return;locked(true);file.disabled=true;modeSelect.disabled=true;try{
+     if(mode!=='windows'||!latest)throw Error('Avval Windows qoralamasini yarating.');
+     if(f.size>1500000)throw Error('Manifest hajmi limitdan oshdi.');
+     const envelope=JSON.parse(await f.text()),manifest=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(envelope.manifest),ch=>ch.charCodeAt(0))));
+     if(manifest.product!==latest.product||manifest.runtime!=='windows.exe/1')throw Error('Manifest ID yoki Runtime mos emas.');
+     const result=await api('owner/distribution',envelope);attachment={product:result.product,digest:result.digest,version:result.version,runtime:'windows.exe/1'};dirty=true;status.textContent='Imzo serverda tekshirildi. Qoralamani saqlang.';renderAttachment();
+   }catch(e){status.textContent=e.message;}finally{file.value='';file.disabled=false;modeSelect.disabled=false;locked(false);}});
+   attachArea.append(attachmentInfo,file,el('p',{class:'muted'},'Windows uchun Publisher CLI orqali GitHub Releases’ga yuklang. Bu sahifaga faqat envelope.json keladi.'),mode==='package'?null:null);
+   panels[1].append(el('label',{},'Tarqatish turi',modeSelect),attachArea,externalArea,el('p',{class:'muted'},zeroCost?'Zero-cost faol: ichki paket saqlash xizmati bloklangan.':'Ichki imzolangan paketlar uchun avvalgi katalog vositasi mavjud.'));
+   const preview=el('div',{class:'publisherPreview'}),checks=el('div',{class:'publisherChecks'});
+   panels[2].append(el('h3',{},'Store ko‘rinishi · matnli preview'),preview,checks,el('p',{class:'muted'},'Manifest imzosi nashr vaqtida serverda tekshiriladi. Tashqi server fayllarining mavjudligi va real Windows ishga tushishi alohida sinovdan o‘tishi kerak.'));
+   function review(){const v=values();preview.replaceChildren(el('strong',{},v.name||'Mahsulot nomi'),el('p',{},v.about||'Tavsif kiritilmagan'),el('span',{class:'publisherBadge'},(kinds[v.kind]||'')+' · '+(v.price==='0'?'Bepul':v.price+' SB')));try{productPayload(v,base,mode,attachment,'live');if(!latest)throw Error('Avval qoralama yarating.');if(mode==='package'&&zeroCost)throw Error('Ichki paket saqlash Zero-cost rejimida o‘chirilgan.');checks.replaceChildren(el('p',{},'Mahalliy nashr tekshiruvi: tayyor.'));}catch(e){checks.replaceChildren(el('p',{class:'publisherWarning'},e.message));}}
+   for(const n of Object.values(input))n.addEventListener('input',review);
+   async function persist(stage){
+     const payload=productPayload(values(),base,mode,attachment,stage);
+     if(stage==='live'&&!latest)throw Error('Avval qoralama yarating.');
+     if(stage==='live'&&mode==='package'&&zeroCost)throw Error('Zero-cost rejimida ichki paket nashri bloklangan.');
+     const result=await api('owner/catalog',payload);
+     dirty=false;message((statusName[result.state]||result.state)+' · r'+result.revision+' saqlandi.');
+     await reload();
+     const history=await api('owner/catalog-history/'+result.product);
+     const updated=history.items[0],overview=products.find(x=>x.product===result.product);
+     const merged={...updated,live_revision:overview?.live_revision||(stage==='live'?result.revision:null)};
+     if(!overview){products.unshift(merged);renderRail();}
+     renderEditor(merged);
+     if(stage==='draft'&&mode==='windows')show(1);
+   }
+   const back=action('← Oldingi',()=>show(stage-1)),next=action('Keyingi →',()=>{if(stage===0)productPayload(values(),base,'none',null,'draft');show(stage+1);});
+   const draft=action('Qoralama saqlash',()=>persist('draft'));
+   const publish=action('Store’ga nashr qilish',async()=>{productPayload(values(),base,mode,attachment,'live');if(!latest)throw Error('Avval qoralama yarating.');sheet('Nashrni tasdiqlash',el('p',{},values().name+' · '+values().price+' SB'),btn('Nashr qilish',async()=>{close();if(busy)return;locked(true);try{await persist('live');}catch(e){status.textContent=e.message;}finally{locked(false);}}),btn('Bekor qilish',close));},{class:'primary'});
+   steps.forEach((x,i)=>nav.append(action(x,()=>show(i))));
+   if(latest)title.append(action('Nashrlar tarixi',async()=>{if(!(await confirmDiscard()))return;await showHistory(latest);}));
+   if(latest?.live_revision)title.append(action('Store’dan yashirish',async()=>{sheet('Mahsulot Store’dan yashirilsinmi?',el('p',{},'Yangi xaridlar to‘xtaydi. Mavjud egalik yozuvlari o‘chirilmaydi.'),btn('Yashirish',async()=>{close();if(busy)return;locked(true);try{await persist('hidden');}catch(e){status.textContent=e.message;}finally{locked(false);}}),btn('Bekor qilish',close));}));
+   foot.append(back,next,draft,publish,status);main.append(title,nav,body,foot);renderAttachment();show(0);
+ }
+ async function showHistory(latest){
+   const history=el('div',{class:'publisherHistory'});let before=2147483647;
+   const load=async()=>{const result=await api('owner/catalog-history/'+latest.product+'?before='+before);history.querySelector('.publisherHistoryMore')?.remove();for(const row of result.items)history.append(el('div',{class:'publisherHistoryRow'},el('div',{},el('strong',{},'r'+row.revision+' · '+statusName[row.state]),el('small',{},row.created+' · '+(row.package_version||'')+' · '+row.price+' SB')),btn('Shu tahrirdan qoralama',()=>{close();renderEditor(row,latest);})));if(result.next!==null){before=result.next;history.append(btn('Yana nashrlar',load,{class:'publisherHistoryMore'}));}};
+   await load();sheet('Mahsulot nashrlari',history);
+ }
+ await reload();renderEditor(null);return root;
+}
