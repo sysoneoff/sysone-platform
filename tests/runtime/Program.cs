@@ -62,6 +62,23 @@ class Suite
                 Check(NativeReleaseUploader.ReadPart(output,part).Length==part.bytes);
                 await NativeUploadFixture.Run(groups,output);
                 Pass("Native uploader: mocked GitHub drafts, SHA-256 asset verification, publication and collision rejection");
+                var paidKey=new byte[64];RandomNumberGenerator.Fill(paidKey);
+                string paidOutput=Path.Combine(pubRoot,"encrypted");
+                var paidEnvelope=NativePackageBuilder.Prepare("fixture-paid","1.0.0",exe,src,paidOutput,"org/repo",rsa,trust,paidKey);
+                var paidManifest=PackageFormat.Verify(paidEnvelope,"fixture-paid",trust);
+                Check(paidManifest.encryption.keyCommitment==PackageFormat.Digest(paidKey));
+                Check(Directory.GetFiles(Path.Combine(paidOutput,"objects")).Length==2);
+                foreach(var ch in paidManifest.files[0].chunks){
+                    var wire=File.ReadAllBytes(Path.Combine(paidOutput,"objects",ch.cipherSha256));
+                    Check(PackageFormat.Digest(PackageFormat.DecryptPart(wire,ch,paidKey))==ch.sha256);
+                    Check(!File.Exists(Path.Combine(paidOutput,"objects",ch.sha256)));
+                }
+                await Reject(()=>Task.Run(()=>NativeReleaseUploader.Plan(paidEnvelope,trust)));
+                var paidGroups=NativeReleaseUploader.Plan(paidEnvelope,trust,true);
+                Check(paidGroups.Sum(g=>g.parts.Length)==2&&paidGroups.All(g=>g.parts.All(x=>paidManifest.files.SelectMany(f=>f.chunks).Any(c=>c.cipherSha256==x.digest&&c.cipherBytes==x.bytes))));
+                await NativeUploadFixture.Run(paidGroups,paidOutput);
+                Array.Clear(paidKey,0,paidKey.Length);
+                Pass("Native encrypted preparation and ciphertext-only mocked upload");
                 var partFile=Path.Combine(output,"objects",part.digest);
                 using(var stream=File.OpenWrite(partFile)){stream.WriteByte(255);}
                 await Reject(()=>Task.Run(()=>NativeReleaseUploader.ReadPart(output,part)));
@@ -69,6 +86,9 @@ class Suite
                 await Reject(()=>Task.Run(()=>NativePackageBuilder.Prepare("fixture","1.0.0",exe,src,output,"org/repo",rsa,trust)));
                 await Reject(()=>Task.Run(()=>NativePackageBuilder.Prepare("fixture","1.0.0",exe,src,Path.Combine(src,"nested"),"org/repo",rsa,trust)));
                 using(var wrong=RSA.Create(2048))await Reject(()=>Task.Run(()=>NativePackageBuilder.Prepare("fixture","1.0.0",exe,src,Path.Combine(pubRoot,"wrong"),"org/repo",wrong,trust)));
+                File.WriteAllText(Path.Combine(src,"private.sysone-key"),"fixture");
+                await Reject(()=>Task.Run(()=>NativePackageBuilder.Prepare("fixture","1.0.0",exe,src,Path.Combine(pubRoot,"protected"),"org/repo",rsa,trust)));
+                File.Delete(Path.Combine(src,"private.sysone-key"));
                 File.WriteAllText(Path.Combine(src,"private.pem"),"fixture");
                 await Reject(()=>Task.Run(()=>NativePackageBuilder.Prepare("fixture","1.0.0",exe,src,Path.Combine(pubRoot,"secret"),"org/repo",rsa,trust)));
             }

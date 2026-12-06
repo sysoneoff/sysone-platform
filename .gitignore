@@ -22,3 +22,6 @@ password.txt
 
 # Never commit distribution content keys.
 *.sysone-private.json
+
+# DPAPI-protected operator recovery key (never commit)
+*.sysone-key

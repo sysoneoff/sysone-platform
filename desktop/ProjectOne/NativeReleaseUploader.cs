@@ -20,17 +20,18 @@ namespace SysOne.ProjectOne
         [DataContract] sealed class PublishRelease { [DataMember] public bool draft; }
         internal sealed class Part { public string digest; public int bytes; }
         internal sealed class Group { public string repository,tag; public Part[] parts; public long id; }
-        internal static Group[] Plan(Envelope envelope,PublicKey trust)
+        internal static Group[] Plan(Envelope envelope,PublicKey trust,bool paid=false)
         {
             var raw=Convert.FromBase64String(envelope.manifest);
             var parsed=PackageFormat.Parse<PackageManifest>(raw);
             var m=PackageFormat.Verify(envelope,parsed.product,trust);
-            if(m.runtime!="windows.exe/1"||m.encryption!=null||!m.entry.EndsWith(".exe",StringComparison.Ordinal))
-                throw new InvalidDataException("Faqat bepul Windows paketi.");
+            if(m.runtime!="windows.exe/1"||(m.encryption!=null)!=paid||!m.entry.EndsWith(".exe",StringComparison.Ordinal))
+                throw new InvalidDataException("Paket tarqatish rejimi mos emas.");
             var unique=new Dictionary<string,int>();
             foreach(var f in m.files)foreach(var p in f.chunks){
-                if(unique.TryGetValue(p.sha256,out var prior)&&prior!=p.bytes)throw new InvalidDataException("Blok hajmi mos emas.");
-                unique[p.sha256]=p.bytes;
+                string digest=paid?p.cipherSha256:p.sha256;int bytes=paid?p.cipherBytes:p.bytes;
+                if(unique.TryGetValue(digest,out var prior)&&prior!=bytes)throw new InvalidDataException("Blok hajmi mos emas.");
+                unique[digest]=bytes;
             }
             if(unique.Count==0)throw new InvalidDataException("Paket bo‘sh.");
             var shards=unique.OrderBy(p=>p.Key,StringComparer.Ordinal).GroupBy(p=>p.Key[0]).ToArray();
@@ -50,7 +51,7 @@ namespace SysOne.ProjectOne
             var path=Path.Combine(objects,part.digest);
             if((File.GetAttributes(path)&(FileAttributes.ReparsePoint|FileAttributes.Directory))!=0)throw new InvalidDataException("Blok fayli yaroqsiz.");
             using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
-                if(stream.Length!=part.bytes||part.bytes<1||part.bytes>16777216)throw new InvalidDataException("Blok hajmi mos emas.");
+                if(stream.Length!=part.bytes||part.bytes<1||part.bytes>PackageFormat.EncryptedSize(16777216))throw new InvalidDataException("Blok hajmi mos emas.");
                 var bytes=new byte[part.bytes];int offset=0;
                 while(offset<bytes.Length){int n=stream.Read(bytes,offset,bytes.Length-offset);if(n==0)throw new EndOfStreamException();offset+=n;}
                 if(PackageFormat.Digest(bytes)!=part.digest)throw new InvalidDataException("Blok SHA-256 mos emas.");

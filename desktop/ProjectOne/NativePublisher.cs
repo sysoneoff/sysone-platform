@@ -62,9 +62,47 @@ namespace SysOne.ProjectOne
         bool NativeOperatorEnabled=>Environment.GetEnvironmentVariable("SYSONE_NATIVE_PUBLISHER")=="1"&&!privateStaging&&!isLocalBundle&&!start.IsLoopback&&start.Scheme=="https"&&start.Host=="sysone.top";
         PublicKey PublisherTrust()=>PackageFormat.Parse<PublicKey>(File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"product-key.json")));
 
-        async Task<bool> PrepareNativePackage(string account)
+        async Task RequirePaidPublisher(string account)
+        {
+            await RequirePublisher(account);
+            var status=PublisherJson().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(await PrivateGet("/api/v1/owner/distribution-readiness",4096)));
+            foreach(var flag in new[]{"signingTrust","keySchema","wrappingKey"})
+                if(!status.TryGetValue(flag,out var value)||!Equals(value,true))throw new InvalidDataException("Pullik tarqatish konfiguratsiyasi tayyor emas.");
+        }
+        // Current Windows user only; private recovery is never inside distribution output.
+        static byte[] KeyEntropy(Envelope envelope)=>Convert.FromBase64String(envelope.signature);
+        static void SavePaidKey(string output,Envelope envelope,byte[] key)
+        {
+            var encrypted=ProtectedData.Protect(key,KeyEntropy(envelope),DataProtectionScope.CurrentUser);
+            using(var stream=new FileStream(output+".sysone-key",FileMode.CreateNew,FileAccess.Write,FileShare.None))stream.Write(encrypted,0,encrypted.Length);
+        }
+        static byte[] LoadPaidKey(string folder,Envelope envelope,PackageManifest manifest)
+        {
+            var path=folder+".sysone-key";
+            if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Kalit fayli yaroqsiz.");
+            byte[] data;
+            using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
+                if(stream.Length<1||stream.Length>16384)throw new InvalidDataException("Kalit fayli yaroqsiz.");
+                data=new byte[(int)stream.Length];int offset=0;
+                while(offset<data.Length){int n=stream.Read(data,offset,data.Length-offset);if(n==0)throw new EndOfStreamException();offset+=n;}
+            }
+            var key=ProtectedData.Unprotect(data,KeyEntropy(envelope),DataProtectionScope.CurrentUser);
+            if(key.Length!=64||PackageFormat.Digest(key)!=manifest.encryption.keyCommitment){Array.Clear(key,0,key.Length);throw new InvalidDataException("Paket kaliti mos emas.");}
+            return key;
+        }
+        async Task<Dictionary<string,object>> PaidDraft(string product)
+        {
+            var history=PublisherJson().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(await PrivateGet("/api/v1/owner/catalog-history/"+product,2000000)));
+            if(!history.TryGetValue("items",out var items)||!(items is IEnumerable rows))throw new InvalidDataException("Pullik qoralama topilmadi.");
+            var latest=rows.Cast<object>().FirstOrDefault() as Dictionary<string,object>;
+            if(latest==null||!Equals(latest["product"],product)||!Equals(latest["state"],"draft")||Convert.ToInt64(latest["price"])<=0)
+                throw new InvalidDataException("Avval ushbu ID uchun pullik qoralama yarating.");
+            return latest;
+        }
+        async Task<bool> PrepareNativePackage(string account,bool paid=false)
         {
             if(!NativeOperatorEnabled)throw new InvalidOperationException("Ishonchli operator rejimi yoqilmagan.");
+            if(paid)await RequirePaidPublisher(account);
             string product,version;
             using(var dialog=new Form{Text="SYSONE · Native Publisher",StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(420,170),FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
                 var id=new TextBox{Left=130,Top=18,Width=265,MaxLength=96};
@@ -77,6 +115,7 @@ namespace SysOne.ProjectOne
                 product=id.Text.Trim();version=ver.Text.Trim();
             }
             if(!NativePackageBuilder.ValidIdentity(product,version))throw new InvalidDataException("ID yoki versiya yaroqsiz.");
+            if(paid)await PaidDraft(product);
             string source,entry,parent;
             using(var pick=new FolderBrowserDialog{Description="Windows eksport papkasi",ShowNewFolderButton=false}){
                 if(pick.ShowDialog(this)!=DialogResult.OK)return false;source=pick.SelectedPath;
@@ -93,7 +132,7 @@ namespace SysOne.ProjectOne
             }
             var output=Path.Combine(parent,product+"-"+version+"-"+Guid.NewGuid().ToString("N").Substring(0,8));
             if(MessageBox.Show(this,"Mahsulot: "+product+" / "+version+"\nServer: "+repository+"\nMahalliy chiqish: "+output+"\nFaqat tekshirilgan, tarqatishga ruxsat berilgan eksportni imzolaysizmi? Hozir internetga yuklanmaydi.","SysOne · Operator",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return false;
-            await RequirePublisher(account);
+            if(paid)await RequirePaidPublisher(account);else await RequirePublisher(account);
             var trust=PublisherTrust();
             await Task.Run(()=>{
                 using(var store=new X509Store(StoreName.My,StoreLocation.CurrentUser)){
@@ -111,30 +150,40 @@ namespace SysOne.ProjectOne
                         }
                         if(match==null)throw new InvalidDataException("Windows sertifikat omborida mos RSA kaliti topilmadi.");
                         using(var key=match.GetRSAPrivateKey()){
-                            NativePackageBuilder.Prepare(product,version,entry,source,output,repository,key,trust);
+                            byte[] contentKey=null;
+                            try{
+                                if(paid){contentKey=new byte[64];using(var rng=RandomNumberGenerator.Create())rng.GetBytes(contentKey);}
+                                var envelope=NativePackageBuilder.Prepare(product,version,entry,source,output,repository,key,trust,contentKey);
+                                if(paid)SavePaidKey(output,envelope,contentKey);
+                            }finally{if(contentKey!=null)Array.Clear(contentKey,0,contentKey.Length);}
                         }
                     }finally{foreach(var cert in certificates)cert.Dispose();}
                 }
             });
             await RequirePublisher(account);
-            MessageBox.Show(this,"Mahalliy paket imzolandi:\n"+output+"\nHali GitHub’ga yuklanmagan. Qoralama yoki Store o‘zgarmadi.","SysOne");
+            MessageBox.Show(this,(paid?"Shifrlangan paket va tashqi DPAPI kalit fayli tayyor.\n":"")+"Mahalliy paket imzolandi:\n"+output+"\nHali GitHub’ga yuklanmagan. Qoralama yoki Store o‘zgarmadi.","SysOne");
             return true;
         }
 
-        async Task<string> UploadNativePackage(string account,Action<long,long,string> progress)
+        async Task<string> UploadNativePackage(string account,Action<long,long,string> progress,bool paid=false)
         {
             if(!NativeOperatorEnabled)throw new InvalidOperationException("Ishonchli operator rejimi yoqilmagan.");
+            if(paid)await RequirePaidPublisher(account);
             string path;
             using(var picker=new OpenFileDialog{Title="Tayyor paket manifesti",Filter="SysOne manifest (envelope.json)|envelope.json",CheckFileExists=true,Multiselect=false}){
                 if(picker.ShowDialog(this)!=DialogResult.OK)return null;
                 path=picker.FileName;
             }
-            var text=await Task.Run(()=>ReadPublicPublisherEnvelope(path));
+            var text=await Task.Run(()=>ReadPublicPublisherEnvelope(path,paid));
             var envelope=PackageFormat.Parse<Envelope>(Encoding.UTF8.GetBytes(text));
-            var groups=NativeReleaseUploader.Plan(envelope,PublisherTrust());
+            var manifest=PackageFormat.Parse<PackageManifest>(Convert.FromBase64String(envelope.manifest));
+            var groups=NativeReleaseUploader.Plan(envelope,PublisherTrust(),paid);
+            var folder=Path.GetDirectoryName(path);
+            var draft=paid?await PaidDraft(manifest.product):null;
+            if(paid){var testKey=LoadPaidKey(folder,envelope,manifest);Array.Clear(testKey,0,testKey.Length);}
             var repositories=groups.Select(g=>g.repository).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             async Task CheckTarget(){
-                await RequirePublisher(account);
+                if(paid)await RequirePaidPublisher(account);else await RequirePublisher(account);
                 var result=PublisherJson().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(await PrivateGet("/api/v1/owner/distribution-targets",262144)));
                 if(!result.TryGetValue("policy",out var policy)||!(policy is Dictionary<string,object> p)||!p.TryGetValue("targets",out var targets)||!(targets is IEnumerable rows))throw new InvalidDataException("Server siyosati mavjud emas.");
                 var allowed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -165,10 +214,26 @@ namespace SysOne.ProjectOne
                 await NativeReleaseUploader.Upload(client,groups,Path.GetDirectoryName(path),CheckTarget,progress);
             }
             await RequirePublisher(account);
+            if(paid){
+                await RequirePaidPublisher(account);
+                var latest=await PaidDraft(manifest.product);
+                if(!Equals(latest["revision"],draft["revision"]))throw new InvalidDataException("Qoralama o‘zgardi. GitHub relizlari tayyor, Owner qo‘lda qayta biriktirishi kerak.");
+                var digest=PackageFormat.Digest(Convert.FromBase64String(envelope.manifest));
+                var contentKey=LoadPaidKey(folder,envelope,manifest);
+                try{
+                    var result=PublisherJson().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(await PrivateGet("/api/v1/owner/distribution",4096,PublisherJson().Serialize(new {manifest=envelope.manifest,signature=envelope.signature,contentKey=PackageFormat.Hex(contentKey)}))));
+                    if(!Equals(result["product"],manifest.product)||!Equals(result["digest"],digest)||!Equals(result["encrypted"],true))throw new InvalidDataException("Kalit ro‘yxati tasdiqlanmadi.");
+                }finally{Array.Clear(contentKey,0,contentKey.Length);}
+                await RequirePaidPublisher(account);
+                var revision=Convert.ToInt64(draft["revision"]);
+                await PrivateGet("/api/v1/owner/catalog",4096,PublisherJson().Serialize(new {product=manifest.product,@base=revision,name=draft["name"],about=draft["about"],kind=draft["kind"],price=draft["price"],state="draft",package=digest}));
+                // Never send the key or registration payload to WebView.
+                return "{}";
+            }
             return text;
         }
 
-        string ReadPublicPublisherEnvelope(string path)
+        string ReadPublicPublisherEnvelope(string path,bool paid=false)
         {
             byte[] bytes;
             using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
@@ -184,7 +249,7 @@ namespace SysOne.ProjectOne
             var manifest=PackageFormat.Parse<PackageManifest>(Convert.FromBase64String(raw));
             var trust=privateStaging?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SysOne","ProjectOne","Staging","product-key.json"):Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"product-key.json");
             var verified=PackageFormat.Verify(new Envelope{manifest=raw,signature=signature},manifest.product,PackageFormat.Parse<PublicKey>(File.ReadAllBytes(trust)));
-            if(verified.runtime!="windows.exe/1"||verified.encryption!=null)throw new InvalidDataException("Faqat bepul Windows manifesti qabul qilinadi.");
+            if(verified.runtime!="windows.exe/1"||(verified.encryption!=null)!=paid)throw new InvalidDataException("Windows manifestining tarqatish rejimi mos emas.");
             return serializer.Serialize(new {manifest=raw,signature});
         }
 
@@ -192,7 +257,7 @@ namespace SysOne.ProjectOne
         {
             if(!data.TryGetValue("request",out var request)||request==null||!Regex.IsMatch(request,@"\A[a-f0-9]{32}\z")
                 ||!data.TryGetValue("account",out var account)||account==null||account.Length>128
-                ||!data.TryGetValue("action",out var action)||(action!="plan"&&action!="import"&&action!="prepare"&&action!="upload"))return;
+                ||!data.TryGetValue("action",out var action)||(action!="plan"&&action!="import"&&action!="prepare"&&action!="upload"&&action!="prepare-paid"&&action!="upload-paid"))return;
             Action<object> reply=value=>{
                 if(!DesktopClosing&&view.CoreWebView2!=null&&SameOrigin(view.Source.AbsoluteUri)&&IsShellDocument(view.Source))
                     view.CoreWebView2.PostWebMessageAsJson(PublisherJson().Serialize(value));
@@ -201,12 +266,12 @@ namespace SysOne.ProjectOne
             publisherBusy=true;
             try{
                 await RequirePublisher(account);
-                if(action=="upload"){
+                if(action=="upload"||action=="upload-paid"){
                     var clock=Stopwatch.StartNew();
-                    var envelope=await UploadNativePackage(account,(done,total,phase)=>reply(new {kind="publisher-progress",request,account,done,total,phase,elapsedMs=Math.Max(1,clock.ElapsedMilliseconds)}));
+                    var envelope=await UploadNativePackage(account,(done,total,phase)=>reply(new {kind="publisher-progress",request,account,done,total,phase,elapsedMs=Math.Max(1,clock.ElapsedMilliseconds)}),action=="upload-paid");
                     reply(new {kind="publisher-result",request,account,ok=true,cancelled=envelope==null,envelope});
-                }else if(action=="prepare"){
-                    var prepared=await PrepareNativePackage(account);
+                }else if(action=="prepare"||action=="prepare-paid"){
+                    var prepared=await PrepareNativePackage(account,action=="prepare-paid");
                     reply(new {kind="publisher-result",request,account,ok=true,cancelled=!prepared,prepared});
                 }else if(action=="plan"){
                     string folder;

@@ -49,7 +49,8 @@ test('Native Publisher bridge is restricted to shell and rechecks live account a
  assert.match(native,/PackageFormat.Verify\(/);
  assert.match(native,/verified.encryption!=null/);
  assert.match(native,/FileAttributes.ReparsePoint/);
- assert.doesNotMatch(native,/Process.Start|contentKey|clipboard/i);
+ assert.doesNotMatch(native,/Process.Start|clipboard/i);
+ assert.doesNotMatch(native,/reply\([^\n]*contentKey/i);
 });
 test('Native publisher correlates responses by account and request, and cleans up listener',async()=>{
  const listeners=new Set();let sent;
@@ -71,4 +72,13 @@ test('Native upload progress only accepts matching request and bounded byte coun
  send({kind:'publisher-progress',done:1,total:2,elapsedMs:1});
  send({kind:'publisher-result',ok:true});
  await p;assert.deepEqual(progress,[1]);assert.equal(listeners.size,0);
+});
+
+test('Paid native publisher keeps registration in native API and requires owner readiness',()=>{
+ const native=readFileSync(new URL('../../desktop/ProjectOne/NativePublisher.cs',import.meta.url),'utf8');
+ assert.match(native,/owner\/distribution-readiness/);
+ assert.match(native,/ProtectedData\.Protect\(key,KeyEntropy\(envelope\),DataProtectionScope\.CurrentUser\)/);
+ assert.match(native,/output\+"\.sysone-key"/);
+ assert.match(native,/owner\/distribution.*contentKey=PackageFormat\.Hex/);
+ assert.match(native,/state="draft",package=digest/);
 });

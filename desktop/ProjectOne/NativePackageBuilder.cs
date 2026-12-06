@@ -16,7 +16,7 @@ namespace SysOne.ProjectOne
         static readonly Regex Segment=new Regex(@"\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\z");
         static readonly Regex Repo=new Regex(@"\A[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}\z");
         static readonly Regex Version=new Regex(@"\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z");
-        static readonly HashSet<string> SecretExtensions=new HashSet<string>(StringComparer.OrdinalIgnoreCase){".pem",".key",".pfx",".p12",".snk"};
+        static readonly HashSet<string> SecretExtensions=new HashSet<string>(StringComparer.OrdinalIgnoreCase){".pem",".key",".pfx",".p12",".snk",".sysone-key"};
         internal static bool ValidIdentity(string product,string version)=>PackageFormat.Id(product)&&version!=null&&Version.IsMatch(version);
         static bool Inside(string path,string parent)=>path.Equals(parent,StringComparison.OrdinalIgnoreCase)||path.StartsWith(parent+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase);
         static void NoRedirect(string path)
@@ -40,8 +40,33 @@ namespace SysOne.ProjectOne
         {
             using(var stream=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None))stream.Write(data,0,length);
         }
-        internal static Envelope Prepare(string product,string version,string entry,string source,string output,string repository,RSA key,PublicKey trust)
+        internal static byte[] EncryptPart(byte[] buffer,int used,byte[] key,Chunk chunk)
         {
+            if(key==null||key.Length!=64||used<1||used>buffer.Length||used>Block)throw new InvalidDataException("Shifrlash parametri yaroqsiz.");
+            var macKey=key.Take(32).ToArray();var encKey=key.Skip(32).ToArray();
+            try{
+                byte[] ciphertext,iv;
+                using(var aes=Aes.Create()){
+                    aes.Key=encKey;aes.Mode=CipherMode.CBC;aes.Padding=PaddingMode.PKCS7;aes.GenerateIV();iv=aes.IV;
+                    using(var encrypt=aes.CreateEncryptor())ciphertext=encrypt.TransformFinalBlock(buffer,0,used);
+                }
+                var wire=new byte[PackageFormat.EncryptedSize(used)];
+                Buffer.BlockCopy(iv,0,wire,0,16);Buffer.BlockCopy(ciphertext,0,wire,16,ciphertext.Length);
+                var aad=Encoding.ASCII.GetBytes("sysone-distribution-v1:"+chunk.sha256);
+                var al=BitConverter.GetBytes((ulong)aad.Length*8);if(BitConverter.IsLittleEndian)Array.Reverse(al);
+                using(var mac=new HMACSHA512(macKey)){
+                    mac.TransformBlock(aad,0,aad.Length,aad,0);
+                    mac.TransformBlock(wire,0,wire.Length-32,wire,0);
+                    mac.TransformFinalBlock(al,0,al.Length);
+                    Buffer.BlockCopy(mac.Hash,0,wire,wire.Length-32,32);
+                }
+                chunk.cipherBytes=wire.Length;chunk.cipherSha256=PackageFormat.Digest(wire);
+                return wire;
+            }finally{Array.Clear(macKey,0,macKey.Length);Array.Clear(encKey,0,encKey.Length);}
+        }
+        internal static Envelope Prepare(string product,string version,string entry,string source,string output,string repository,RSA key,PublicKey trust,byte[] contentKey=null)
+        {
+            if(contentKey!=null&&contentKey.Length!=64)throw new InvalidDataException("Paket kaliti yaroqsiz.");
             if(!ValidIdentity(product,version)||repository==null||!Repo.IsMatch(repository)||repository.EndsWith(".")||!MatchesTrust(key,trust))
                 throw new InvalidDataException("Mahsulot, server yoki imzolash kaliti mos emas.");
             source=DirectoryPath(source);output=DirectoryPath(output);
@@ -75,7 +100,7 @@ namespace SysOne.ProjectOne
             if(total<=0||!inputs.Any(p=>p.Key==relativeEntry))throw new InvalidDataException("EXE yoki paket bo‘sh.");
             Directory.CreateDirectory(output);
             var objects=Path.Combine(output,"objects");Directory.CreateDirectory(objects);
-            var files=new List<PackageFile>();var known=new Dictionary<string,int>();var shards=new Dictionary<char,int>();
+            var files=new List<PackageFile>();var known=new Dictionary<string,Chunk>();var shards=new Dictionary<char,int>();
             byte[] buffer=new byte[Block];long packed=0;
             foreach(var item in inputs.OrderBy(p=>p.Key,StringComparer.Ordinal)){
                 NoRedirect(Path.GetDirectoryName(item.Value));
@@ -91,15 +116,19 @@ namespace SysOne.ProjectOne
                         if(used==0)break;
                         if(used>MaxTotal-packed||count+used>32L*1024*1024*1024||chunks.Count>=2048)throw new InvalidDataException("Paket limiti oshdi.");
                         string sha=PackageFormat.Hex(part.ComputeHash(buffer,0,used));
-                        if(known.TryGetValue(sha,out var old)){
-                            if(old!=used)throw new InvalidDataException("Bo‘lak hajmi mos emas.");
+                        if(known.TryGetValue(sha,out var chunk)){
+                            if(chunk.bytes!=used)throw new InvalidDataException("Bo‘lak hajmi mos emas.");
                         }else{
-                            int shard=shards.TryGetValue(sha[0],out var prior)?prior+1:1;
+                            chunk=new Chunk{sha256=sha,bytes=used};
+                            var wire=contentKey==null?buffer:EncryptPart(buffer,used,contentKey,chunk);
+                            string transport=contentKey==null?sha:chunk.cipherSha256;
+                            int size=contentKey==null?used:chunk.cipherBytes;
+                            int shard=shards.TryGetValue(transport[0],out var prior)?prior+1:1;
                             if(shard>1000)throw new InvalidDataException("Reliz bloklari limiti oshdi.");
-                            shards[sha[0]]=shard;known.Add(sha,used);WriteNew(Path.Combine(objects,sha),buffer,used);
+                            shards[transport[0]]=shard;known.Add(sha,chunk);WriteNew(Path.Combine(objects,transport),wire,size);
                         }
                         whole.TransformBlock(buffer,0,used,buffer,0);
-                        count+=used;packed+=used;chunks.Add(new Chunk{sha256=sha,bytes=used});
+                        count+=used;packed+=used;chunks.Add(chunk);
                     }
                     whole.TransformFinalBlock(new byte[0],0,0);digest=PackageFormat.Hex(whole.Hash);
                     if(count!=expected)throw new InvalidDataException("Eksport o‘zgardi.");
@@ -108,6 +137,8 @@ namespace SysOne.ProjectOne
             }
             if(packed!=total)throw new InvalidDataException("Eksport hajmi o‘zgardi.");
             var manifest=new PackageManifest{schema=1,product=product,version=version,runtime="windows.exe/1",entry=relativeEntry,files=files.ToArray(),distribution=new DistributionSpec{provider="github-releases",repositories=new[]{repository}}};
+            if(contentKey!=null)manifest.encryption=new EncryptionSpec{algorithm="A256CBC-HS512",keyCommitment=PackageFormat.Digest(contentKey)};
+            Array.Clear(buffer,0,buffer.Length);
             byte[] raw=PackageFormat.Serialize(manifest);
             if(raw.Length>1048576)throw new InvalidDataException("Manifest juda katta.");
             var envelope=new Envelope{manifest=Convert.ToBase64String(raw),signature=Convert.ToBase64String(key.SignData(raw,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1))};

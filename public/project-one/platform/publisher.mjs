@@ -58,7 +58,7 @@ export async function saveImportedDraft(request, imported, previous, metadata, c
  return request('owner/catalog',productPayload(details,revision,'windows',{product:p,digest:result.digest,encrypted:false},'draft'));
 }
 export function nativePublisherRequest(action,account,bridge=globalThis.chrome?.webview,timeout=180000,onProgress=()=>{}){
- if(!bridge||!account||!['plan','import','prepare','upload'].includes(action))return Promise.reject(Error('Native Publisher mavjud emas.'));
+ if(!bridge||!account||!['plan','import','prepare','upload','prepare-paid','upload-paid'].includes(action))return Promise.reject(Error('Native Publisher mavjud emas.'));
  const request=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
  return new Promise((resolve,reject)=>{
    let timer;
@@ -148,6 +148,22 @@ export async function publisher(go){
  };
  const importButton=btn('Manifestni import qilish',()=>importFrom(false));
  if(globalThis.__SYSONE_DESKTOP_LOCAL__&&globalThis.chrome?.webview){
+   if(state.me?.scopes?.includes('owner')){
+     const paidAction=(action)=>async()=>{
+       if(importing)return;
+       if(!(await confirmDiscard()))return;
+       importing=true;
+       try{
+         checkImport();const result=await nativePublisherRequest(action,account,globalThis.chrome.webview,86400000,d=>{
+           if(root.isConnected&&state.me?.profile?.id===account)message(d.phase+' · '+(100*d.done/d.total).toFixed(1)+'%');
+         });
+         checkImport();if(result.cancelled)return;
+         if(action==='upload-paid'){await reload();checkImport();renderEditor(null);message('Pullik paket yuklandi va qoralamaga biriktirildi. Store nashri alohida.');}
+         else message('Shifrlangan paket tayyor. DPAPI kalit faylini himoyalangan joyda saqlang.');
+       }catch(e){message(e.message);}finally{importing=false;}
+     };
+     head.append(btn('Pullik paketlash',paidAction('prepare-paid')),btn('Pullik yuklash',paidAction('upload-paid')));
+   }
    head.append(btn('Native paketlash',async()=>{
      if(importing)return;
      importing=true;
