@@ -28,18 +28,24 @@ export async function availableLauncher(){
  })().finally(()=>pending=null);
  return pending;
 }
+function feature(icon,title,description){return el('article',{class:'launcherFeature'},el('span',{class:'launcherFeatureIcon'},glyph(icon)),el('div',{},el('strong',{},title),el('p',{},description)));}
 export function launcherDownloadPanel(){
- const root=el('section',{class:'launcherDownloadPanel'},el('h2',{},'SYSONE for Windows'),el('p',{},'Windows 10/11 · x64. Mahalliy o‘yinlarni o‘rnating va Launcher ichida ishga tushiring.'));
- const info=el('p',{role:'status',class:'muted'},'Rasmiy reliz tekshirilmoqda…'),actions=el('div',{class:'actions'});root.append(info,actions);
+ const root=el('section',{class:'launcherDownloadPanel'},
+  el('div',{class:'launcherReleaseHero'},el('div',{class:'launcherReleaseBrand'},el('img',{src:'../assets/brand/white.svg',alt:''})),el('div',{},el('span',{class:'launcherReleaseEyebrow'},'SYSONE · PROJECT ONE'),el('h2',{},'SYSONE for Windows'),el('p',{},'O‘yin va dasturlar uchun desktop platforma.'))),
+  el('div',{class:'launcherReleaseChips'},el('span',{},'Windows 10 / 11'),el('span',{},'x64'),el('span',{},'EXE installer')),
+  el('div',{class:'launcherFeatureGrid'},feature('games','Mahalliy o‘yinlar','O‘yinlarni yuklab oling va Launcher orqali ishga tushiring.'),feature('collection','Download Manager','Yuklama navbati, pauza, davom ettirish va fayl tekshiruvi.'),feature('history','Yangilanishlar','Imzolangan relizlar va mavjud fayllardan qayta foydalanish.'),feature('library','Yagona kutubxona','Sotib olingan mahsulotlarni hisobingiz orqali boshqaring.'))
+ );
+ const info=el('p',{role:'status',class:'launcherReleaseStatus'},'Rasmiy reliz tekshirilmoqda…'),actions=el('div',{class:'launcherReleaseActions'}),meta=el('div',{class:'launcherReleaseMeta'});root.append(el('section',{class:'launcherReleaseCard'},el('h3',{},'Rasmiy Windows relizi'),info,meta,actions),el('details',{class:'launcherInstallGuide'},el('summary',{},'O‘rnatish va moslik'),el('ol',{},el('li',{},'Windows x64 va Microsoft Edge WebView2 Runtime mavjudligini tekshiring.'),el('li',{},'Rasmiy SysOneSetup.exe faylini yuklab oling va o‘rnating.'),el('li',{},'SysOne hisobingizga kiring. O‘yinlarni kutubxonadan o‘rnating.')),el('p',{class:'muted'},'Har bir o‘yin uchun tizim talablari alohida. Linux brauzerda Web versiyadan foydalaning.')));
  async function load(){
-  info.textContent='Rasmiy reliz tekshirilmoqda…';actions.replaceChildren();const r=await availableLauncher();
-  if(!r){info.textContent='Tasdiqlangan Windows installer hozircha mavjud emas yoki relizni tekshirib bo‘lmadi.';actions.append(btn('Qayta tekshirish',()=>{until=0;return load();}));return;}
-  info.textContent='Versiya '+r.version+' · '+(r.bytes/1048576).toFixed(1)+' MB';
-  actions.append(el('a',{class:'launcherDownloadLink',href:r.url,rel:'noopener noreferrer'},'Download for Windows'),el('details',{},el('summary',{},'SHA-256'),el('code',{},r.sha256)));
+  info.textContent='Rasmiy reliz tekshirilmoqda…';info.dataset.status='checking';actions.replaceChildren();meta.replaceChildren();const r=await availableLauncher();
+  if(!r){info.dataset.status='unavailable';info.textContent='Tasdiqlangan installer hozircha mavjud emas yoki relizni tekshirib bo‘lmadi.';actions.append(btn('Qayta tekshirish',()=>{until=0;return load();}),el('span',{class:'muted'},'Web versiyadan foydalanishingiz mumkin.'));return;}
+  info.dataset.status='available';info.textContent='Imzolangan reliz tasdiqlandi';
+  meta.append(el('div',{},el('small',{},'Versiya'),el('strong',{},r.version)),el('div',{},el('small',{},'Installer hajmi'),el('strong',{},(r.bytes/1048576).toFixed(1)+' MiB')));
+  actions.append(el('a',{class:'launcherDownloadLink',href:r.url,rel:'noopener noreferrer'},glyph('pc'),'Download for Windows'),el('details',{class:'launcherChecksum'},el('summary',{},'SHA-256'),el('code',{},r.sha256)));
  }
  load().catch(()=>{});return root;
 }
-export function openLauncherDownload(){if(webDownloadVisible())sheet('Windows Launcher',launcherDownloadPanel(),btn('Web versiyada davom etish',close));}
+export function openLauncherDownload(){if(webDownloadVisible())sheet('Windows Launcher',launcherDownloadPanel(),el('div',{class:'launcherDialogFooter'},btn('Web versiyada davom etish',close)));}
 export function launcherDownloadButton(options={}){return webDownloadVisible()?btn([glyph('pc'),el('span',{},options.compact?'Windows':'Download for Windows')],openLauncherDownload,{class:'launcherDownloadButton',title:'Windows Launcher',...options.attrs}):null;}
 export function welcomeDownloadOffer(container){
  if(!webDownloadVisible())return;

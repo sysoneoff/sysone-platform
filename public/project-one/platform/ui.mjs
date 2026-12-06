@@ -305,7 +305,9 @@ export function sheet(title, ...content) {
   $('#sheetClose').setAttribute('aria-label',closeLabel);
   $('#sheetClose').title=closeLabel;
   $('#sheetClose').querySelector('span').textContent=closeLabel;
-  $('#sheetBody').replaceChildren(...content.flat().filter((x) => x != null));
+  const body=$('#sheetBody');
+  body.replaceChildren(...content.flat().filter((x) => x != null));
+  d.dataset.layout=body.querySelector(':scope > .accountMenu')?'account':body.querySelector(':scope > .launcherDownloadPanel')?'download':'default';
   if (!d.open) d.showModal();
   const first = $('#sheetBody input:not([type=checkbox]),#sheetBody button');
   first?.focus({ preventScroll: true });

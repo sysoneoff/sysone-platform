@@ -1,3 +1,4 @@
+import {openProfileMenu} from './profile-menu.mjs';
 import {sanitizeInstalledPackages,productUpdate} from './product-update.mjs';
 import {launcherDownloadButton,welcomeDownloadOffer} from './launcher-download.mjs';
 import {receiveDownload} from './downloads.mjs';
@@ -80,22 +81,7 @@ function label(k) {
           : tr(k);
 }
 function profileMenu() {
-  if (!state.me?.profile) return go('signin');
-  const p = state.me.profile;
-  sheet(
-    p.name,
-    el('p', {}, p.email || p.id),
-    el('p', { class: 'muted' }, 'ID · ' + p.id),
-    btn(tr('welcome'),()=>go('profiles')),
-    ...(state.me?.scopes?.length?[btn('Owner Center',()=>go('owner'))]:[]),
-    btn('Hisobdan chiqish', async () => {
-      await api('auth/logout', {});
-      stopMusic();
-      state.index = 0;
-      await refresh();
-      await go('welcome');
-    }),
-  );
+ return openProfileMenu(go,async()=>{await api('auth/logout',{});stopMusic();state.index=0;await refresh();await go('welcome');});
 }
 function center() {
   if(transitioning)return;
