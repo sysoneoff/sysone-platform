@@ -1,3 +1,4 @@
+import { DIRECT_RUNTIME, DIRECT_CHUNK, DIRECT_FILE, DIRECT_TOTAL, directSpec, checkShards } from './distribution.mjs';
 import { documentForProduct } from './web-document.mjs';
 import { externalSpec } from './external.mjs';
 import { createPublicKey, verify } from 'node:crypto';
@@ -53,7 +54,10 @@ export function validatePackage(envelope, config) {
     fail(400, 'invalid_manifest');
   }
   id(m.product);
-  choice(m.runtime, ['web/1', 'native.canvas/1']);
+  choice(m.runtime, ['web/1', 'native.canvas/1', DIRECT_RUNTIME]);
+  const direct=m.runtime===DIRECT_RUNTIME;
+  if(direct){try{directSpec(m.distribution);}catch{fail(400,'invalid_distribution');}}
+  else if(m.distribution!==undefined)fail(400,'invalid_distribution');
   if (
     m.schema !== 1 ||
     !/^[a-z0-9][\w.-]{0,63}$/i.test(m.version) ||
@@ -84,11 +88,11 @@ export function validatePackage(envelope, config) {
     )
       fail(400, 'invalid_file');
     paths.add(f.path.toLowerCase());
-    number(f.bytes, 0, 2147483648);
+    number(f.bytes, 0, direct?DIRECT_FILE:2147483648);
     let length = 0;
     for (const ch of f.chunks) {
       if (!digestPattern.test(ch.sha256)) fail(400, 'invalid_chunk');
-      number(ch.bytes, 1, 1048576);
+      number(ch.bytes, 1, direct?DIRECT_CHUNK:1048576);
       if (chunks.has(ch.sha256) && chunks.get(ch.sha256) !== ch.bytes)
         fail(400, 'invalid_chunk');
       chunks.set(ch.sha256, ch.bytes);
@@ -98,11 +102,12 @@ export function validatePackage(envelope, config) {
     total += length;
   }
   if (
-    total > 8589934592 ||
+    total > (direct?DIRECT_TOTAL:8589934592) ||
     !m.files.some((f) => f.path === m.entry) ||
-    !m.entry.endsWith(m.runtime === 'web/1' ? '.html' : '.json')
+    !m.entry.endsWith(direct?'.exe':m.runtime === 'web/1' ? '.html' : '.json')
   )
     fail(400, 'invalid_entry');
+  if(direct){try{checkShards(chunks);}catch{fail(400,'distribution_shard_limit');}}
   return { m, chunks, digest: hash(raw) };
 }
 export async function catalog(c) {
@@ -272,7 +277,11 @@ export async function catalog(c) {
     if (digest && !digestPattern.test(digest)) fail(400, 'invalid_package');
     const ext = b.external == null ? null : externalSpec(b.external, c.url.origin);
     if (digest && ext) fail(400, 'ambiguous_runtime');
-    if (state === 'live' && digest && config.zeroCost) fail(503, 'package_storage_disabled');
+    if(state==='live' && digest){
+      const pkg=await db.first('SELECT runtime,envelope FROM so_packages WHERE product=? AND digest=?',p,digest);
+      if(pkg?.runtime===DIRECT_RUNTIME){if(price!==0)fail(409,'public_distribution_free_only');validatePackage(JSON.parse(pkg.envelope),config);}
+      else if(config.zeroCost)fail(503,'package_storage_disabled');
+    }
     if (state === 'live' && !digest && !ext) fail(409, 'signed_package_required');
     const ops = [
       access(c, 'catalog.write'),
@@ -317,6 +326,25 @@ export async function catalog(c) {
     await db.batch(ops);
     return { product: p, revision: rev, state };
   }
+  if(path==='owner/distribution' && method==='POST'){
+    await checkAccess(c,'catalog.write');
+    const {m,digest}=validatePackage(b,config);
+    if(m.runtime!==DIRECT_RUNTIME)fail(400,'invalid_distribution');
+    if(!(await db.first('SELECT id FROM products WHERE id=?',m.product)))fail(409,'create_draft_first');
+    await db.batch([access(c,'catalog.write'),
+      sql('INSERT OR IGNORE INTO so_packages VALUES(?,?,?,?,?)',digest,m.product,JSON.stringify({manifest:b.manifest,signature:b.signature}),m.version,m.runtime),
+      audit(u,'distribution.register',digest)]);
+    return {product:m.product,digest,version:m.version};
+  }
+  const direct=/^distribution\/([\w-]+)$/.exec(path);
+  if(direct && method==='GET'){
+    const user=asUser(c),p=id(direct[1]);
+    const row=await db.first("SELECT k.*,e.revision FROM so_catalog e JOIN so_packages k ON k.digest=e.package_digest WHERE e.product=? AND e.price=0 AND k.runtime='windows.exe/1'",p);
+    if(!row)fail(404,'distribution_missing');
+    await db.batch([owned(user,p),family(user,p,'launch',0),guard('EXISTS(SELECT 1 FROM so_catalog WHERE product=? AND revision=? AND package_digest=? AND price=0)',p,row.revision,row.digest)]);
+    const envelope=JSON.parse(row.envelope);validatePackage(envelope,config);
+    return {...envelope,account:user};
+  }
   const upload = /^owner\/objects\/([0-9a-f]{64})$/.exec(path);
   if (upload && method === 'PUT') {
     await checkAccess(c, 'catalog.write');
@@ -329,6 +357,7 @@ export async function catalog(c) {
   if (path === 'owner/package' && method === 'POST') {
     await checkAccess(c, 'catalog.write');
     const { m, chunks, digest } = validatePackage(b, config);
+    if(m.runtime===DIRECT_RUNTIME)fail(400,'use_distribution_registry');
     if (!(await db.first('SELECT id FROM products WHERE id=?', m.product)))
       fail(409, 'create_draft_first');
     for (const [h, size] of chunks) {

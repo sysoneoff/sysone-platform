@@ -105,7 +105,7 @@ export async function platform(
           request,
           path === 'cloud/commit'
             ? 400000
-            : path === 'owner/package'
+            : ['owner/package','owner/distribution'].includes(path)
               ? 1500000
               : 65536,
         );

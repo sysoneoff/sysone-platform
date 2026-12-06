@@ -1,0 +1,60 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+namespace SysOne.ProjectOne
+{
+    // A separate HTTP client: no SysOne session, no cookies, no default credentials.
+    public sealed class DirectDownload : IDisposable
+    {
+        readonly HttpClient client = new HttpClient(new HttpClientHandler { AllowAutoRedirect=false, UseCookies=false, UseDefaultCredentials=false }) { Timeout=TimeSpan.FromMinutes(5) };
+        readonly PackageManifest manifest;
+        public DirectDownload(PackageManifest manifest){this.manifest=manifest;}
+        public async Task<byte[]> Get(string hash,CancellationToken token)
+        {
+            var expected=manifest.files.SelectMany(f=>f.chunks).FirstOrDefault(c=>c.sha256==hash);
+            if(expected==null)throw new InvalidDataException("Bo‘lak manifestda mavjud emas.");
+            foreach(var repo in manifest.distribution.repositories)
+                for(int retry=0;retry<2;retry++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    try {
+                        var uri=new Uri("https://github.com/"+repo+"/releases/download/"+manifest.product+"-"+manifest.version+"-p"+hash[0]+"/"+hash);
+                        for(int redirects=0;redirects<5;redirects++){
+                            using(var request=new HttpRequestMessage(HttpMethod.Get,uri))
+                            using(var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token)){
+                                int status=(int)response.StatusCode;
+                                if(status>=300&&status<400){
+                                    var next=response.Headers.Location;
+                                    if(next==null)throw new InvalidDataException("Noto‘g‘ri redirect.");
+                                    uri=new Uri(uri,next);
+                                    if(uri.Scheme!="https"||!uri.IsDefaultPort||uri.UserInfo.Length!=0||!(uri.Host=="github.com"||uri.Host=="release-assets.githubusercontent.com"||uri.Host=="objects.githubusercontent.com"||uri.Host=="github-releases.githubusercontent.com"))throw new InvalidDataException("Tasdiqlanmagan download manzili.");
+                                    continue;
+                                }
+                                response.EnsureSuccessStatusCode();
+                                if(response.Content.Headers.ContentLength.HasValue&&response.Content.Headers.ContentLength.Value!=expected.bytes)throw new InvalidDataException("Bo‘lak hajmi noto‘g‘ri.");
+                                using(var stream=await response.Content.ReadAsStreamAsync())
+                                using(var data=new MemoryStream(expected.bytes)){
+                                    byte[] buffer=new byte[65536];int n;
+                                    while((n=await stream.ReadAsync(buffer,0,buffer.Length,token))>0){
+                                        if(data.Length+n>expected.bytes)throw new InvalidDataException("Bo‘lak hajmi limitdan oshdi.");
+                                        data.Write(buffer,0,n);
+                                    }
+                                    var bytes=data.ToArray();
+                                    if(bytes.Length!=expected.bytes||PackageFormat.Digest(bytes)!=hash)throw new InvalidDataException("Bo‘lak nazorat summasi mos emas.");
+                                    return bytes;
+                                }
+                            }
+                        }
+                    }catch(OperationCanceledException){token.ThrowIfCancellationRequested();}
+                     catch(HttpRequestException){} catch(IOException){}
+                    await Task.Delay(300,token);
+                }
+            throw new IOException("Yuklash serverlari javob bermadi yoki fayl buzilgan. Davom ettirishni qayta bosing.");
+        }
+        public void Dispose(){client.Dispose();}
+    }
+}

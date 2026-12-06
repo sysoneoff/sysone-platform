@@ -1,3 +1,4 @@
+import { DIRECT_RUNTIME, DIRECT_CHUNK, DIRECT_FILE, DIRECT_TOTAL, directSpec, checkShards } from './distribution.mjs';
 import {
   createHash,
   sign,
@@ -16,13 +17,16 @@ export async function pack({
   source,
   output,
   key,
+  distribution,
 }) {
   if (
     !/^[a-zA-Z0-9][\w-]{0,95}$/.test(product) ||
     !/^[\da-z][\w.-]{0,63}$/i.test(version) ||
-    !['web/1', 'native.canvas/1'].includes(runtime)
+    !['web/1', 'native.canvas/1', DIRECT_RUNTIME].includes(runtime)
   )
     throw Error('Invalid product, version or runtime');
+  const direct=runtime===DIRECT_RUNTIME;
+  if(direct)directSpec(distribution);else if(distribution!==undefined)throw Error('Unexpected distribution');
   const privateKey = createPrivateKey(key);
   if (
     privateKey.asymmetricKeyType !== 'rsa' ||
@@ -51,7 +55,7 @@ export async function pack({
         await walk(relative);
         continue;
       }
-      if (!stat.isFile() || stat.size > 2147483648)
+      if (!stat.isFile() || stat.size > (direct?DIRECT_FILE:2147483648))
         throw Error('Expected regular file');
       const { open } = await import('node:fs/promises');
       const stream = await open(target, 'r');
@@ -60,7 +64,7 @@ export async function pack({
       let bytes = 0;
       try {
         for await (const block of stream.createReadStream({
-          highWaterMark: 1048576,
+          highWaterMark: direct?DIRECT_CHUNK:1048576,
         })) {
           const sha256 = hash(block);
           await writeFile(path.join(objects, sha256), block);
@@ -82,13 +86,14 @@ export async function pack({
   await walk('');
   if (
     !files.some((f) => f.path === entry) ||
-    !entry.endsWith(runtime === 'web/1' ? '.html' : '.json') ||
+    !entry.endsWith(direct?'.exe':runtime === 'web/1' ? '.html' : '.json') ||
     files.length > 4096 ||
-    files.reduce((s, f) => s + f.bytes, 0) > 8589934592
+    files.reduce((s, f) => s + f.bytes, 0) > (direct?DIRECT_TOTAL:8589934592)
   )
     throw Error('Invalid entry or manifest');
+  if(direct)checkShards(new Map(files.flatMap(f=>f.chunks.map(ch=>[ch.sha256,ch.bytes]))));
   const raw = Buffer.from(
-    JSON.stringify({ schema: 1, product, version, runtime, entry, files }),
+    JSON.stringify({ schema: 1, product, version, runtime, entry, files, ...(direct?{distribution}:{}) }),
   );
   if (raw.length > 1048576) throw Error('Manifest too large');
   const signature = sign('sha256', raw, privateKey).toString('base64');

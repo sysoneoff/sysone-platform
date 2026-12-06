@@ -244,6 +244,7 @@ namespace SysOne.ProjectOne
                         || !data.TryGetValue("product", out product)
                         || !(
                             action == "install"
+                            || action == "pause"
                             || action == "open"
                             || action == "uninstall"
                             || action == "rollback"

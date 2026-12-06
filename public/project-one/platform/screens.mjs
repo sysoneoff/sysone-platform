@@ -67,8 +67,8 @@ export async function detail(p, go) {
     actions.push(yes('Tashqi mahsulotni ochish', async () => { close(); await openExternalProduct(p.product); }));
   if (owned && host && p.installable)
     for (const [action, label] of [
-      ['install', 'O‘rnatish / yangilash'],
-      ['open', 'Ishga tushirish'],
+      ['install', 'O‘rnatish / davom ettirish / tiklash'],
+      ...(p.runtime==='windows.exe/1' ? [['pause','Yuklashni pauza qilish']] : [['open','Ishga tushirish']]),
       ['rollback', 'Oldingi versiya'],
       ['uninstall', 'Diskdan o‘chirish'],
     ])
@@ -114,6 +114,7 @@ export async function detail(p, go) {
   sheet(
     p.name,
     el('p', {}, p.about || p.kind),
+    p.runtime==='windows.exe/1' ? el('p',{class:'muted'},'Windows fayllari tashqi tarqatish serveridan yuklanadi. EXE Runtime ishga tushirish integratsiyasi hali mavjud emas.') : null,
     owned && !host && p.installable
       ? el(
           'p',

@@ -23,10 +23,12 @@ namespace SysOne.ProjectOne
             activeProduct,
             activeAccount;
         bool productBusy;
+        System.Threading.CancellationTokenSource downloadCancel;
+        string downloadingProduct;
         readonly Timer verifyTimer = new Timer { Interval = 60000 };
         const string LayerName = "SYSONE • Control Center";
 
-        async Task<byte[]> PrivateGet(string path, int limit, string json = null)
+        async Task<byte[]> PrivateGet(string path, int limit, string json = null, bool allowMissing = false)
         {
             var uri = new Uri(start, path);
             var cookies = await view.CoreWebView2.CookieManager.GetCookiesAsync(uri.AbsoluteUri);
@@ -69,6 +71,7 @@ namespace SysOne.ProjectOne
                     )
                 )
                 {
+                    if(allowMissing && res.StatusCode == HttpStatusCode.NotFound) return null;
                     res.EnsureSuccessStatusCode();
                     using (var stream = await res.Content.ReadAsStreamAsync())
                     using (var buffer = new MemoryStream())
@@ -91,9 +94,8 @@ namespace SysOne.ProjectOne
         {
             if (!PackageFormat.Id(id) || isLocalBundle || (start.IsLoopback && !privateStaging))
                 throw new InvalidDataException("Onlayn litsenziyani tasdiqlash kerak.");
-            var envelope = PackageFormat.Parse<Envelope>(
-                await PrivateGet("/api/v1/packages/" + id, 2000000)
-            );
+            var direct = await PrivateGet("/api/v1/distribution/" + id, 2000000, null, true);
+            var envelope = PackageFormat.Parse<Envelope>(direct ?? await PrivateGet("/api/v1/packages/" + id, 2000000));
             if (string.IsNullOrWhiteSpace(envelope.account))
                 throw new InvalidDataException("Akkaunt tasdiqlanmadi.");
             return envelope;
@@ -154,6 +156,10 @@ namespace SysOne.ProjectOne
 
         async Task ProductAction(string action, string id)
         {
+            if(action=="pause"){
+                if(downloadCancel==null||downloadingProduct!=id)throw new InvalidOperationException("Faol yuklama yo‘q.");
+                downloadCancel.Cancel(); return;
+            }
             if (productBusy || productPanel != null)
                 throw new InvalidOperationException("Boshqa amal davom etmoqda.");
             productBusy = true;
@@ -178,15 +184,21 @@ namespace SysOne.ProjectOne
                     throw new InvalidDataException(
                         "Ushbu Launcher nashrida paket imzolovchi kaliti sozlanmagan."
                     );
-                var store = new PackageStore(
-                    InstallRoot(folder),
-                    PackageFormat.Parse<PublicKey>(File.ReadAllBytes(trust))
-                );
+                var key=PackageFormat.Parse<PublicKey>(File.ReadAllBytes(trust));
+                var store = new PackageStore(InstallRoot(folder),key);
                 if (action == "install")
                 {
-                    await store.Install(id, envelope, h =>
-                        PrivateGet("/api/v1/packages/" + id + "/objects/" + h, 1048576)
-                    );
+                    var manifest=PackageFormat.Verify(envelope,id,key);
+                    if(manifest.runtime=="windows.exe/1"){
+                        downloadingProduct=id;downloadCancel=new System.Threading.CancellationTokenSource();
+                        try{
+                            using(var source=new DirectDownload(manifest))
+                                await store.Install(id,envelope,h=>source.Get(h,downloadCancel.Token),downloadCancel.Token,(done,total)=>{
+                                    if(!IsDisposed && SameOrigin(view.Source.AbsoluteUri))view.CoreWebView2.PostWebMessageAsJson(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new {kind="download-progress",product=id,done,total}));
+                                });
+                        }catch(OperationCanceledException){throw new InvalidOperationException("Yuklama pauzada. Qayta o‘rnatish orqali davom ettiring.");}
+                        finally{downloadCancel.Dispose();downloadCancel=null;downloadingProduct=null;}
+                    }else await store.Install(id,envelope,h=>PrivateGet("/api/v1/packages/"+id+"/objects/"+h,1048576));
                     return;
                 }
                 if (action == "uninstall")
@@ -201,6 +213,7 @@ namespace SysOne.ProjectOne
                 }
                 string files;
                 var m = store.Open(id, out files);
+                if(m.runtime=="windows.exe/1")throw new InvalidOperationException("Windows EXE Runtime hali ulanmagan; mahsulot diskka o‘rnatilgan.");
                 userFolder = folder;
                 activeAccount = envelope.account;
                 activeProduct = id;

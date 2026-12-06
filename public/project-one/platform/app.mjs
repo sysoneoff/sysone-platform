@@ -535,7 +535,13 @@ window.chrome?.webview?.addEventListener('message', (e) => {
     }
     return;
   }
+  if(d?.kind==='download-progress' && Number.isFinite(d.done) && Number.isFinite(d.total) && d.total>0){
+    const percent=Math.min(100,Math.floor(d.done/d.total*100));
+    if(percent!==window.__soDownloadPercent){window.__soDownloadPercent=percent;notify('Yuklanmoqda · '+percent+'%');}
+    return;
+  }
   if (d?.kind === 'product-result') {
+    window.__soDownloadPercent=-1;
     if (d.ok && ['install','uninstall','rollback'].includes(d.action)) requestInventory();
     notify(d.ok ? 'Launcher amali yakunlandi.' : d.error);
     cue(d.ok ? 'installed' : 'error');

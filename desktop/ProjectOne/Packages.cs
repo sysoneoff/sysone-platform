@@ -25,6 +25,14 @@ namespace SysOne.ProjectOne
 
         [DataMember]
         public PackageFile[] files;
+        [DataMember(EmitDefaultValue=false)] public DistributionSpec distribution;
+    }
+
+    [DataContract]
+    public sealed class DistributionSpec
+    {
+        [DataMember] public string provider;
+        [DataMember] public string[] repositories;
     }
 
     [DataContract]
@@ -139,12 +147,15 @@ namespace SysOne.ProjectOne
                     throw new InvalidDataException("Paket imzosi tasdiqlanmadi.");
             }
             var m = Parse<PackageManifest>(raw);
+            bool direct = m.runtime == "windows.exe/1";
+            if (direct && (m.distribution == null || m.distribution.provider != "github-releases" || m.distribution.repositories == null || m.distribution.repositories.Length < 1 || m.distribution.repositories.Length > 4 || m.distribution.repositories.Any(r => r == null || !Regex.IsMatch(r, @"\A[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}\z") || r.EndsWith(".")) || m.distribution.repositories.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=m.distribution.repositories.Length)) throw new InvalidDataException("Tarqatish manzili yaroqsiz.");
+            if (!direct && m.distribution != null) throw new InvalidDataException("Tarqatish formati mos emas.");
             if (
                 m.schema != 1
                 || m.product != product
                 || m.version == null
                 || !Regex.IsMatch(m.version, @"\A[0-9A-Za-z][0-9A-Za-z._-]{0,63}\z")
-                || !(m.runtime == "web/1" || m.runtime == "native.canvas/1")
+                || !(m.runtime == "web/1" || m.runtime == "native.canvas/1" || direct)
                 || m.files == null
                 || m.files.Length < 1
                 || m.files.Length > 4096
@@ -171,11 +182,11 @@ namespace SysOne.ProjectOne
                     || !paths.Add(f.path)
                     || !Hash(f.sha256)
                     || f.bytes < 0
-                    || f.bytes > 2147483648L
+                    || f.bytes > (direct ? 34359738368L : 2147483648L)
                     || f.chunks == null
                     || f.chunks.Length > 2048
                     || f.chunks.Any(ch =>
-                        ch == null || !Hash(ch.sha256) || ch.bytes < 1 || ch.bytes > 1048576
+                        ch == null || !Hash(ch.sha256) || ch.bytes < 1 || ch.bytes > (direct ? 16777216 : 1048576)
                     )
                     || f.chunks.Sum(ch => (long)ch.bytes) != f.bytes
                 )
@@ -183,10 +194,10 @@ namespace SysOne.ProjectOne
                 total += f.bytes;
             }
             if (
-                total > 8589934592L
+                total > (direct ? 68719476736L : 8589934592L)
                 || !m.files.Any(f => f.path == m.entry)
                 || !m.entry.EndsWith(
-                    m.runtime == "web/1" ? ".html" : ".json",
+                    direct ? ".exe" : m.runtime == "web/1" ? ".html" : ".json",
                     StringComparison.OrdinalIgnoreCase
                 )
             )
@@ -249,7 +260,9 @@ namespace SysOne.ProjectOne
         public async Task Install(
             string product,
             Envelope envelope,
-            Func<string, Task<byte[]>> download
+            Func<string, Task<byte[]>> download,
+            System.Threading.CancellationToken cancellation = default(System.Threading.CancellationToken),
+            Action<long,long> progress = null
         )
         {
             var manifest = PackageFormat.Verify(envelope, product, key);
@@ -261,8 +274,11 @@ namespace SysOne.ProjectOne
                 var ready = Path.Combine(folder, digest);
                 var chunks = Path.Combine(folder, "chunks");
                 Directory.CreateDirectory(chunks);
-                if (!Directory.Exists(ready))
+                bool rebuild = !Directory.Exists(ready);
+                if(!rebuild){try{VerifyInstalled(ready, product);}catch(InvalidDataException){rebuild=true;}catch(IOException){rebuild=true;}}
+                if (rebuild)
                 {
+                    long total=manifest.files.Sum(f=>f.bytes), done=0;
                     var stage = Path.Combine(folder, "install-" + Guid.NewGuid().ToString("N"));
                     Directory.CreateDirectory(stage);
                     try
@@ -278,6 +294,7 @@ namespace SysOne.ProjectOne
                             using (var output = File.Create(name))
                                 foreach (var part in file.chunks)
                                 {
+                                    cancellation.ThrowIfCancellationRequested();
                                     var cached = Path.Combine(chunks, part.sha256);
                                     byte[] bytes = null;
                                     if (
@@ -299,6 +316,7 @@ namespace SysOne.ProjectOne
                                         File.WriteAllBytes(cached, bytes);
                                     }
                                     output.Write(bytes, 0, bytes.Length);
+                                    done+=bytes.Length; progress?.Invoke(done,total);
                                 }
                             CheckFile(name, file);
                         }
@@ -306,7 +324,13 @@ namespace SysOne.ProjectOne
                             Path.Combine(stage, "envelope.json"),
                             PackageFormat.Serialize(envelope)
                         );
-                        Directory.Move(stage, ready);
+                        cancellation.ThrowIfCancellationRequested();
+                        if(Directory.Exists(ready)){
+                            var damaged=Path.Combine(folder,"damaged-"+Guid.NewGuid().ToString("N"));
+                            Directory.Move(ready,damaged);
+                            try{Directory.Move(stage,ready);}catch{Directory.Move(damaged,ready);throw;}
+                            try{Directory.Delete(damaged,true);}catch(IOException){}
+                        }else Directory.Move(stage, ready);
                     }
                     finally
                     {
@@ -314,6 +338,7 @@ namespace SysOne.ProjectOne
                             Directory.Delete(stage, true);
                     }
                 }
+                cancellation.ThrowIfCancellationRequested();
                 VerifyInstalled(ready, product);
                 var pointer = Path.Combine(folder, "active");
                 if (!File.Exists(pointer) || File.ReadAllText(pointer) != digest)
