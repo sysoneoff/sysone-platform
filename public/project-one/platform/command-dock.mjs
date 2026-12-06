@@ -12,7 +12,8 @@ const copy={
  en:{return:'Return to product',audio:'Audio',network:'Network',downloads:'Downloads',multiplayer:'Multiplayer',profile:'Profile',power:'Exit',notifications:'Notifications',online:'Server reachable',offline:'Server unavailable',checking:'Checking…',check:'Check again',mute:'Mute Launcher',unmute:'Unmute Launcher',muted:'Muted',audible:'Sound on',motion:'Reduce motion',fullMotion:'Enable animations',close:'Close',signout:'Sign out',confirm:'Confirm sign out',downloadInfo:'Download queue and installation status.',multiInfo:'Lobbies and invites require EOS runtime integration. Shared lobbies are not active yet.',powerInfo:'Return to welcome. The device stays on.',localAudio:'Launcher sounds only; game and Windows audio are unchanged.',guestSettings:'Local settings',select:'Select',failed:'Action failed.'},
  ru:{return:'Вернуться в приложение',audio:'Звук',network:'Сеть',downloads:'Загрузки',multiplayer:'Мультиплеер',profile:'Профиль',power:'Выход',notifications:'Уведомления',online:'Сервер доступен',offline:'Сервер недоступен',checking:'Проверка…',check:'Проверить снова',mute:'Выключить звук лаунчера',unmute:'Включить звук лаунчера',muted:'Без звука',audible:'Звук включён',motion:'Уменьшить движение',fullMotion:'Включить анимации',close:'Закрыть',signout:'Выйти из аккаунта',confirm:'Подтвердите выход',downloadInfo:'Очередь загрузок и состояние установки.',multiInfo:'Для лобби и приглашений нужна интеграция EOS. Общие лобби пока недоступны.',powerInfo:'Вернуться на экран приветствия. Устройство не выключается.',localAudio:'Только звук лаунчера; звук игры и Windows не меняется.',guestSettings:'Локальные настройки',select:'Выбор',failed:'Не удалось выполнить действие.'}
 };
-const icons={return:'left',home:'home',store:'store',library:'library',multiplayer:'games',audio:'sound',network:'browser',downloads:'collection',notifications:'history',wallet:'stack',family:'profile',plans:'grid',settings:'settings',profile:'profile',support:'info',owner:'studio',power:'exit'};
+const icons={return:'left',home:'home',store:'store',library:'library',multiplayer:'games',audio:'sound',network:'wifi',downloads:'download',notifications:'bell',wallet:'wallet',family:'family',plans:'membership',settings:'gear',profile:'profile',support:'info',owner:'adminShield',power:'exit'};
+export const dockIcon=key=>icons[key];
 
 // Route shortcuts activate immediately; quick controls expand inside the dock.
 export function dockAction(key,signed,runtime=false){
@@ -164,7 +165,7 @@ export function toggleDock(callbacks){
  $('#dockTitle').textContent=tr('center');rail.setAttribute('aria-label',tr('center'));
  dialog.querySelector('[data-dock-shortcut]').textContent=devicePrefs().shortcut;
  buttons=entries.map((k,i)=>{
-  const n=action(glyph(icons[k]),()=>activate(i),{class:'dockItem',ariaLabel:word(k),title:desc(k),'aria-describedby':'dockCaption'});
+  const n=action(glyph(dockIcon(k)),()=>activate(i),{class:'dockItem',ariaLabel:word(k),title:desc(k),'aria-describedby':'dockCaption'});
   if(dockAction(k,signed(),runtime()).type==='quick'){n.setAttribute('aria-controls','dockPanel');n.setAttribute('aria-expanded','false');}
   n.addEventListener('pointerenter',()=>{if(!closing)caption.textContent=desc(k);});
   n.addEventListener('pointerleave',()=>{caption.textContent=desc(selected);});return n;

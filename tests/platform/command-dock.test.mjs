@@ -1,5 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {dockShortcut,dockMove,dockModules} from '../../public/project-one/platform/command-dock.mjs';
+import {dockShortcut,dockMove,dockModules,dockIcon} from '../../public/project-one/platform/command-dock.mjs';
+import {glyphs} from '../../public/project-one/icons.mjs';
 test('F8 is unmodified and does not steal other shortcuts',()=>{assert.equal(dockShortcut({key:'F8'}),true);for(const k of ['F1','Tab','k'])assert.equal(dockShortcut({key:k}),false);for(const k of ['ctrlKey','shiftKey','altKey','metaKey','isComposing','defaultPrevented'])assert.equal(dockShortcut({key:'F8',[k]:true}),false);});
 test('Dock wraps navigation and restricts account and product commands',()=>{assert.equal(dockMove(0,-1,5),4);assert.equal(dockMove(4,1,5),0);assert.equal(dockMove(0,1,0),0);assert.ok(!dockModules(false,true,false).includes('owner'));assert.ok(!dockModules(false,false,false).includes('wallet'));assert.ok(dockModules(true,true,false).includes('owner'));assert.ok(dockModules(true,false,false).includes('wallet'));assert.deepEqual(dockModules(true,true,true),['return','audio','network']);});
+
+test('Control Center modules use distinct existing glyphs and matching meanings',()=>{
+ for(const modules of [dockModules(false,false,false),dockModules(true,true,false),dockModules(true,true,true)]){
+  const names=modules.map(dockIcon),paths=names.map(n=>glyphs[n]);
+  assert.ok(paths.every(p=>typeof p==='string'&&p.length>0));
+  assert.equal(new Set(names).size,modules.length);
+  assert.equal(new Set(paths).size,modules.length);
+ }
+ for(const [key,name] of Object.entries({family:'family',profile:'profile',settings:'gear',owner:'adminShield',downloads:'download',network:'wifi',notifications:'bell',wallet:'wallet',plans:'membership'}))assert.equal(dockIcon(key),name);
+});
