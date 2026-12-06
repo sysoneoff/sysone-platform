@@ -165,15 +165,15 @@ function shell(name) {
   const entry = ['welcome','profiles','signin'].includes(name);
   document.body.dataset.route = isConsoleRoute(name) ? 'home' : name;
   document.body.dataset.shellSize = homeRoutes.has(name) ? 'compact' : 'expanded';
-  nav.hidden = entry || name === 'signin' ||
+  nav.hidden = entry || name === 'settings' ||
     (isConsoleRoute(name) && state.edition?.layout.hidden.includes('navigation'));
-  document.querySelector('header').hidden = entry ||
+  document.querySelector('header').hidden = entry || name==='settings' ||
     (isConsoleRoute(name) && state.edition?.layout.header === false);
   // Keep visible mouse navigation even on entry and compact screens.
   footer.hidden = name==='welcome';
   $('#shellBack').hidden = !backTarget();
-  $('#shellHome').hidden = name==='home';
-  footer.querySelector('[data-shell-key="footer-center"]').hidden=entry;
+  $('#shellHome').hidden = name==='home'||name==='settings';
+  footer.querySelector('[data-shell-key="footer-center"]').hidden=entry||name==='settings';
   footer.querySelector('.hint').hidden=!homeRoutes.has(name);
   const tick = () => {
     const clock = $('.clock');
@@ -343,7 +343,7 @@ function redrawConsole() {
   if (focused) [...main.querySelectorAll('.libraryCard')].find(n=>n.dataset.productKey===focused)?.focus({preventScroll:true});
 }
 export async function go(name, params = {}, navigation = {}) {
-  closeDock(false);
+  if(dockOpen())await closeDock(false);
   if (retired.has(name)) name = 'home';
   if (transitioning) {
     if (pendingNavigation) pendingNavigation.resolve();

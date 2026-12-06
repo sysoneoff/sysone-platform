@@ -1178,3 +1178,43 @@ main.settingsPage .pane{min-height:0;flex:1;max-width:none;display:flex;padding:
 #commandDock .dockRail{min-width:0}
 @media(max-width:650px){.workspace footer:not([hidden]){padding:6px 10px 9px;gap:5px}.workspace footer .mouseNav{min-height:38px;padding:7px 9px;font-size:11px}.workspace footer .hint,.workspace footer .mouseNav kbd{display:none}.consoleRow .railArrow{width:32px;height:40px}.consoleRow .railPrev{left:3px}.consoleRow .railNext{right:9px}.headerTools{gap:3px}.headerTools button{padding:6px}}
 @media(max-width:390px){.workspace footer .mouseNav[data-shell-key="footer-center"] span{display:none}.headerTools button{padding:4px}.identity{letter-spacing:.06em}.identity img{width:1.9em;height:1.9em}}
+
+/* Compact dock, symmetric motion and a dedicated full-screen settings surface. */
+#commandDock{width:min(1220px,calc(100vw - 32px));padding:16px 20px 12px;border-radius:24px;max-height:calc(100dvh - 36px)}
+#commandDock[open].dockClosing{animation:dockOut 220ms cubic-bezier(.4,0,.8,.3) both;pointer-events:none}
+#commandDock.dockClosing::backdrop{animation:dockBackdropOut 220ms ease both}
+@keyframes dockOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(28px) scale(.98)}}
+@keyframes dockBackdropOut{from{opacity:1}to{opacity:0}}
+#commandDock .dockTop h2{font-size:14px;font-weight:550;color:#c9c9d0;margin:0}
+#commandDock .dockTop{min-height:34px}
+#commandDock .dockCaption{font-size:14px;color:#f1f1f4;text-align:center;min-height:1.5em;margin:8px 0 0;overflow-wrap:anywhere}
+#commandDock .dockStatus{min-height:0;margin:0}
+#commandDock .dockStatus:not(:empty){padding:6px 0}
+#commandDock .dockPanel[hidden],#commandDock .dockDetail[hidden]{display:none!important}
+#commandDock .dockPanel{display:block;min-height:0;padding:12px 14px;margin:10px 0 4px;border-radius:14px}
+#commandDock .dockDetail{font-size:12px;margin:0 0 8px}
+#commandDock .dockRailWrap{grid-template-columns:32px minmax(0,1fr) 32px;gap:6px;align-items:center}
+#commandDock .dockRail{width:100%;max-width:100%;min-width:0;gap:8px;padding:12px 12px 14px;scroll-padding-inline:12px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;justify-content:safe center;scrollbar-width:thin}
+#commandDock .dockItem{width:52px;height:52px;flex:0 0 52px;padding:10px;border-radius:12px;transform:none}
+#commandDock .dockItem .glyph{width:25px;height:25px}
+#commandDock .dockItem[aria-pressed=true]{transform:none;background:#ffffff1b;border-color:#ffffff54}
+#commandDock .dockItem[aria-expanded=true]{background:#ededf0;color:#17171b;border-color:#fff}
+#commandDock .dockRailArrow{width:32px;height:38px}
+#commandDock .dockQuickToggle,#commandDock .dockQuickVolume{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px;min-height:38px;border:1px solid #ffffff18;border-radius:10px;background:#ffffff06;font-size:12px}
+#commandDock .dockQuickToggle input{appearance:none;width:38px;height:22px;position:relative;border-radius:99px;background:#4a4a51;border:1px solid #ffffff20;cursor:pointer;margin:0;flex:none}
+#commandDock .dockQuickToggle input::before{content:'';position:absolute;top:3px;left:3px;width:14px;height:14px;background:#eee;border-radius:50%;transition:transform 160ms ease}
+#commandDock .dockQuickToggle input:checked{background:#e8e8eb}
+#commandDock .dockQuickToggle input:checked::before{transform:translateX(16px);background:#19191c}
+#commandDock .dockQuickToggle select{font-size:12px;color:#eee;background:#202024;border:1px solid #ffffff30;border-radius:6px;padding:5px}
+#commandDock .dockQuickVolume input{width:clamp(65px,15vw,155px);accent-color:#fff}
+#commandDock .dockQuickVolume output{min-width:32px;text-align:right}
+#commandDock .dockFooter{padding-top:5px;font-size:10px}
+body[data-route="settings"] .workspace>header,body[data-route="settings"] #navigation{display:none!important}
+body[data-route="settings"] main.settingsPage{flex:1;min-height:0;padding:clamp(16px,3vh,32px) clamp(16px,4vw,70px);background:transparent}
+body[data-route="settings"] .settingsPage .pageHead{width:100%;max-width:1360px;margin:0 auto 16px}
+body[data-route="settings"] .settingsPage .pane{width:100%;max-width:1360px;margin:0 auto;flex:1;min-height:0}
+body[data-route="settings"] .settingsSidebar,body[data-route="settings"] .settingsContent{background:linear-gradient(145deg,#242426ce,#101013ec)}
+body[data-route="settings"] .workspace footer:not([hidden]){max-width:1500px;width:100%;margin:0 auto}
+@media(max-width:650px){#commandDock{width:calc(100vw - 16px);padding:12px 10px 8px;bottom:8px;border-radius:18px}#commandDock .dockRailWrap{grid-template-columns:28px minmax(0,1fr) 28px;gap:3px}#commandDock .dockRailArrow{width:28px}#commandDock .dockItem{width:48px;height:48px;flex-basis:48px}#commandDock .dockRail{padding-inline:10px;gap:6px}#commandDock .dockPanel{padding:10px}#commandDock .dockCaption{font-size:12px}}
+@media(prefers-reduced-motion:reduce){#commandDock[open].dockClosing,#commandDock.dockClosing::backdrop{animation:none}#commandDock .dockQuickToggle input::before{transition:none}}
+body.reduced #commandDock[open].dockClosing,body.reduced #commandDock.dockClosing::backdrop{animation:none}
