@@ -17,6 +17,7 @@ export function openProfileMenu(go,logout){
   el('section',{class:'accountSection'},el('h4',{},'Tezkor boshqaruv'),el('div',{class:'accountActionGrid'},
    shortcut('library','Kutubxona','Olingan o‘yin va dasturlar',()=>go('library')),
    shortcut('history','Yutuqlar','XP va o‘yin progressi',()=>go('achievements')),
+   shortcut('collection','Cloud Save','O‘yinlarning bulut nusxalari',()=>go('cloud')),
    shortcut('stack','Hamyon','Bucks, xaridlar va promokodlar',()=>go('wallet')),
    shortcut('pc','Qurilmalar','Faol sessiyalarni boshqarish',()=>go('devices')),
    shortcut('profile','Profilni tanlash','Profil ekraniga qaytish',()=>go('profiles')),

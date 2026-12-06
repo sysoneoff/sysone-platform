@@ -1,3 +1,4 @@
+import {cloudSavePage} from './cloud-saves.mjs';
 import {achievementsPage} from './game-achievements.mjs';
 import {launcherDownloadButton} from './launcher-download.mjs';
 import {desktopSignIn,desktopOAuthProvider} from './desktop-oauth.mjs';
@@ -590,79 +591,7 @@ export async function screen(name, go, params = {}) {
         : null,
     );
   }
-  if (name === 'cloud') {
-    const v = await api('cloud');
-    const upload = () =>
-      sheet(
-        'Saqlanmani yuklash',
-        form(
-          [
-            [
-              'product',
-              'Mahsulot',
-              'select',
-              state.lib[0]?.product,
-              state.lib.map((p) => [p.product, p.name]),
-            ],
-            ['slot', 'Saqlash joyi', 'text', 'main'],
-            ['file', 'Saqlanma fayli', 'file'],
-          ],
-          'Nusxa saqlash',
-          async (x) => {
-            if (!x.file || x.file.size > 262144)
-              throw Error('Saqlanma 256 KiB gacha bo‘lishi kerak.');
-            const bytes = new Uint8Array(await x.file.arrayBuffer());
-            const digest = [
-              ...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
-            ]
-              .map((n) => n.toString(16).padStart(2, '0'))
-              .join('');
-            let raw = '';
-            for (const n of bytes) raw += String.fromCharCode(n);
-            const base =
-              v.items.find(
-                (r) =>
-                  r.slot === x.slot && r.product === x.product && !r.conflict,
-              )?.id || null;
-            await api('cloud/commit', {
-              product: x.product,
-              slot: x.slot,
-              base,
-              data: btoa(raw),
-              digest,
-              key: uid(),
-            });
-            await reload();
-          },
-        ),
-      );
-    return list(
-      item(
-        'Bulut xotirasi',
-        fmt(v.usage.used) + ' / ' + fmt(v.usage.quota) + ' bayt',
-      ),
-      state.lib.length && state.pref.cloud
-        ? btn('Fayldan nusxa saqlash', upload)
-        : null,
-      ...v.items.map((s) =>
-        item(
-          s.product + ' / ' + s.slot,
-          (s.conflict ? 'Muqobil nusxa · ' : '') + s.created,
-          [
-            btn('Nusxani olish', async () => {
-              const x = await api('cloud/' + s.id);
-              fileDownload(
-                s.slot + '.save',
-                new Blob([
-                  Uint8Array.from(atob(x.data), (ch) => ch.charCodeAt(0)),
-                ]),
-              );
-            }),
-          ],
-        ),
-      ),
-    );
-  }
+  if (name === 'cloud') return cloudSavePage(go,params);
   return null;
 }
 export async function ticket(id, admin, go) {

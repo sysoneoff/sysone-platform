@@ -47,7 +47,7 @@ function requestInventory() {
   if (!window.chrome?.webview || !account) return;
   window.chrome.webview.postMessage({kind:'installed-inventory', request:String(++inventoryRequest)});
 }
-const retired = new Set(['friends', 'cloud', 'music']);
+const retired = new Set(['friends', 'music']);
 const brand = () => state.edition?.brand.name || 'SYSONE';
 const info = {
   store: 'SysOne nashr qilgan o‘yin va dasturlarni ko‘ring.',
@@ -414,7 +414,7 @@ async function navigate(name, params = {}, navigation = {}) {
     }
     return;
   }
-  const custom = ['settings','owner','store','product','downloads','achievements'].includes(name)?null:state.edition?.pages.find((x) => x.id === name);
+  const custom = ['settings','owner','store','product','downloads','achievements','cloud'].includes(name)?null:state.edition?.pages.find((x) => x.id === name);
   const title =
     custom?.title || getNav().find((n) => n.key === name)?.label || label(name);
   const head = el(

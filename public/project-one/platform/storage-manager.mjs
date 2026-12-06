@@ -36,11 +36,11 @@ export async function storageManagerPage(go){
  root.append(el('h3',{},'R2 va KV'),el('p',{},'R2 obyektlar: '+(r.r2?.standard.objects??'Noma’lum')+' · Infrequent Access: '+size(r.r2?.infrequentAccess.bytes)));
  root.append(el('p',{},'Bucketlar: '+(r.buckets?.join(' · ')||'Noma’lum')),el('p',{},'KV namespace: '+(r.kv?.join(' · ')||'Noma’lum')));
  root.append(el('h3',{},'O‘yin tarqatish serverlari'),grid(d.distribution.map(x=>meter(x.repository,x.used_bytes,x.capacity_bytes,'Operator rejasi · '+x.products+' mahsulot'))));
- root.append(el('h3',{},'Maxfiy save poollari'),el('p',{class:'muted'},'Rejalashtirish rejimi: hali bucketga fayl yozilmaydi. Cloud Save alohida faollashtiriladi. Rezerv haqiqiy ishlatilgan hajm emas.'));
+ root.append(el('h3',{},'Maxfiy save poollari'),el('p',{class:'muted'},d.saveWritesEnabled?'Cloud Save ruxsat berilgan. Hisoblangan hajm D1 indeksidagi shifrlangan obyektlar, shu jumladan tugallanmagan yuklamalar.':'Cloud Save o‘chiq. Rezerv rejalashtirilgan hajm, hisoblangan hajm esa indeksdagi fayllar.'));
  root.append(el('div',{class:'actions'},btn('Pool qo‘shish',()=>edit(null)),btn('O‘yinga biriktirish',assign)));
  root.append(grid(d.pools.map(t=>el('section',{class:'storagePool'},
-  meter(t.pool,t.reserved,t.capacity_bytes,'Rezerv · '+t.bucket+' · '+(t.enabled?'Faol':'Yopiq')),btn('Tahrirlash',()=>edit(t))))));
+  meter(t.pool,t.reserved,t.capacity_bytes,'Rezerv · '+t.bucket+' · '+(t.enabled?'Faol':'Yopiq')),meter('Hisoblangan foydalanish',t.accounted,t.capacity_bytes,'Tugallanmagan nusxalar ham hisobda'),btn('Tahrirlash',()=>edit(t))))));
  root.append(el('h3',{},'Mahsulotlar biriktirilishi'),grid(d.assignments.map(a=>el('article',{class:'storageMetric'},
-  el('h3',{},a.name),el('p',{},a.pool),el('p',{},'Rezerv: '+size(a.reserved_bytes)),el('p',{},'O‘yinchi limiti: '+size(a.player_bytes))))));
+  el('h3',{},a.name),el('p',{},a.pool),el('p',{},'Rezerv: '+size(a.reserved_bytes)),el('p',{},'Hisoblangan: '+size(a.accounted)),el('p',{},'O‘yinchi limiti: '+size(a.player_bytes))))));
  return root;
 }
