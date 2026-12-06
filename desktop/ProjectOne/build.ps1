@@ -31,8 +31,20 @@ if ($Mode -eq "Staging") {
 if ($LASTEXITCODE -ne 0) { throw "Shell asset manifest failed" }
 & $Node "$Root/tools/project-one/package-windows.mjs" $Build "$Packages/microsoft.web.webview2/1.0.4370.26" $Pack
 if ($LASTEXITCODE -ne 0) { throw "Packaging failed. Use a clean output directory." }
-$NSIS = (Get-Command makensis -ErrorAction SilentlyContinue).Source
-if ($RequireInstaller -and !$NSIS) { throw "NSIS makensis is required." }
+$NSIS = $env:SYSONE_MAKENSIS
+if ($NSIS) {
+    if (!(Test-Path -LiteralPath $NSIS -PathType Leaf)) { throw "SYSONE_MAKENSIS does not point to an installer compiler." }
+} else {
+    $NSIS = (Get-Command makensis.exe -CommandType Application -ErrorAction SilentlyContinue).Source
+    if (!$NSIS) {
+        foreach ($baseDir in @([Environment]::GetEnvironmentVariable('ProgramFiles(x86)'), $env:ProgramFiles)) {
+            if (!$baseDir) { continue }
+            $candidate = Join-Path $baseDir 'NSIS\makensis.exe'
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) { $NSIS = $candidate; break }
+        }
+    }
+}
+if ($RequireInstaller -and !$NSIS) { throw "NSIS makensis is required. Install NSIS or set SYSONE_MAKENSIS." }
 if ($NSIS) {
     $installerArgs = @("/DPAYLOAD=$Pack/SysOne", "/DUNINSTALL_FILES=$Pack/uninstall-files.nsh", "/DDESTINATION=$Output/SysOneSetup.exe", "/DRELEASE_VERSION=$Version")
     if ($Mode -eq "Online") { $installerArgs += "/DONLINE_RELEASE" }

@@ -9,3 +9,6 @@ Final trusted build on Windows with the existing public package/update RSA key J
 ./desktop/ProjectOne/build.ps1 -Mode Online -Version 1.0.4 -RequireInstaller -RequireTrust -Output desktop/release-1.0.4
 ```
 Use a clean output folder, Node 24 and .NET SDK plus NSIS. No private key is required for compilation. The public keys must match deployed trust policy; the validator checks format and RSA size, not deployed fingerprints. Installer is not Authenticode-signed; existing signed update manifest pipeline remains separate. No automatic promotion. Require passing QA and real Windows 10/11 install, upgrade, uninstall, login, update and native publisher acceptance before publication. Real game tests and live payments deferred; do not enable encrypted distribution yet.
+
+## Runner prerequisite correction
+The Windows QA runner may lack NSIS. Discover the actual compiler in PATH and both Program Files folders, otherwise install the pinned Chocolatey NSIS 3.12.0 package on the ephemeral runner (normal package checksum validation remains enabled). Check `/VERSION`, export the compiler path for both builds, and fail explicitly if unavailable. Local Windows builds also discover both standard folders or accept an explicit SYSONE_MAKENSIS path. No change to production or installer payload permissions. A successful compilation alone is not a release approval.

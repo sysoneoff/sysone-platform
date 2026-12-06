@@ -46,11 +46,32 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Typecheck failed" }
       - name: Check physical package and codec core
         run: dotnet run --project tests/runtime/PackageTests.csproj -c Release
+      - name: Provision NSIS installer compiler
+        shell: pwsh
+        run: |
+          function Find-NSIS {
+            $c = Get-Command makensis.exe -CommandType Application -ErrorAction SilentlyContinue
+            if ($c) { return $c.Source }
+            foreach ($root in @([Environment]::GetEnvironmentVariable('ProgramFiles(x86)'), $env:ProgramFiles)) {
+              if (!$root) { continue }
+              $candidate = Join-Path $root 'NSIS\makensis.exe'
+              if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+            }
+          }
+          $compiler = Find-NSIS
+          if (!$compiler) {
+            choco install nsis --version=3.12.0 --yes --no-progress --source=https://community.chocolatey.org/api/v2/
+            if ($LASTEXITCODE -notin @(0,1641,3010)) { throw "NSIS installation failed: $LASTEXITCODE" }
+            $compiler = Find-NSIS
+          }
+          if (!$compiler) { throw "NSIS compiler not found after provisioning" }
+          & $compiler /VERSION
+          if ($LASTEXITCODE -ne 0) { throw "NSIS compiler could not run" }
+          Split-Path -Parent $compiler | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "SYSONE_MAKENSIS=$compiler" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Compile launcher and installer
         shell: pwsh
         run: |
-          $NSIS = "${env:ProgramFiles(x86)}\NSIS"
-          if (Test-Path "$NSIS\makensis.exe") { $env:Path += ";$NSIS" }
           ./desktop/ProjectOne/build.ps1 -Mode Staging -Version 1.0.4 -RequireInstaller
           if (!(Test-Path desktop/dist/SysOneSetup.exe)) { throw "NSIS installer missing" }
       - name: Exercise native and web products inside WebView2
@@ -82,8 +103,6 @@ jobs:
       - name: Build online QA installer (not for distribution)
         shell: pwsh
         run: |
-          $NSIS = "${env:ProgramFiles(x86)}\NSIS"
-          if (Test-Path "$NSIS\makensis.exe") { $env:Path += ";$NSIS" }
           Remove-Item Env:SYSONE_PACKAGE_PUBLIC_KEY_FILE -ErrorAction SilentlyContinue
           Remove-Item Env:SYSONE_UPDATE_PUBLIC_KEY_FILE -ErrorAction SilentlyContinue
           ./desktop/ProjectOne/build.ps1 -Mode Online -Output desktop/dist-online-qa -Version 1.0.4 -RequireInstaller
