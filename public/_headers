@@ -1,0 +1,7 @@
+# Static public launcher HTML only. Preserve exact bytes for shell integrity.
+/project-one/platform/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/project-one/platform
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/project-one/platform/index.html
+  Cache-Control: public, max-age=0, must-revalidate, no-transform

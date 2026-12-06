@@ -8,7 +8,10 @@ const allowed = new Map(
   ]),
 );
 async function verified(url, expected) {
-  const r = await fetch(url, { cache: 'reload', credentials: 'omit' });
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),12000);
+  try {
+  const r = await fetch(url, { cache: 'reload', credentials: 'omit', signal:controller.signal });
   if (!r.ok) throw Error('Shell asset unavailable');
   const check = Array.from(
     new Uint8Array(
@@ -21,13 +24,19 @@ async function verified(url, expected) {
   return r.redirected
     ? new Response(r.body, { status: r.status, headers: r.headers })
     : r;
+  }finally{clearTimeout(timeout);}
 }
 self.addEventListener('install', (e) =>
   e.waitUntil(
     (async () => {
       const cache = await caches.open(cacheName);
-      for (const [path, sha] of allowed)
-        await cache.put(path, await verified(path, sha));
+      const entries=[...allowed];
+      try{
+        for(let i=0;i<entries.length;i+=3){
+          const batch=await Promise.allSettled(entries.slice(i,i+3).map(async ([path,sha])=>cache.put(path,await verified(path,sha))));
+          if(batch.some(x=>x.status==='rejected'))throw Error('Shell precache verification failed');
+        }
+      }catch(error){await caches.delete(cacheName);throw error;}
       await self.skipWaiting();
     })(),
   ),

@@ -131,9 +131,27 @@ export async function boot(initializer) {
   const animate = async () => {
     if (!play) {box.classList.add('bootStill');return;}
     if (settings.sound && devicePrefs().bootSound && localStorage.getItem('so-mute') !== '1') {
-      const audio = new Audio(asset(settings.audio) || './assets/startup.ogg');
-      audio.volume = 0.35*devicePrefs().volume/100;
-      audio.play().catch(()=>{});
+      const playSound=()=>{
+        if(!devicePrefs().bootSound||devicePrefs().volume===0||localStorage.getItem('so-mute')==='1')return;
+        const audio=new Audio();
+        audio.preload='none';
+        audio.volume=0.35*devicePrefs().volume/100;
+        audio.src=asset(settings.audio)||'./assets/startup.ogg';
+        const release=()=>{audio.pause();audio.removeAttribute('src');audio.load();};
+        audio.addEventListener('ended',release,{once:true});
+        audio.play().catch(release);
+      };
+      if(navigator.userActivation?.hasBeenActive)playSound();
+      else {
+        const unlock=event=>{
+          if(!event.isTrusted||!navigator.userActivation?.isActive)return;
+          window.removeEventListener('pointerup',unlock,true);
+          window.removeEventListener('keydown',unlock,true);
+          playSound();
+        };
+        window.addEventListener('pointerup',unlock,true);
+        window.addEventListener('keydown',unlock,true);
+      }
     }
     try {await Promise.race([img.decode(),sleep(1200)]);} catch {}
     box.style.setProperty('--boot-light-ms',Math.min(1200,duration-300)+'ms');

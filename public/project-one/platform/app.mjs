@@ -676,27 +676,32 @@ if (!state.online) {
 });
 
 if (!desktopLocal() && 'serviceWorker' in navigator) {
-  (async()=>{
+  const prepareCache=()=>{(async()=>{
     for(const r of await navigator.serviceWorker.getRegistrations()){
       const worker=r.active||r.waiting||r.installing;
       if(r.scope===location.origin+'/' && worker && new URL(worker.scriptURL).pathname==='/sw.js')await r.unregister();
     }
     if('caches' in window)for(const name of await caches.keys())if(name.startsWith('sysone-public-'))await caches.delete(name);
-  })().catch(()=>{}).finally(()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+  })().catch(()=>{}).finally(()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));};
+  const idle=()=>{if('requestIdleCallback' in window)window.requestIdleCallback(prepareCache,{timeout:5000});else setTimeout(prepareCache,1500);};
+  if(document.readyState==='complete')idle();else window.addEventListener('load',idle,{once:true});
 }
 let noticeUser = null,
-  latestNotification = null;
+  latestNotification = null,
+  notificationPending = false;
 async function pollActivity() {
   const user = state.me?.profile?.id;
   if (
     !user ||
     document.hidden ||
     !state.online ||
+    notificationPending ||
     document.querySelector('#productRuntime')
   )
     return;
+  notificationPending=true;
   try {
-    const n = (await api('notifications')).items[0];
+    const n = (await api('notifications',undefined,{signal:AbortSignal.timeout(8000)})).items[0];
     if (user !== state.me?.profile?.id) return;
     if (
       user === noticeUser &&
@@ -711,9 +716,9 @@ async function pollActivity() {
     }
     noticeUser = user;
     latestNotification = n?.id || null;
-  } catch {}
+  } catch {} finally {notificationPending=false;}
 }
-setInterval(pollActivity, 15000);
+setInterval(pollActivity, 60000);
 window.addEventListener('online', () => {
   if(desktopLocal())syncDesktop().catch(()=>{});
   else if (!state.online) location.reload();
