@@ -81,6 +81,15 @@ class Suite
         reportRequest.progress=-1;
         Check(!ProductSdk.Dispatch(reportRequest,"nonce",reportContext,true,report).ok&&reportCalls==1);
         Pass("SDK achievement report is capability scoped and bounds checked");
+        int saveCalls=0;
+        var saveRequest=new SdkRequest{v=1,id="fixture",nonce="nonce",method="cloud.ticket",operation="upload",slot="main",baseVersion="",size=4,digest=new string('a',64)};
+        Func<SdkRequest,Task<SdkSaveTicket>> saveCallback=r=>{saveCalls++;return Task.FromResult(new SdkSaveTicket{version="fixture-version",size=r.size,digest=r.digest});};
+        Check(ProductSdk.Dispatch(saveRequest,"nonce",reportContext,true,null,saveCallback).ok&&saveCalls==1);
+        saveRequest.size=16777217;
+        Check(!ProductSdk.Dispatch(saveRequest,"nonce",reportContext,true,null,saveCallback).ok&&saveCalls==1);
+        saveRequest.size=4;
+        Check(!ProductSdk.Dispatch(saveRequest,"wrong",reportContext,true,null,saveCallback).ok&&saveCalls==1);
+        Pass("SDK cloud ticket input and capability bounds");
         var codecSource = Environment.GetEnvironmentVariable("SYSONE_QA_JPEG");
         var codecTarget = Environment.GetEnvironmentVariable("SYSONE_QA_AVI");
         if (codecSource != null && codecTarget != null)

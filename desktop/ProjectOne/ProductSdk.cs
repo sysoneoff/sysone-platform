@@ -16,9 +16,18 @@ namespace SysOne.ProjectOne
         [DataMember] public int v;
         [DataMember] public string id,nonce,method,achievement;
         [DataMember] public long progress;
+        [DataMember] public string operation,slot,baseVersion,version,digest;
+        [DataMember] public int size;
     }
     [DataContract] internal sealed class SdkContext {
         [DataMember] public string product,version,player,saveDirectory,runtime;
+    }
+    [DataContract] internal sealed class SdkSaveTicket {
+        [DataMember] public bool missing;
+        [DataMember] public string url,ticket,version,digest;
+        [DataMember(Name="base")] public string baseVersion;
+        [DataMember] public int size;
+        [DataMember] public long expires;
     }
     [DataContract] internal sealed class SdkReply {
         [DataMember] public int v=1;
@@ -27,6 +36,7 @@ namespace SysOne.ProjectOne
         [DataMember(EmitDefaultValue=false)] public string error;
         [DataMember(EmitDefaultValue=false)] public string[] methods;
         [DataMember(EmitDefaultValue=false)] public SdkContext context;
+        [DataMember(EmitDefaultValue=false)] public SdkSaveTicket save;
     }
     // A cooperative, per-launch capability. Not a process-authentication or OS sandbox boundary.
     internal sealed class ProductSdk : IDisposable
@@ -38,15 +48,17 @@ namespace SysOne.ProjectOne
         readonly Func<bool> active;
         readonly Func<string,long,Task<bool>> report;
         Task<bool> pendingReport;
+        readonly Func<SdkRequest,Task<SdkSaveTicket>> saveTicket;
+        Task<SdkSaveTicket> pendingSave;
         readonly string nonce;
         TcpClient current;
         volatile bool disposed;
         internal int Port {get;}
         internal string Nonce=>nonce;
-        internal ProductSdk(string product,string version,string account,string saveDirectory,Func<bool> active,Func<string,long,Task<bool>> report=null)
+        internal ProductSdk(string product,string version,string account,string saveDirectory,Func<bool> active,Func<string,long,Task<bool>> report=null,Func<SdkRequest,Task<SdkSaveTicket>> saveTicket=null)
         {
             if(!PackageFormat.Id(product)||string.IsNullOrWhiteSpace(version)||string.IsNullOrWhiteSpace(account)||active==null)throw new ArgumentException("SDK context invalid.");
-            this.active=active;this.report=report;
+            this.active=active;this.report=report;this.saveTicket=saveTicket;
             context=new SdkContext{product=product,version=version,player=PackageFormat.Digest(Encoding.UTF8.GetBytes("sysone-player-v1\0"+product+"\0"+account)),saveDirectory=Path.GetFullPath(saveDirectory),runtime="windows.exe/1"};
             var secret=new byte[32];using(var rng=RandomNumberGenerator.Create())rng.GetBytes(secret);
             nonce=PackageFormat.Hex(secret);Array.Clear(secret,0,secret.Length);
@@ -59,14 +71,19 @@ namespace SysOne.ProjectOne
             if(supplied==null||supplied.Length!=expected.Length)return false;
             int diff=0;for(int i=0;i<expected.Length;i++)diff|=supplied[i]^expected[i];return diff==0;
         }
-        internal static SdkReply Dispatch(SdkRequest request,string nonce,SdkContext context,bool active,Func<string,long,Task<bool>> report=null)
+        internal static SdkReply Dispatch(SdkRequest request,string nonce,SdkContext context,bool active,Func<string,long,Task<bool>> report=null,Func<SdkRequest,Task<SdkSaveTicket>> saveTicket=null)
         {
             var reply=new SdkReply{id=request?.id};
             if(request==null||request.v!=1||request.id==null||!Regex.IsMatch(request.id,@"\A[A-Za-z0-9_-]{1,64}\z")){reply.id=null;reply.error="invalid_request";return reply;}
             if(!SameNonce(request.nonce,nonce)){reply.error="unauthorized";return reply;}
             if(!active){reply.error="session_closed";return reply;}
             switch(request.method){
-                case "hello":reply.ok=true;reply.methods=report==null?new[]{"hello","ping","context"}:new[]{"hello","ping","context","achievement.report"};break;
+                case "hello":
+                    reply.ok=true;
+                    var methods=new System.Collections.Generic.List<string>{"hello","ping","context"};
+                    if(report!=null)methods.Add("achievement.report");
+                    if(saveTicket!=null)methods.Add("cloud.ticket");
+                    reply.methods=methods.ToArray();break;
                 case "ping":reply.ok=true;break;
                 case "context":reply.ok=true;reply.context=context;break;
                 case "achievement.report":
@@ -74,6 +91,17 @@ namespace SysOne.ProjectOne
                     if(!PackageFormat.Id(request.achievement)||request.progress<1||request.progress>1000000000){reply.error="invalid_progress";break;}
                     try{var task=report(request.achievement,request.progress);reply.ok=task.Wait(2800)&&task.Result;if(!reply.ok)reply.error="report_unconfirmed";}
                     catch(Exception){reply.error="report_unconfirmed";}
+                    break;
+                case "cloud.ticket":
+                    if(saveTicket==null){reply.error="unsupported_method";break;}
+                    if(!PackageFormat.Id(request.slot)||!(request.operation=="upload"||request.operation=="download")){reply.error="invalid_save_request";break;}
+                    if(request.operation=="upload"&&(!(request.baseVersion==""||PackageFormat.Id(request.baseVersion))||request.size<1||request.size>16777216||!Regex.IsMatch(request.digest??"",@"\A[a-f0-9]{64}\z"))){reply.error="invalid_save_request";break;}
+                    if(request.operation=="download"&&!string.IsNullOrEmpty(request.version)&&!PackageFormat.Id(request.version)){reply.error="invalid_save_request";break;}
+                    try{
+                        var task=saveTicket(request);
+                        if(task.Wait(2800)&&task.Result!=null){reply.save=task.Result;reply.ok=true;}
+                        else reply.error="save_unconfirmed";
+                    }catch(Exception){reply.error="save_unconfirmed";}
                     break;
                 default:reply.error="unsupported_method";break;
             }
@@ -95,9 +123,13 @@ namespace SysOne.ProjectOne
             throw new IOException("SDK frame too large");
         }
         Task<bool> BeginReport(string achievement,long progress){
-            if(disposed||report==null||pendingReport!=null&&!pendingReport.IsCompleted)return Task.FromResult(false);
+            if(disposed||report==null||pendingSave!=null&&!pendingSave.IsCompleted||pendingReport!=null&&!pendingReport.IsCompleted)return Task.FromResult(false);
             pendingReport=report(achievement,progress);
             return pendingReport;
+        }
+        Task<SdkSaveTicket> BeginSave(SdkRequest request){
+            if(disposed||saveTicket==null||pendingReport!=null&&!pendingReport.IsCompleted||pendingSave!=null&&!pendingSave.IsCompleted)return Task.FromResult<SdkSaveTicket>(null);
+            pendingSave=saveTicket(request);return pendingSave;
         }
         void Serve(){
             while(!disposed){
@@ -109,7 +141,7 @@ namespace SysOne.ProjectOne
                     using(var stream=client.GetStream()){
                         var request=PackageFormat.Parse<SdkRequest>(ReadFrame(client,stream));
                         bool live=!disposed&&active();
-                        var reply=Dispatch(request,nonce,context,live,report==null?(Func<string,long,Task<bool>>)null:BeginReport);
+                        var reply=Dispatch(request,nonce,context,live,report==null?(Func<string,long,Task<bool>>)null:BeginReport,saveTicket==null?(Func<SdkRequest,Task<SdkSaveTicket>>)null:BeginSave);
                         var bytes=PackageFormat.Serialize(reply);
                         if(bytes.Length>MaxResponse)throw new IOException("SDK response too large");
                         stream.Write(bytes,0,bytes.Length);stream.WriteByte(10);

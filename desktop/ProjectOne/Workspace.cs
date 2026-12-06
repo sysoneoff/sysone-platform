@@ -282,7 +282,7 @@ namespace SysOne.ProjectOne
                     var surface=new Panel{Dock=DockStyle.Fill,BackColor=Color.Black};productPanel.Controls.Add(surface);
                     windowsRuntime=new WindowsExeHost(surface);
                     var host=windowsRuntime;var account=envelope.account;
-                    await host.Start(Path.Combine(files,m.entry),id,Path.Combine(folder,"Saves",id),m.version,envelope.account,(achievement,progress)=>ReportAchievement(host,id,account,achievement,progress));
+                    await host.Start(Path.Combine(files,m.entry),id,Path.Combine(folder,"Saves",id),m.version,envelope.account,(achievement,progress)=>ReportAchievement(host,id,account,achievement,progress),request=>RequestSaveTicket(host,id,account,request));
                     nextRuntimeMetrics=DateTime.UtcNow;exeTimer.Start();
                 }
                 else if (m.runtime == "native.canvas/1")
@@ -534,6 +534,28 @@ namespace SysOne.ProjectOne
                 File.Replace(pending, file, file + ".bak");
             else
                 File.Move(pending, file);
+        }
+
+        Task<SdkSaveTicket> RequestSaveTicket(WindowsExeHost host,string product,string account,SdkRequest request)
+        {
+            var result=new TaskCompletionSource<SdkSaveTicket>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if(IsDisposed||!IsHandleCreated){result.TrySetResult(null);return result.Task;}
+            try{BeginInvoke((Action)(async()=>{
+                try{
+                    if(DesktopClosing||windowsRuntime!=host||!host.Running||activeProduct!=product||activeAccount!=account||start.Scheme!="https"){result.TrySetResult(null);return;}
+                    var serializer=new System.Web.Script.Serialization.JavaScriptSerializer();
+                    var json=serializer.Serialize(new {product,account,operation=request.operation,slot=request.slot,@base=request.baseVersion,version=request.version,size=request.size,digest=request.digest});
+                    var raw=await PrivateGet("/api/v1/game-saves/ticket",4096,json);
+                    var reply=PackageFormat.Parse<SdkSaveTicket>(raw);
+                    if(windowsRuntime!=host||activeAccount!=account||reply==null){result.TrySetResult(null);return;}
+                    if(reply.missing&&request.operation=="download"){result.TrySetResult(reply);return;}
+                    Uri uri;
+                    if(reply.size<1||reply.size>16777216||!PackageFormat.Id(reply.version)||!System.Text.RegularExpressions.Regex.IsMatch(reply.digest??"",@"\A[a-f0-9]{64}\z")||!System.Text.RegularExpressions.Regex.IsMatch(reply.ticket??"",@"\A[A-Za-z0-9_-]{32}\z")||!Uri.TryCreate(reply.url,UriKind.Absolute,out uri)||uri.Scheme!="https"||!uri.IsDefaultPort||uri.AbsolutePath!="/v1/save"||uri.UserInfo.Length!=0||uri.Query.Length!=0||uri.Fragment.Length!=0){result.TrySetResult(null);return;}
+                    if(request.operation=="upload"&&(reply.digest!=request.digest||reply.size!=request.size||reply.baseVersion!=request.baseVersion)){result.TrySetResult(null);return;}
+                    result.TrySetResult(reply);
+                }catch(Exception){result.TrySetResult(null);}
+            }));}catch(InvalidOperationException){result.TrySetResult(null);}
+            return result.Task;
         }
 
         Task<bool> ReportAchievement(WindowsExeHost host,string product,string account,string achievement,long progress)
