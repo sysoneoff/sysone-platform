@@ -1,3 +1,4 @@
+import {validateEncryption,transportChunks,wrapContentKey,unwrapContentKey} from './encrypted-distribution.mjs';
 import { validateMedia } from '../../public/project-one/platform/product-media.mjs';
 import { DIRECT_RUNTIME, DIRECT_CHUNK, DIRECT_FILE, DIRECT_TOTAL, directSpec, checkShards } from './distribution.mjs';
 import { documentForProduct } from './web-document.mjs';
@@ -108,7 +109,7 @@ export function validatePackage(envelope, config) {
     !m.entry.endsWith(direct?'.exe':m.runtime === 'web/1' ? '.html' : '.json')
   )
     fail(400, 'invalid_entry');
-  if(direct){try{checkShards(chunks);}catch{fail(400,'distribution_shard_limit');}}
+  try{validateEncryption(m);const transport=transportChunks(m);if(direct)checkShards(transport);}catch{fail(400,'invalid_distribution_encryption');}
   return { m, chunks, digest: hash(raw) };
 }
 export async function catalog(c) {
@@ -264,7 +265,7 @@ export async function catalog(c) {
   if(path==='owner/catalog-products' && method==='GET'){
     await checkAccess(c,'catalog.write');
     const offset=number(Number(c.url.searchParams.get('offset')||0),0,1000000);
-    const rows=await db.all(`SELECT e.*,k.runtime AS package_runtime,k.version AS package_version,x.launch_url AS external_url,
+    const rows=await db.all(`SELECT e.*,k.runtime AS package_runtime,k.version AS package_version,EXISTS(SELECT 1 FROM so_distribution_keys d WHERE d.digest=k.digest) AS package_encrypted,x.launch_url AS external_url,
       (SELECT media_json FROM so_product_media m WHERE m.product=e.product AND m.revision=e.revision) AS media_json,
       live.revision AS live_revision,live.name AS live_name,live.price AS live_price
       FROM so_editions e LEFT JOIN so_packages k ON k.digest=e.package_digest
@@ -278,7 +279,7 @@ export async function catalog(c) {
   if(revisions && method==='GET'){
     await checkAccess(c,'catalog.write');
     const product=id(revisions[1]),before=number(Number(c.url.searchParams.get('before')||2147483647),1,2147483647);
-    const rows=await db.all(`SELECT e.*,k.runtime AS package_runtime,k.version AS package_version,x.launch_url AS external_url,
+    const rows=await db.all(`SELECT e.*,k.runtime AS package_runtime,k.version AS package_version,EXISTS(SELECT 1 FROM so_distribution_keys d WHERE d.digest=k.digest) AS package_encrypted,x.launch_url AS external_url,
       (SELECT media_json FROM so_product_media m WHERE m.product=e.product AND m.revision=e.revision) AS media_json
       FROM so_editions e LEFT JOIN so_packages k ON k.digest=e.package_digest
       LEFT JOIN so_external_products x ON x.product=e.product AND x.revision=e.revision
@@ -312,7 +313,7 @@ export async function catalog(c) {
     if (digest && ext) fail(400, 'ambiguous_runtime');
     if(state==='live' && digest){
       const pkg=await db.first('SELECT runtime,envelope FROM so_packages WHERE product=? AND digest=?',p,digest);
-      if(pkg?.runtime===DIRECT_RUNTIME){if(price!==0)fail(409,'public_distribution_free_only');validatePackage(JSON.parse(pkg.envelope),config);}
+      if(pkg?.runtime===DIRECT_RUNTIME){const {m}=validatePackage(JSON.parse(pkg.envelope),config);if(m.encryption){if(!config.encryptedDistribution)fail(503,'encrypted_distribution_disabled');if(price===0)fail(409,'encrypted_distribution_paid_only');if(!(await db.first('SELECT digest FROM so_distribution_keys WHERE digest=? AND commitment=?',digest,m.encryption.keyCommitment)))fail(409,'distribution_key_missing');}else if(price!==0)fail(409,'public_distribution_free_only');}
       else if(config.zeroCost)fail(503,'package_storage_disabled');
     }
     if (state === 'live' && !digest && !ext) fail(409, 'signed_package_required');
@@ -368,19 +369,34 @@ export async function catalog(c) {
     const {m,digest}=validatePackage(b,config);
     if(m.runtime!==DIRECT_RUNTIME)fail(400,'invalid_distribution');
     if(!(await db.first('SELECT id FROM products WHERE id=?',m.product)))fail(409,'create_draft_first');
+    let wrapped;if(m.encryption){if(typeof b.contentKey!=='string'||! /^[a-f0-9]{128}$/.test(b.contentKey))fail(400,'invalid_content_key');wrapped=wrapContentKey(config,m,digest,b.contentKey);}else if(b.contentKey!==undefined)fail(400,'unexpected_content_key');
     await db.batch([access(c,'catalog.write'),
       sql('INSERT OR IGNORE INTO so_packages VALUES(?,?,?,?,?)',digest,m.product,JSON.stringify({manifest:b.manifest,signature:b.signature}),m.version,m.runtime),
+      ...(m.encryption?[sql('INSERT OR IGNORE INTO so_distribution_keys(digest,commitment,wrapped_key) VALUES(?,?,?)',digest,m.encryption.keyCommitment,wrapped),guard('EXISTS(SELECT 1 FROM so_distribution_keys WHERE digest=? AND commitment=?)',digest,m.encryption.keyCommitment)]:[]),
       audit(u,'distribution.register',digest)]);
-    return {product:m.product,digest,version:m.version};
+    return {product:m.product,digest,version:m.version,encrypted:!!m.encryption};
   }
   const direct=/^distribution\/([\w-]+)$/.exec(path);
   if(direct && method==='GET'){
     const user=asUser(c),p=id(direct[1]);
-    const row=await db.first("SELECT k.*,e.revision FROM so_catalog e JOIN so_packages k ON k.digest=e.package_digest WHERE e.product=? AND e.price=0 AND k.runtime='windows.exe/1'",p);
+    const row=await db.first("SELECT k.*,e.revision,e.price FROM so_catalog e JOIN so_packages k ON k.digest=e.package_digest WHERE e.product=? AND k.runtime='windows.exe/1'",p);
     if(!row)fail(404,'distribution_missing');
-    await db.batch([owned(user,p),family(user,p,'launch',0),guard('EXISTS(SELECT 1 FROM so_catalog WHERE product=? AND revision=? AND package_digest=? AND price=0)',p,row.revision,row.digest)]);
-    const envelope=JSON.parse(row.envelope);validatePackage(envelope,config);
+    const envelope=JSON.parse(row.envelope),{m}=validatePackage(envelope,config);
+    if(m.encryption){if(!config.encryptedDistribution||!(row.price>0))fail(503,'encrypted_distribution_disabled');}else if(row.price>0)fail(403,'public_distribution_free_only');
+    await db.batch([owned(user,p),family(user,p,'launch',0),guard('EXISTS(SELECT 1 FROM so_catalog WHERE product=? AND revision=? AND package_digest=? AND price=?)',p,row.revision,row.digest,row.price??0)]);
     return {...envelope,account:user};
+  }
+  const keyRequest=/^distribution-key\/([\w-]+)$/.exec(path);
+  if(keyRequest&&method==='POST'){
+    const user=asUser(c),p=id(keyRequest[1]);
+    if(!config.encryptedDistribution)fail(503,'encrypted_distribution_disabled');
+    if(typeof b.digest!=='string'||!digestPattern.test(b.digest))fail(400,'invalid_package');
+    const row=await db.first("SELECT k.*,e.revision,d.wrapped_key FROM so_catalog e JOIN so_packages k ON k.digest=e.package_digest JOIN so_distribution_keys d ON d.digest=k.digest WHERE e.product=? AND e.price>0 AND k.digest=? AND k.runtime='windows.exe/1'",p,b.digest);
+    if(!row)fail(404,'distribution_key_missing');
+    const {m,digest}=validatePackage(JSON.parse(row.envelope),config);
+    if(!m.encryption||digest!==b.digest||m.product!==p)fail(400,'invalid_encryption');
+    await db.batch([owned(user,p),family(user,p,'launch',0),guard("EXISTS(SELECT 1 FROM sessions WHERE id=? AND user_id=? AND datetime(expires_at)>datetime('now'))",c.user.session,user),guard("EXISTS(SELECT 1 FROM so_catalog WHERE product=? AND revision=? AND package_digest=? AND price>0)",p,row.revision,digest)]);
+    return {account:user,digest,contentKey:unwrapContentKey(config,m,digest,row.wrapped_key)};
   }
   const upload = /^owner\/objects\/([0-9a-f]{64})$/.exec(path);
   if (upload && method === 'PUT') {
@@ -432,6 +448,7 @@ export async function catalog(c) {
       p,
     );
     if (!row) fail(404, 'package_missing');
+    if(row.runtime===DIRECT_RUNTIME)fail(409,'use_distribution_registry');
     if (!pkg[2]) return { ...JSON.parse(row.envelope), account: user };
     const manifest = JSON.parse(
       Buffer.from(JSON.parse(row.envelope).manifest, 'base64').toString('utf8'),

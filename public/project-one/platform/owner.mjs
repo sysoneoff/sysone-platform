@@ -195,7 +195,7 @@ async function catalogEditor(go) {
       ),
     );
   const distribution=el('input',{type:'file',accept:'.json,application/json',ariaLabel:'Imzolangan tashqi tarqatish manifesti'});
-  distribution.onchange=async()=>{try{const file=distribution.files[0];if(!file)return;if(file.size>1500000)throw Error('Manifest hajmi limitdan oshdi.');const envelope=JSON.parse(await file.text());const result=await api('owner/distribution',envelope);const record=d.items.find(r=>r.product===result.product);if(!record)throw Error('Avval mahsulot qoralamasini yarating.');edit({...record,package_digest:result.digest,price:0});}catch(e){notify(e.message);}finally{distribution.value='';}};
+  distribution.onchange=async()=>{try{const file=distribution.files[0];if(!file)return;if(file.size>1500000)throw Error('Manifest hajmi limitdan oshdi.');const envelope=JSON.parse(await file.text());const result=await api('owner/distribution',envelope);const record=d.items.find(r=>r.product===result.product);if(!record)throw Error('Avval mahsulot qoralamasini yarating.');edit({...record,package_digest:result.digest,price:result.encrypted?record.price:0});}catch(e){notify(e.message);}finally{distribution.value='';}};
   const upload = el('input', {
     type: 'file',
     multiple: true,
@@ -226,7 +226,7 @@ async function catalogEditor(go) {
   sheet(
     'Katalog nashrlari',
     btn('Windows mahsulot qoralamasi', () => edit()),
-    el('p',{class:'muted'},'GitHub Releases: avval Publisher orqali fayllarni tashqi repositoryga yuklang. Bu yerga faqat imzolangan envelope.json kiritiladi. Ochiq paketlar 0 SB bo‘lishi shart.'),
+    el('p',{class:'muted'},'GitHub Releases: avval Publisher orqali fayllarni tashqi repositoryga yuklang. Bepul paket uchun envelope.json; pullik paket uchun maxfiy registration JSON. Maxfiy faylni GitHub’ga yuklamang. Ochiq paketlar 0 SB bo‘lishi shart.'),
     el('label',{},'Tashqi Windows manifestini biriktirish',distribution),
     btn('Tashqi Web mahsulot qo‘shish', () => edit({}, true)),
     el('p', {class:'muted'}, 'Tashqi mahsulot serveri SysOne ruxsatini tekshirishi shart. Kalitning o‘zi emas, SHA-256 hashi kiritiladi.'),

@@ -1,3 +1,4 @@
+import {transportChunks} from './encrypted-distribution.mjs';
 import {directSpec,selectTarget,DIRECT_TOTAL} from './distribution.mjs';
 import {validatePackage} from './catalog.mjs';
 import {checkAccess,access,guard,sql,audit,limit,number,str,fail} from './common.mjs';
@@ -14,7 +15,7 @@ export function targetPolicy(rows){
 export function packagePlacement(row,config){
  const {m,chunks}=validatePackage(JSON.parse(row.envelope),config);
  if(m.runtime!=='windows.exe/1'||m.product!==row.product||m.version!==row.version)throw Error('invalid_distribution');
- return {product:m.product,version:m.version,digest:row.digest,live:!!row.live,bytes:m.files.reduce((n,f)=>n+f.bytes,0),transferBytes:[...chunks.values()].reduce((n,v)=>n+v,0),repositories:m.distribution.repositories};
+ return {product:m.product,version:m.version,digest:row.digest,live:!!row.live,bytes:m.files.reduce((n,f)=>n+f.bytes,0),transferBytes:[...transportChunks(m).values()].reduce((n,v)=>n+v,0),encrypted:!!m.encryption,repositories:m.distribution.repositories};
 }
 export async function distributionManager(c){
  if(!/^owner\/distribution-targets(?:\/(plan|packages|probe))?$/.test(c.path))return;

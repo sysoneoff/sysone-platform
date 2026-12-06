@@ -222,12 +222,25 @@ namespace SysOne.ProjectOne
                             if(job!=null&&!IsDisposed&&IsHandleCreated)BeginInvoke((Action)(()=>{if(activeJob==job){job.phase=value;PublishQueue();}}));
                         };
                         if(manifest.runtime=="windows.exe/1"){
+                            byte[] contentKey=null;
+                            try{
+                            if(manifest.encryption!=null){
+                                if(start.Scheme!="https"&&!privateStaging)throw new InvalidDataException("HTTPS kerak.");
+                                var digest=PackageFormat.Digest(Convert.FromBase64String(envelope.manifest));
+                                var serializer=new System.Web.Script.Serialization.JavaScriptSerializer();
+                                var result=serializer.Deserialize<Dictionary<string,string>>(Encoding.UTF8.GetString(await PrivateGet("/api/v1/distribution-key/"+id,4096,serializer.Serialize(new {digest}))));
+                                if(result["account"]!=envelope.account||result["digest"]!=digest||!System.Text.RegularExpressions.Regex.IsMatch(result["contentKey"],@"\A[a-f0-9]{128}\z"))throw new InvalidDataException("Paket kaliti mos emas.");
+                                var hex=result["contentKey"];contentKey=Enumerable.Range(0,64).Select(i=>Convert.ToByte(hex.Substring(i*2,2),16)).ToArray();
+                                if(PackageFormat.Digest(contentKey)!=manifest.encryption.keyCommitment)throw new InvalidDataException("Paket kaliti tasdiqlanmadi.");
+                                token.ThrowIfCancellationRequested();
+                            }
                             await Task.Run(async()=>{
-                                using(var source=new DirectDownload(manifest,n=>{if(job!=null)System.Threading.Interlocked.Add(ref job.NetworkBytes,n);}))
+                                using(var source=new DirectDownload(manifest,n=>{if(job!=null)System.Threading.Interlocked.Add(ref job.NetworkBytes,n);},contentKey))
                                     await store.Install(id,envelope,h=>source.Get(h,token),token,progress,phase,(needed,reused)=>{
                                         if(job!=null&&!IsDisposed&&IsHandleCreated)BeginInvoke((Action)(()=>{if(activeJob==job){job.total=needed;job.reused=reused;job.deltaPlanned=true;PublishQueue();}}));
                                     });
                             });
+                            }finally{if(contentKey!=null)Array.Clear(contentKey,0,contentKey.Length);}
                         }else{
                             await store.Install(id,envelope,async h=>{
                                 token.ThrowIfCancellationRequested();

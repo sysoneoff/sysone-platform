@@ -10,7 +10,8 @@ export function productPayload(input,base,mode,attachment,stage){
  const record={product,name,about,kind:input.kind,price,base,state:stage};
  if(stage==='hidden')return record;
  if(mode==='windows'||mode==='package'){
-   if(mode==='windows'&&price!==0)throw Error('Ochiq Windows paketlari 0 SB bo‘lishi shart.');
+   if(mode==='windows'&&attachment?.digest&&price!==0&&!attachment.encrypted)throw Error('Ochiq Windows paketlari 0 SB bo‘lishi shart.');
+   if(mode==='windows'&&attachment?.encrypted&&price===0&&stage==='live')throw Error('Shifrlangan Windows paketi pullik bo‘lishi kerak.');
    if(attachment?.digest){if(!/^[a-f0-9]{64}$/.test(attachment.digest)||attachment.product!==product)throw Error('Manifest boshqa mahsulotga tegishli.');record.package=attachment.digest;}
    else if(stage==='live')throw Error('Nashrdan oldin imzolangan manifestni biriktiring.');
  }else if(mode==='external'){
@@ -24,7 +25,7 @@ export function productPayload(input,base,mode,attachment,stage){
  return record;
 }
 const modeOf=x=>x?.external_url?'external':x?.package_runtime==='windows.exe/1'?'windows':x?.package_digest?'package':'none';
-const attachmentOf=x=>x?.external_url?{externalRevision:x.revision,url:x.external_url}:x?.package_digest?{product:x.product,digest:x.package_digest,runtime:x.package_runtime,version:x.package_version}:null;
+const attachmentOf=x=>x?.external_url?{externalRevision:x.revision,url:x.external_url}:x?.package_digest?{product:x.product,digest:x.package_digest,runtime:x.package_runtime,version:x.package_version,encrypted:!!x.package_encrypted}:null;
 export async function publisher(go){
  const root=el('section',{class:'publisher'}),head=el('div',{class:'publisherHead'},el('div',{},el('span',{class:'eyebrow'},'SYSONE / OWNER'),el('h2',{},'Product Publisher'),el('p',{class:'muted'},'Mahsulotlar, tarqatish manbalari va nashrlar.'))),
  workspace=el('div',{class:'publisherWorkspace'}),rail=el('aside',{class:'publisherRail'}),main=el('div',{class:'publisherMain'}),feedback=el('p',{class:'publisherFeedback',role:'status'});
@@ -79,8 +80,8 @@ export async function publisher(go){
      attachArea.hidden=!['windows','package'].includes(mode);externalArea.hidden=mode!=='external';
      file.hidden=mode!=='windows'||!latest;
      attachmentInfo.textContent=attachment?.digest?'Biriktirilgan: '+(attachment.version||'versiya')+' · '+(attachment.runtime||'paket')+' · '+attachment.digest.slice(0,16)+'…':!latest?'Avval qoralamani saqlang, keyin manifest biriktiring.':'Hali imzolangan paket biriktirilmagan.';
-     if(mode==='windows'&&input.price.value!=='0'){input.price.value='0';dirty=true;}
-     input.price.readOnly=mode==='windows';
+     input.price.readOnly=false;
+     if(mode==='windows'&&attachment?.digest)attachmentInfo.textContent+=' · '+(attachment.encrypted?'Shifrlangan':'Ochiq / bepul');
    }
    modeSelect.addEventListener('change',()=>{mode=modeSelect.value;attachment=mode===modeOf(record)?attachmentOf(record):null;dirty=true;renderAttachment();review();});
    file.addEventListener('change',async()=>{const f=file.files[0];if(!f||busy)return;locked(true);file.disabled=true;modeSelect.disabled=true;try{
@@ -88,9 +89,9 @@ export async function publisher(go){
      if(f.size>1500000)throw Error('Manifest hajmi limitdan oshdi.');
      const envelope=JSON.parse(await f.text()),manifest=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(envelope.manifest),ch=>ch.charCodeAt(0))));
      if(manifest.product!==latest.product||manifest.runtime!=='windows.exe/1')throw Error('Manifest ID yoki Runtime mos emas.');
-     const result=await api('owner/distribution',envelope);attachment={product:result.product,digest:result.digest,version:result.version,runtime:'windows.exe/1'};dirty=true;status.textContent='Imzo serverda tekshirildi. Qoralamani saqlang.';renderAttachment();
+     const result=await api('owner/distribution',envelope);attachment={product:result.product,digest:result.digest,version:result.version,runtime:'windows.exe/1',encrypted:!!result.encrypted};dirty=true;status.textContent='Imzo serverda tekshirildi. Qoralamani saqlang.';renderAttachment();
    }catch(e){status.textContent=e.message;}finally{file.value='';file.disabled=false;modeSelect.disabled=false;locked(false);}});
-   attachArea.append(attachmentInfo,file,el('p',{class:'muted'},'Windows uchun Publisher CLI orqali GitHub Releases’ga yuklang. Bu sahifaga faqat envelope.json keladi.'));
+   attachArea.append(attachmentInfo,file,el('p',{class:'muted'},'Bepul paket: envelope.json. Pullik paket: maxfiy registration JSON (faqat Owner Center orqali, GitHub’ga emas). Pullik nashr serverda faollashtirilishi kerak.'));
    panels[1].append(el('label',{},'Tarqatish turi',modeSelect),attachArea,externalArea,el('p',{class:'muted'},zeroCost?'Zero-cost faol: ichki paket saqlash xizmati bloklangan.':'Ichki imzolangan paketlar uchun avvalgi katalog vositasi mavjud.'));
    const media=mediaEditor(readMedia(record),()=>{dirty=true;if(stage===3)review();});panels[2].append(media.root);
    const preview=el('div',{class:'publisherPreview'}),checks=el('div',{class:'publisherChecks'});

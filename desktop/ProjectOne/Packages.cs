@@ -26,8 +26,13 @@ namespace SysOne.ProjectOne
         [DataMember]
         public PackageFile[] files;
         [DataMember(EmitDefaultValue=false)] public DistributionSpec distribution;
+        [DataMember(EmitDefaultValue=false)] public EncryptionSpec encryption;
     }
 
+    [DataContract]
+    public sealed class EncryptionSpec {
+        [DataMember] public string algorithm,keyCommitment;
+    }
     [DataContract]
     public sealed class DistributionSpec
     {
@@ -57,6 +62,8 @@ namespace SysOne.ProjectOne
 
         [DataMember]
         public int bytes;
+        [DataMember(EmitDefaultValue=false)] public string cipherSha256;
+        [DataMember(EmitDefaultValue=false)] public int cipherBytes;
     }
 
     [DataContract]
@@ -114,6 +121,27 @@ namespace SysOne.ProjectOne
             return value != null && Regex.IsMatch(value, @"\A[0-9a-f]{64}\z");
         }
 
+        public static int EncryptedSize(int n)=>16+16*(n/16+1)+32;
+        public static byte[] DecryptPart(byte[] wire,Chunk part,byte[] key){
+            if(key==null||key.Length!=64||wire==null||wire.Length!=EncryptedSize(part.bytes)||wire.Length!=part.cipherBytes||Digest(wire)!=part.cipherSha256)throw new InvalidDataException("Shifrlangan bo‘lak yaroqsiz.");
+            byte[] aad=Encoding.ASCII.GetBytes("sysone-distribution-v1:"+part.sha256),al=BitConverter.GetBytes((ulong)aad.Length*8);
+            if(BitConverter.IsLittleEndian)Array.Reverse(al);
+            byte[] macKey=key.Take(32).ToArray(),encKey=key.Skip(32).ToArray();
+            try{
+                using(var mac=new HMACSHA512(macKey)){
+                    mac.TransformBlock(aad,0,aad.Length,aad,0);mac.TransformBlock(wire,0,wire.Length-32,wire,0);mac.TransformFinalBlock(al,0,al.Length);
+                    int diff=0;for(int i=0;i<32;i++)diff|=mac.Hash[i]^wire[wire.Length-32+i];
+                    if(diff!=0)throw new InvalidDataException("Bo‘lak autentifikatsiyasi xato.");
+                }
+                using(var aes=Aes.Create()){
+                    aes.Key=encKey;aes.IV=wire.Take(16).ToArray();aes.Mode=CipherMode.CBC;aes.Padding=PaddingMode.PKCS7;
+                    using(var decrypt=aes.CreateDecryptor()){
+                        var plain=decrypt.TransformFinalBlock(wire,16,wire.Length-48);
+                        if(plain.Length!=part.bytes||Digest(plain)!=part.sha256)throw new InvalidDataException("Ochilgan bo‘lak nazorat summasi xato.");return plain;
+                    }
+                }
+            }finally{Array.Clear(macKey,0,macKey.Length);Array.Clear(encKey,0,encKey.Length);}
+        }
         public static PackageManifest Verify(Envelope envelope, string product, PublicKey key)
         {
             if (
@@ -161,6 +189,9 @@ namespace SysOne.ProjectOne
                 || m.files.Length > 4096
             )
                 throw new InvalidDataException("Paket SDK bilan mos kelmaydi.");
+            bool encrypted=m.encryption!=null;
+            if(encrypted&&(!direct||m.encryption.algorithm!="A256CBC-HS512"||!Hash(m.encryption.keyCommitment)))throw new InvalidDataException("Shifrlash formati mos emas.");
+            var cipherMap=new Dictionary<string,string>();var reverseMap=new Dictionary<string,string>();
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             long total = 0;
             foreach (var f in m.files)
@@ -191,6 +222,10 @@ namespace SysOne.ProjectOne
                     || f.chunks.Sum(ch => (long)ch.bytes) != f.bytes
                 )
                     throw new InvalidDataException("Paket fayl jadvali yaroqsiz.");
+                foreach(var ch in f.chunks){
+                    if(encrypted){if(!Hash(ch.cipherSha256)||ch.cipherSha256==ch.sha256||ch.cipherBytes!=EncryptedSize(ch.bytes)||(cipherMap.TryGetValue(ch.sha256,out var old)&&old!=ch.cipherSha256)||(reverseMap.TryGetValue(ch.cipherSha256,out var prior)&&prior!=ch.sha256))throw new InvalidDataException("Shifrlangan bo‘lak jadvali yaroqsiz.");cipherMap[ch.sha256]=ch.cipherSha256;reverseMap[ch.cipherSha256]=ch.sha256;}
+                    else if(ch.cipherSha256!=null||ch.cipherBytes!=0)throw new InvalidDataException("Kutilmagan shifrlash.");
+                }
                 total += f.bytes;
             }
             if (

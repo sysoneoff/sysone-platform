@@ -1,3 +1,6 @@
+import {transportChunks} from './encrypted-distribution.mjs';
+import {randomBytes} from 'node:crypto';
+import {writeFile} from 'node:fs/promises';
 import {pack} from './sign-package.mjs';
 import {assetTag, DIRECT_RUNTIME, directSpec, selectTarget} from './distribution.mjs';
 import {readFile, readdir, mkdir, lstat, realpath} from 'node:fs/promises';
@@ -12,6 +15,13 @@ if(action==='plan'){
  const total=await bytes(await realpath(source)),policy=JSON.parse(await readFile(policyFile,'utf8'));
  const selected=selectTarget(total,policy);
  console.log(JSON.stringify(selected||{bytes:total,action:'new_repository_required'},null,2));
+}else if(action==='prepare-encrypted'){
+ const [product,version,entry,source,output,keyFile,privateRegistration,...repositories]=args;
+ if(!privateRegistration||!repositories.length)throw Error('prepare-encrypted PRODUCT VERSION ENTRY SOURCE OUTPUT PRIVATE_PEM PRIVATE_REGISTRATION_JSON OWNER/REPO [MIRROR...]');
+ const src=await realpath(source),out=path.resolve(output),registration=path.resolve(privateRegistration),parent=await realpath(path.dirname(registration)),privateFile=path.join(parent,path.basename(registration));
+ if(out===src||out.startsWith(src+path.sep)||privateFile===out||privateFile.startsWith(out+path.sep)||privateFile===src||privateFile.startsWith(src+path.sep))throw Error('Private registration must be outside source and output');
+ await mkdir(out,{recursive:false});const key=randomBytes(64);
+ try{const envelope=await pack({product,version,entry,source:src,output:out,key:await readFile(keyFile),runtime:DIRECT_RUNTIME,distribution:directSpec({provider:'github-releases',repositories}),encryptionKey:key});await writeFile(privateFile,JSON.stringify({...envelope,contentKey:key.toString('hex')}),{mode:0o600,flag:'wx'});console.log('Encrypted objects prepared. Keep private registration file offline; never upload it to GitHub.');}finally{key.fill(0);}
 }else if(action==='prepare'){
  const [product,version,entry,source,output,keyFile,...repositories]=args;
  if(!keyFile||!repositories.length)throw Error('prepare PRODUCT VERSION ENTRY SOURCE OUTPUT PRIVATE_PEM OWNER/REPO [MIRROR...]');
@@ -26,10 +36,10 @@ if(action==='plan'){
  const envelope=JSON.parse(await readFile(path.join(output,'envelope.json'),'utf8')),raw=Buffer.from(envelope.manifest,'base64'),m=JSON.parse(raw);
  if(!verify('sha256',raw,createPublicKey(await readFile(keyFile)),Buffer.from(envelope.signature,'base64'))||m.runtime!==DIRECT_RUNTIME)throw Error('Invalid signed manifest');
  const {repositories}=directSpec(m.distribution),groups=new Map();
- for(const f of m.files)for(const ch of f.chunks){
-   const tag=assetTag(m.product,m.version,ch.sha256);
+ for(const [digest,size] of transportChunks(m)){
+   const tag=assetTag(m.product,m.version,digest);
    if(!groups.has(tag))groups.set(tag,new Map());
-   groups.get(tag).set(ch.sha256,ch.bytes);
+   groups.get(tag).set(digest,size);
  }
  for(const [tag,parts] of groups)for(const [digest,size] of parts){
    const file=path.join(output,'objects',digest);
@@ -55,4 +65,4 @@ if(action==='plan'){
  // Publish only once every selected storage target has all required parts.
  for(const repo of repositories)for(const tag of groups.keys())gh(['release','edit',tag,'--repo',repo,'--draft=false']);
  console.log('All selected release targets published. Register envelope.json in Owner Center.');
-}else throw Error('Usage: plan | prepare | upload');
+}else throw Error('Usage: plan | prepare | prepare-encrypted | upload');

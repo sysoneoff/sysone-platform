@@ -1,3 +1,4 @@
+import {encryptPart,keyCommitment,ENCRYPTION,transportChunks} from './encrypted-distribution.mjs';
 import { DIRECT_RUNTIME, DIRECT_CHUNK, DIRECT_FILE, DIRECT_TOTAL, directSpec, checkShards } from './distribution.mjs';
 import {
   createHash,
@@ -18,6 +19,7 @@ export async function pack({
   output,
   key,
   distribution,
+  encryptionKey,
 }) {
   if (
     !/^[a-zA-Z0-9][\w-]{0,95}$/.test(product) ||
@@ -33,6 +35,8 @@ export async function pack({
     privateKey.asymmetricKeyDetails.modulusLength < 2048
   )
     throw Error('RSA 2048+ required');
+  if(encryptionKey&&(!direct||encryptionKey.length!==64))throw Error('Invalid encryption key');
+  const encryptedParts=new Map();
   const files = [];
   const objects = path.join(output, 'objects');
   const names = new Set();
@@ -67,8 +71,11 @@ export async function pack({
           highWaterMark: direct?DIRECT_CHUNK:1048576,
         })) {
           const sha256 = hash(block);
-          await writeFile(path.join(objects, sha256), block);
-          chunks.push({ bytes: block.length, sha256 });
+          if(encryptionKey){
+            let part=encryptedParts.get(sha256);
+            if(!part){const enc=encryptPart(block,encryptionKey);part=enc.chunk;await writeFile(path.join(objects,part.cipherSha256),enc.wire,{flag:'wx'});encryptedParts.set(sha256,part);}
+            chunks.push(part);
+          }else{await writeFile(path.join(objects, sha256), block);chunks.push({ bytes: block.length, sha256 });}
           digest.update(block);
           bytes += block.length;
         }
@@ -91,10 +98,9 @@ export async function pack({
     files.reduce((s, f) => s + f.bytes, 0) > (direct?DIRECT_TOTAL:8589934592)
   )
     throw Error('Invalid entry or manifest');
-  if(direct)checkShards(new Map(files.flatMap(f=>f.chunks.map(ch=>[ch.sha256,ch.bytes]))));
-  const raw = Buffer.from(
-    JSON.stringify({ schema: 1, product, version, runtime, entry, files, ...(direct?{distribution}:{}) }),
-  );
+  const manifest={schema:1,product,version,runtime,entry,files,...(direct?{distribution}:{}),...(encryptionKey?{encryption:{algorithm:ENCRYPTION,keyCommitment:keyCommitment(encryptionKey)}}:{})};
+  if(direct)checkShards(transportChunks(manifest));
+  const raw=Buffer.from(JSON.stringify(manifest));
   if (raw.length > 1048576) throw Error('Manifest too large');
   const signature = sign('sha256', raw, privateKey).toString('base64');
   const { n, e } = createPublicKey(privateKey).export({ format: 'jwk' });
