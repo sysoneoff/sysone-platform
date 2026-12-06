@@ -1,0 +1,23 @@
+{
+  // Example only. Replace IDs/names and deploy this worker separately after testing.
+  "name": "sysone-saves-example",
+  "main": "tools/platform/save-worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "SYSONE_GAME_SAVES_ENABLED": "0",
+    "SYSONE_SAVE_POOL": "example",
+    "SYSONE_SAVE_BUCKET_NAME": "sysone-saves-example"
+  },
+  "d1_databases": [{
+    "binding": "SYSONE_DB",
+    "database_name": "REPLACE_WITH_LAUNCHER_D1",
+    "database_id": "00000000-0000-4000-8000-000000000001"
+  }],
+  "r2_buckets": [{
+    "binding": "SYSONE_SAVE_BUCKET",
+    "bucket_name": "sysone-saves-example"
+  }]
+}

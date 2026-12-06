@@ -30,6 +30,7 @@ export async function handleSave(request,db,bucket,config){
   if(!t||t.pool!==config.pool||t.operation!==(request.method==='PUT'?'upload':'download'))fail(403,'ticket_invalid');
   const assignment=await db.first('SELECT p.bucket FROM so_save_assignments a JOIN so_save_pools p ON p.pool=a.pool WHERE a.product=? AND a.pool=?',t.product,t.pool);
   if(assignment?.bucket!==config.bucket)fail(503,'save_pool_mismatch');
+  await db.batch(saveAccess(t));
   const key=Buffer.from(config.key,'hex');
   if(request.method==='GET'){
    await db.batch([...saveAccess(t),guard("EXISTS(SELECT 1 FROM so_save_heads h JOIN so_save_versions v ON v.version=? AND v.state='ready' WHERE h.user_id=? AND h.product=? AND h.slot=? AND (h.current=v.version OR h.previous=v.version))",t.version,t.user_id,t.product,t.slot),...consume(t)]);
