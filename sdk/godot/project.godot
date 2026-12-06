@@ -1,0 +1,13 @@
+; Isolated headless test project; do not overwrite a game project with this file.
+config_version=5
+
+[application]
+config/name="SysOne SDK fixture"
+run/main_scene="res://tests/fixture.tscn"
+
+[autoload]
+SysOne="*res://addons/sysone/sysone.gd"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

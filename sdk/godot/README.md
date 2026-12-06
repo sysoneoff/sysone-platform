@@ -1,0 +1,40 @@
+# SYSONE Godot SDK v1
+Targets Godot 4.3+ using built-in GDScript and StreamPeerTCP; no native extension, external library, provider SDK or additional server. Windows desktop products use the existing signed windows.exe/1 runtime and the local capability protocol in ../windows/README.md. Linux/editor development is supported only as a separate local mode, not as Windows EXE compatibility or a licensed session.
+
+## Install into your game
+1. Copy the entire addons/sysone directory into your Godot project's addons directory.
+2. Enable SysOne SDK in Project > Project Settings > Plugins. The plugin registers the SysOne autoload. Alternatively register res://addons/sysone/sysone.gd manually as SysOne; do not overwrite another autoload.
+3. Use a windowed Windows x64 export for the existing Launcher runtime. Package and sign the exported EXE and PCK together using the distribution CLI. Do not copy this test project's project.godot over your game.
+4. Read the current context after status becomes connected. Signals may already have fired by the time a scene enters: check get_status() first and connect to status_changed for later changes.
+
+## Example
+```gdscript
+func _ready() -> void:
+    SysOne.status_changed.connect(_on_sysone_status)
+    _on_sysone_status(SysOne.get_status())
+
+func _on_sysone_status(status: String) -> void:
+    if status == "connected":
+        var context := SysOne.get_context()
+        print("Product: ", context.product)
+        # Use SysOne.get_player_id() for game-local player identity.
+        # Save under SysOne.get_save_directory(), not the installation folder.
+    elif status == "development":
+        # Only local test saves; no purchase, identity or cloud entitlement.
+        pass
+    elif status in ["disconnected", "unavailable"]:
+        # Pause or show your game's launcher-required screen if desired.
+        pass
+```
+
+Methods: get_status(), is_connected_to_launcher(), is_development(), get_context(), get_player_id(), get_save_directory(), await refresh_context(). Signals: status_changed(status), context_ready(context), connection_lost. Startup reads a valid environment and requests context asynchronously; heartbeat every 15 seconds, max 4-second request, no overlapping requests, no frame-by-frame network requests while idle. On failure context is cleared; automatic reconnection uses the same per-launch capability. The SDK has no direct cloud or admin APIs. No account cookie, raw account ID or encryption key is supplied. Nonce is memory-only; never log it. This is cooperative integration, not an OS sandbox, DRM or proof of process identity. The game decides how to react to lost connection; local saves are not encrypted or uploaded by this addon.
+
+## Development
+Explicitly enable boolean project setting sysone/allow_editor_standalone (default false) in a debug editor run. When all Launcher variables are absent, status is development and save directory is user://sysone-development; create the directory in your game before writing. Malformed or partial launcher context does not fall back to development. Exported games do not get this editor-only mode.
+
+## Headless tests on Linux or Windows
+From repository root:
+```bash
+python3 sdk/godot/tests/run.py --godot godot
+```
+Supply the actual Godot 4 binary path with --godot if it is not on PATH. Tests launch the isolated fixture project, not your game, and exercise fragmented success, wrong reply ID, oversized response, closed connection, and absent/malformed environment. The opt-in editor development mode is documented but needs a separate editor test. The mock host is loopback only and uses a fresh test nonce. These tests verify client protocol behavior, not Windows embedding or real entitlement checks. Native end-to-end Windows test and integration into individual game repositories are separate.

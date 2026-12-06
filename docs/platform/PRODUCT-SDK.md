@@ -35,3 +35,7 @@ window.addEventListener('sysone:ready', async () => {
 ## Windows EXE SDK v1
 
 The signed `windows.exe/1` runtime now exposes the bounded local SDK protocol described in [sdk/windows/README.md](../../sdk/windows/README.md). Existing Web and Canvas SDK contracts remain separate. The EXE bridge is read-only; Godot, achievements and cloud saves are subsequent modules. Windows runtime testing remains required.
+
+## Godot SDK v1
+
+See [Godot addon and headless tests](../../sdk/godot/README.md). The addon consumes the read-only Windows product bridge with a separate opt-in editor mode. No new cloud services or database migration. Native Windows and individual game integration remain pending.
