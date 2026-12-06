@@ -926,7 +926,7 @@ html {--entry-orb:clamp(70px,9vh,110px);--entry-logo:calc(var(--entry-orb) - 34p
 main.welcomePage {padding:0;overflow:hidden;scrollbar-gutter:auto}
 .entryScreen {animation:none}
 .entryScreen:not(.profilesScreen) {display:block;position:relative}
-.entryScreen:not(.profilesScreen) .continueOrb {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:var(--entry-orb);height:var(--entry-orb);padding:0}
+.entryScreen:not(.profilesScreen) .continueOrb {position:absolute;left:calc(50% - var(--entry-orb)/2);top:calc(50% - var(--entry-orb)/2);width:var(--entry-orb);height:var(--entry-orb);padding:0}
 .continueOrb img {width:var(--entry-logo);height:var(--entry-logo)}
 .entryScreen:not(.profilesScreen) .entryPrompt {position:absolute;left:0;right:0;bottom:calc(50% + var(--entry-orb)/2 + 24px);padding-inline:14px}
 .entryScreen:not(.profilesScreen) .entryHint {position:absolute;left:0;right:0;top:calc(50% + var(--entry-orb)/2 + 20px)}
@@ -1342,3 +1342,39 @@ main.storePage,main.storeDetailPage{padding-top:12px}
 .routePending:not([hidden]){display:flex;justify-content:center;align-items:center;gap:10px;min-height:100px;color:var(--muted);font-size:.88em}
 .routePending[hidden]{display:none!important}.routeSpinner{width:16px;height:16px;border:2px solid #ffffff24;border-top-color:var(--accent);border-radius:50%;animation:routeSpin .75s linear infinite}
 @keyframes routeSpin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.routeSpinner{animation:none}}
+
+/* Welcome: one clean circular control. Avoid transparent overlapping animated
+   layers and transform-based centering around the original brand mark. */
+.entryScreen:not(.profilesScreen) .continueOrb {
+  appearance:none;
+  -webkit-appearance:none;
+  isolation:isolate;
+  overflow:hidden;
+  background:#18181b;
+  background-image:none;
+  border:1px solid #ffffff66;
+  border-radius:50%;
+  transform:none;
+  filter:none;
+  box-shadow:none;
+}
+.entryScreen:not(.profilesScreen) .continueOrb::before,
+.entryScreen:not(.profilesScreen) .continueOrb::after {
+  content:none;
+  display:none;
+  animation:none;
+}
+.entryScreen:not(.profilesScreen) .continueOrb img {
+  display:block;
+  position:relative;
+  mix-blend-mode:normal;
+  opacity:1;
+  transform:none;
+  filter:none;
+  pointer-events:none;
+}
+.entryScreen:not(.profilesScreen) .continueOrb:hover {background:#222225;border-color:#ffffffb3}
+.entryScreen:not(.profilesScreen) .continueOrb:focus-visible {
+  outline:2px solid var(--focus);
+  outline-offset:4px;
+}
