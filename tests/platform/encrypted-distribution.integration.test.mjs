@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomBytes,generateKeyPairSync} from 'node:crypto';
+import {mkdtemp,mkdir,writeFile,readFile,readdir,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {localDB} from '../../tools/platform/local-db.mjs';
+import {pack} from '../../tools/platform/sign-package.mjs';
+import {catalog,validatePackage} from '../../tools/platform/catalog.mjs';
+import {decryptPart,transportChunks} from '../../tools/platform/encrypted-distribution.mjs';
+test('encrypted release stores no plaintext assets and grants key only to entitled active sessions',async()=>{
+ const dir=await mkdtemp(path.join(tmpdir(),'so-encrypted-'));let db;
+ try{
+  const src=path.join(dir,'source'),out=path.join(dir,'out');await mkdir(src);const plain=Buffer.from('private game fixture');await writeFile(path.join(src,'Game.exe'),plain);
+  const contentKey=randomBytes(64),{privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048}),{n,e}=publicKey.export({format:'jwk'});
+  const config={zeroCost:true,encryptedDistribution:true,distributionKey:randomBytes(32).toString('hex'),packageKey:{modulus:Buffer.from(n,'base64url').toString('base64'),exponent:Buffer.from(e,'base64url').toString('base64')}};
+  const envelope=await pack({product:'paid-game',version:'1.0',runtime:'windows.exe/1',entry:'Game.exe',source:src,output:out,key:privateKey.export({type:'pkcs8',format:'pem'}),distribution:{provider:'github-releases',repositories:['sysoneoff/paid-test']},encryptionKey:contentKey});
+  const {m,digest}=validatePackage(envelope,config),part=m.files[0].chunks[0];
+  assert.deepEqual(await readdir(path.join(out,'objects')),[part.cipherSha256]);
+  assert.deepEqual(decryptPart(await readFile(path.join(out,'objects',part.cipherSha256)),part,contentKey),plain);
+  assert.equal(transportChunks(m).size,1);assert.equal(JSON.stringify(envelope).includes(contentKey.toString('hex')),false);
+  db=localDB(path.join(dir,'db'));db.conn.exec("INSERT INTO users(id,name,role) VALUES('owner','Owner','OWNER'),('buyer','Buyer','USER'),('guest','Guest','USER'); INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES('owner-session','owner','owner-hash',datetime('now','+1 hour')),('buyer-session','buyer','buyer-hash',datetime('now','+1 hour')),('guest-session','guest','guest-hash',datetime('now','+1 hour')); INSERT INTO so_stepups VALUES('owner-session',unixepoch()+600); INSERT INTO products(id,slug,name) VALUES('paid-game','paid-game','Paid game');");
+  const owner={id:'owner',session:'owner-session'},buyer={id:'buyer',session:'buyer-session'},guest={id:'guest',session:'guest-session'},base={db,config,user:owner,objects:new Proxy({},{get(){throw Error('binary proxy used');}})};
+  const req={path:'owner/distribution',method:'POST',b:{...envelope,contentKey:contentKey.toString('hex')}};
+  await assert.rejects(()=>catalog({...base,...req,user:guest}));
+  await assert.rejects(()=>catalog({...base,...req,b:envelope}));
+  assert.equal((await catalog({...base,...req})).digest,digest);
+  const saved=await db.first('SELECT k.envelope,d.wrapped_key FROM so_packages k JOIN so_distribution_keys d ON k.digest=d.digest WHERE k.digest=?',digest);
+  assert.ok(!saved.envelope.includes(contentKey.toString('hex')));assert.notEqual(saved.wrapped_key,contentKey.toString('hex'));
+  const publish={path:'owner/catalog',method:'POST',b:{product:'paid-game',base:0,state:'live',kind:'GAME',price:100,name:'Paid game',about:'',package:digest}};
+  await assert.rejects(()=>catalog({...base,...publish,config:{...config,encryptedDistribution:false}}),/encrypted_distribution_disabled/);
+  await catalog({...base,...publish});
+  const get={path:'distribution-key/paid-game',method:'POST',b:{digest}};
+  await assert.rejects(()=>catalog({...base,...get,user:guest}));
+  await assert.rejects(()=>catalog({...base,...get,user:null}));
+  db.conn.exec("INSERT INTO entitlements(id,user_id,product_id) VALUES('buyer-ent','buyer','paid-game')");
+  assert.equal((await catalog({...base,...get,user:buyer})).contentKey,contentKey.toString('hex'));
+  const manifest=await catalog({...base,path:'distribution/paid-game',method:'GET',user:buyer});
+  assert.equal(manifest.contentKey,undefined);
+  db.conn.exec("UPDATE entitlements SET status='REVOKED' WHERE id='buyer-ent'");
+  await assert.rejects(()=>catalog({...base,...get,user:buyer}));
+ }finally{if(db)db.conn.close();await rm(dir,{recursive:true,force:true});}
+});

@@ -19,3 +19,6 @@ password.txt
 /tests/windows/obj/
 
 /wrangler.platform.staging.generated.json
+
+# Never commit distribution content keys.
+*.sysone-private.json

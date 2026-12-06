@@ -22,6 +22,7 @@ import {
   owned,
   family,
   readBody,
+  limit,
   token,
   now,
 } from './common.mjs';
@@ -313,7 +314,7 @@ export async function catalog(c) {
     if (digest && ext) fail(400, 'ambiguous_runtime');
     if(state==='live' && digest){
       const pkg=await db.first('SELECT runtime,envelope FROM so_packages WHERE product=? AND digest=?',p,digest);
-      if(pkg?.runtime===DIRECT_RUNTIME){const {m}=validatePackage(JSON.parse(pkg.envelope),config);if(m.encryption){if(!config.encryptedDistribution)fail(503,'encrypted_distribution_disabled');if(price===0)fail(409,'encrypted_distribution_paid_only');if(!(await db.first('SELECT digest FROM so_distribution_keys WHERE digest=? AND commitment=?',digest,m.encryption.keyCommitment)))fail(409,'distribution_key_missing');}else if(price!==0)fail(409,'public_distribution_free_only');}
+      if(pkg?.runtime===DIRECT_RUNTIME){const {m}=validatePackage(JSON.parse(pkg.envelope),config);if(m.encryption){if(!config.encryptedDistribution)fail(503,'encrypted_distribution_disabled');if(price===0)fail(409,'encrypted_distribution_paid_only');const stored=await db.first('SELECT wrapped_key FROM so_distribution_keys WHERE digest=? AND commitment=?',digest,m.encryption.keyCommitment);if(!stored)fail(409,'distribution_key_missing');unwrapContentKey(config,m,digest,stored.wrapped_key);}else if(price!==0)fail(409,'public_distribution_free_only');}
       else if(config.zeroCost)fail(503,'package_storage_disabled');
     }
     if (state === 'live' && !digest && !ext) fail(409, 'signed_package_required');
@@ -391,6 +392,7 @@ export async function catalog(c) {
     const user=asUser(c),p=id(keyRequest[1]);
     if(!config.encryptedDistribution)fail(503,'encrypted_distribution_disabled');
     if(typeof b.digest!=='string'||!digestPattern.test(b.digest))fail(400,'invalid_package');
+    await limit(db,'distribution-key:'+user,30,60);
     const row=await db.first("SELECT k.*,e.revision,d.wrapped_key FROM so_catalog e JOIN so_packages k ON k.digest=e.package_digest JOIN so_distribution_keys d ON d.digest=k.digest WHERE e.product=? AND e.price>0 AND k.digest=? AND k.runtime='windows.exe/1'",p,b.digest);
     if(!row)fail(404,'distribution_key_missing');
     const {m,digest}=validatePackage(JSON.parse(row.envelope),config);

@@ -225,7 +225,7 @@ namespace SysOne.ProjectOne
                             byte[] contentKey=null;
                             try{
                             if(manifest.encryption!=null){
-                                if(start.Scheme!="https"&&!privateStaging)throw new InvalidDataException("HTTPS kerak.");
+                                if(start.Scheme!="https"&&!(privateStaging&&start.IsLoopback))throw new InvalidDataException("HTTPS kerak.");
                                 var digest=PackageFormat.Digest(Convert.FromBase64String(envelope.manifest));
                                 var serializer=new System.Web.Script.Serialization.JavaScriptSerializer();
                                 var result=serializer.Deserialize<Dictionary<string,string>>(Encoding.UTF8.GetString(await PrivateGet("/api/v1/distribution-key/"+id,4096,serializer.Serialize(new {digest}))));

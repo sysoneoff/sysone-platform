@@ -18,7 +18,8 @@ if(action==='plan'){
 }else if(action==='prepare-encrypted'){
  const [product,version,entry,source,output,keyFile,privateRegistration,...repositories]=args;
  if(!privateRegistration||!repositories.length)throw Error('prepare-encrypted PRODUCT VERSION ENTRY SOURCE OUTPUT PRIVATE_PEM PRIVATE_REGISTRATION_JSON OWNER/REPO [MIRROR...]');
- const src=await realpath(source),out=path.resolve(output),registration=path.resolve(privateRegistration),parent=await realpath(path.dirname(registration)),privateFile=path.join(parent,path.basename(registration));
+ const src=await realpath(source),outputPath=path.resolve(output),out=path.join(await realpath(path.dirname(outputPath)),path.basename(outputPath)),registration=path.resolve(privateRegistration),parent=await realpath(path.dirname(registration)),privateFile=path.join(parent,path.basename(registration));
+ if(!privateFile.endsWith('.sysone-private.json'))throw Error('Private registration must end in .sysone-private.json');
  if(out===src||out.startsWith(src+path.sep)||privateFile===out||privateFile.startsWith(out+path.sep)||privateFile===src||privateFile.startsWith(src+path.sep))throw Error('Private registration must be outside source and output');
  await mkdir(out,{recursive:false});const key=randomBytes(64);
  try{const envelope=await pack({product,version,entry,source:src,output:out,key:await readFile(keyFile),runtime:DIRECT_RUNTIME,distribution:directSpec({provider:'github-releases',repositories}),encryptionKey:key});await writeFile(privateFile,JSON.stringify({...envelope,contentKey:key.toString('hex')}),{mode:0o600,flag:'wx'});console.log('Encrypted objects prepared. Keep private registration file offline; never upload it to GitHub.');}finally{key.fill(0);}
