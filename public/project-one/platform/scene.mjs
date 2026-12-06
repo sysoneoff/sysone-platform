@@ -9,7 +9,7 @@ export function startScene(canvas) {
   if (!ctx) return;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let width = 0, height = 0, scale = 1, last = 0, time = 0, frame = 0;
-  const points = Array.from({ length: 88 }, (_, i) => ({
+  const points = Array.from({ length: 48 }, (_, i) => ({
     x: Math.random(), y: Math.random(), depth: Math.random(),
     phase: Math.random() * Math.PI * 2, warm: i % 6 === 0,
   }));
@@ -18,7 +18,7 @@ export function startScene(canvas) {
     c.width = c.height = 64;
     const g = c.getContext('2d');
     const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    const rgb = warm ? '246,218,173' : '174,214,255';
+    const rgb = warm ? '223,217,212' : '223,225,231';
     r.addColorStop(0, 'rgba(' + rgb + ',1)');
     r.addColorStop(.22, 'rgba(' + rgb + ',.8)');
     r.addColorStop(1, 'rgba(' + rgb + ',0)');
@@ -41,7 +41,7 @@ export function startScene(canvas) {
       const band = .69 - .19 * Math.sin(x / Math.max(1,width) * 2.4);
       const y = (band + (p.y - .5) * (.16 + p.depth * .53) + .022 * Math.sin(time * .45 + p.phase)) * height;
       const radius = 1.2 + Math.pow(p.depth, 5) * 22;
-      ctx.globalAlpha = (.25 + .6 * (1 - p.depth)) * (.75 + .25 * Math.sin(time * .7 + p.phase));
+      ctx.globalAlpha = (.08 + .25 * (1 - p.depth)) * (.75 + .25 * Math.sin(time * .7 + p.phase));
       ctx.drawImage(sprites[Number(p.warm)], x-radius, y-radius, radius*2, radius*2);
     }
     ctx.globalAlpha = 1;
@@ -50,10 +50,16 @@ export function startScene(canvas) {
     return motion.matches || document.body.classList.contains('reduced') ||
       localStorage.getItem('so-motion') === '1';
   }
+  function pausedScene() {
+    return document.hidden || document.body.classList.contains('booting') || !!document.querySelector('#productRuntime');
+  }
+  function particlePaused() {
+    return pausedScene() || reduced() || document.body.dataset.route === 'signin';
+  }
   function tick(now) {
     frame = 0;
     if (document.hidden) return;
-    const paused = reduced() || document.querySelector('#productRuntime');
+    const paused = particlePaused();
     if (!paused && now - last >= 33) {
       time += Math.min(.05, (now - last) / 1000 || 0);
       last = now; draw();
@@ -63,14 +69,16 @@ export function startScene(canvas) {
   function sync() {
     if (frame) cancelAnimationFrame(frame);
     frame = 0; last = performance.now();
-    resize(); draw();
-    if (!document.hidden && !reduced() && !document.querySelector('#productRuntime'))
+    document.body.dataset.scenePaused = String(pausedScene());
+    resize();
+    if(document.body.dataset.route !== 'signin') draw();
+    if (!particlePaused())
       frame = requestAnimationFrame(tick);
   }
   window.addEventListener('resize', sync);
   document.addEventListener('visibilitychange', sync);
   motion.addEventListener('change', sync);
-  new MutationObserver(sync).observe(document.body, {attributes:true,attributeFilter:['class']});
+  new MutationObserver(sync).observe(document.body, {attributes:true,attributeFilter:['class','data-route']});
   // Runtime is mounted/unmounted directly under body; resume after returning from a product.
   new MutationObserver(sync).observe(document.body, {childList:true});
   sync();

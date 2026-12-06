@@ -161,7 +161,7 @@ export async function screen(name, go, params = {}) {
       for(const provider of ['epic','google','telegram']) {
         if(!providers.includes(provider)||window.chrome?.webview)continue;
         const names={epic:'Epic Games',google:'Google',telegram:'Telegram'};
-        const mark=provider==='epic'?el('span',{class:'authProviderMark epicMark','aria-hidden':'true'},el('b',{},'EPIC'),el('small',{},'GAMES')):el('span',{class:'authProviderMark','aria-hidden':'true'},provider==='google'?'G':'T');
+        const mark=provider==='epic'?el('span',{class:'authProviderMark epicMark','aria-hidden':'true'},el('b',{},'EPIC'),el('small',{},'GAMES')):el('span',{class:'authProviderMark','aria-hidden':'true'},provider==='google'?el('span',{class:'googleLetter'},'G'):'T');
         content.push(el('a',{class:'link authProvider',href:'/api/auth/'+provider},mark,el('span',{class:'authProviderLabel'},names[provider]+' orqali '+(register?'ro‘yxatdan o‘tish':'kirish')),el('span',{class:'authArrow','aria-hidden':'true'},'→')));
       }
       if(window.chrome?.webview&&providers.includes('epic'))content.push(el('p',{class:'authMessage'},'Epic orqali kirish hozircha sysone.top brauzerida mavjud.'));
@@ -170,13 +170,14 @@ export async function screen(name, go, params = {}) {
       if(!content.length)content.push(el('p',{class:'authMessage'},'Bu rejimda kirish usuli hali ulanmagan.'),btn('Qayta tekshirish',async()=>{await refresh();render();},{class:'authSecondary'}));
       panel.replaceChildren(
         el('div',{class:'authBrand'},el('img',{src:'../assets/brand/white.svg',alt:''}),el('span',{},'SYSONE')),
-        tabs,el('h1',{id:'authTitle'},register?'Hisob yarating':'Xush kelibsiz'),
+        el('h1',{id:'authTitle'},register?'Hisob yarating':'Hisobga kirish'),
         el('p',{class:'authIntro'},register?'O‘yinlar, dasturlar va shaxsiy kutubxonangiz uchun yagona hisob.':'O‘yinlar va dasturlaringizga qaytish uchun hisobingizga kiring.'),
         Object.hasOwn(messages,params.auth)?el('div',{class:'authMessage',role:'alert'},messages[params.auth]):null,
         el('div',{class:'authMethods'},content),
         providers.some(p=>p==='epic'||p==='google')?el('p',{class:'authExplain'},'Birinchi muvaffaqiyatli kirishda SysOne hisobi yaratiladi. Parolingiz faqat tanlangan xizmat sahifasida kiritiladi.'):null,
         el('div',{class:'authDivider'},el('span',{},'YOKI')),
         btn('Mehmon sifatida davom etish',()=>go('home'),{class:'authGuest'}),
+        el('p',{class:'authModeHint'},register?'Hisobingiz bormi?':'Hali hisobingiz yo‘qmi?'),tabs,
         el('div',{class:'authLegal'},el('a',{href:'/legal/privacy',target:'_blank',rel:'noopener'},'Maxfiylik siyosati'),el('span',{'aria-hidden':'true'},'·'),el('a',{href:'/legal/terms',target:'_blank',rel:'noopener'},'Foydalanish shartlari'))
       );
       if(focus)panel.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});

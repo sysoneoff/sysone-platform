@@ -961,3 +961,109 @@ main.authPage {display:grid;justify-items:center;align-items:safe center;padding
 @media(max-width:420px){.authPanel{padding:22px 18px;gap:12px;border-radius:16px}.authProvider{font-size:13px}}
 @media(prefers-reduced-motion:reduce){.authPanel{animation:none}.authPanel a.authProvider{transition:none}}
 .reduced .authPanel{animation:none}
+
+/* ABYSS — monochrome, softly moving underwater light. No video, WebGL or remote assets.
+   The two static gradient textures are composited using transform and opacity only. */
+#wall {
+  background-color:#050507;
+  background-image:radial-gradient(ellipse at 73% -14%,#242428 0%,#0b0b0e 28%,#050507 63%);
+  isolation:isolate;
+}
+#wall::before,#wall::after {
+  content:'';position:absolute;inset:-14% -18% -20%;pointer-events:none;
+  transform-origin:75% 0%;z-index:0;
+}
+#wall::before {
+  background:conic-gradient(from 180deg at 75% 0%,
+    transparent 0deg 12deg,#f4f3ff05 17deg,#e4e3eb27 23deg,#ffffff06 31deg,
+    transparent 37deg,#ffffff08 42deg,#eeeef442 49deg,#ffffff0b 56deg,
+    transparent 65deg,#f7f7fa12 70deg,transparent 84deg 360deg);
+  mask-image:radial-gradient(ellipse 72% 78% at 75% 0%,#000 0%,#0009 42%,transparent 90%);
+  -webkit-mask-image:radial-gradient(ellipse 72% 78% at 75% 0%,#000 0%,#0009 42%,transparent 90%);
+  animation:abyssRays 24s ease-in-out infinite alternate;
+}
+#wall::after {
+  background:radial-gradient(ellipse 11% 53% at 65% 17%,#f6f5ff29,transparent 100%),
+    radial-gradient(ellipse 6% 48% at 78% 6%,#ffffff26,transparent 100%);
+  transform:rotate(29deg);
+  animation:abyssGlow 31s ease-in-out infinite alternate;
+}
+@keyframes abyssRays {
+  0% {transform:translate3d(-2%,0,0) rotate(-5deg) scale(1.04);opacity:.63}
+  43% {transform:translate3d(1%,1%,0) rotate(3deg) scale(1.09);opacity:.95}
+  100% {transform:translate3d(4%,-1%,0) rotate(8deg) scale(1.02);opacity:.76}
+}
+@keyframes abyssGlow {
+  0% {transform:translate3d(-4%,-3%,0) rotate(26deg);opacity:.5}
+  52% {transform:translate3d(0,2%,0) rotate(35deg);opacity:.92}
+  100% {transform:translate3d(5%,-2%,0) rotate(22deg);opacity:.68}
+}
+#wall.plainWall::before,#wall.plainWall::after {display:none}
+#wall .wallScene {z-index:1}
+body[data-route="signin"] #wall {background-image:radial-gradient(ellipse at 73% -14%,#242428 0%,#0b0b0e 28%,#050507 63%) !important}
+body[data-route="signin"] #wall::before,body[data-route="signin"] #wall::after {display:block}
+body[data-route="signin"] #wall .wallScene,body[data-route="signin"] #particles {display:none}
+body[data-scene-paused="true"] #wall::before,body[data-scene-paused="true"] #wall::after {animation-play-state:paused}
+@media(prefers-reduced-motion:reduce) {
+  #wall::before,#wall::after {animation:none}
+}
+body.reduced #wall::before,body.reduced #wall::after {animation:none}
+body.contrast #wall::before,body.contrast #wall::after {opacity:.3;animation:none}
+
+/* Neutral system chrome. Real product cover artwork remains untouched. */
+button,a.link {background:#ffffff0d;border-color:#ffffff29}
+button:hover,a.link:hover {background:#ffffff1a}
+header button,nav button,footer button,.roundProfile,.railOpen {background:transparent;border-color:transparent}
+header button:hover,nav button:hover,footer button:hover {background:#ffffff12}
+#navigation .active {background:#ffffff22}
+.continueOrb,.profileOrb {background:#ffffff0e;border-color:#ffffff44}
+.continueOrb::after {border-color:#ffffff80}
+.consoleRow .tile.systemTile {background:linear-gradient(145deg,#ffffff1a,#ffffff07);border-color:#ffffff30}
+.consoleRow .tile.systemTile.active {background:linear-gradient(145deg,#ffffff30,#ffffff10);border-color:#f5f5f5;box-shadow:0 0 0 1px #ffffff55,0 8px 24px #0007}
+.consoleRow .tile.systemTile:not(.active):hover {border-color:#ffffff80}
+
+/* Compact smoked glass sign-in, inspired by the supplied reference. */
+main.authPage {padding:22px 16px;color:#f7f7f8}
+.authPanel {
+  width:min(100%,360px);gap:13px;padding:30px 30px 24px;border-radius:36px;
+  color:#f7f7f8;position:relative;isolation:isolate;
+  background:linear-gradient(150deg,#ffffff0b,#ffffff03 46%,#ffffff09),#17171bc7;
+  border:1px solid #ffffff32;
+  box-shadow:inset 0 1px 1px #ffffff24,inset 0 0 24px #ffffff0c,inset 0 -8px 24px #ffffff08,0 18px 64px #0007;
+  backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
+  font-size:13px;
+}
+.authBrand {margin:0;gap:0}
+.authBrand img {width:34px;height:34px}
+.authBrand span {display:none}
+.authPanel h1 {font-size:23px;letter-spacing:-.035em;font-weight:650;margin:0}
+.authIntro {font-size:12px;color:#c4c4cb;margin:-6px 0 8px;line-height:1.55}
+.authMethods {gap:10px}
+.authPanel a.authProvider {
+  min-height:44px;border-radius:13px;padding:9px 12px;gap:10px;
+  background:#ffffff10;color:#f0f0f3;border-color:#ffffff12;
+  font-size:12px;font-weight:550;box-shadow:inset 0 1px 0 #ffffff06;
+}
+.authPanel a.authProvider:first-of-type {background:#f7f7f9;color:#18181b;border-color:#ffffff9e;font-weight:650}
+.authPanel a.authProvider:hover {background:#ffffff20;transform:translateY(-1px);box-shadow:0 4px 12px #0004}
+.authPanel a.authProvider:first-of-type:hover {background:#fff}
+.authProviderMark {width:27px;height:27px;background:transparent;color:inherit;border-radius:5px}
+.epicMark {background:#161616;color:white}
+.epicMark b {font-size:10px}.epicMark small {font-size:6px;margin-top:2px}
+.googleLetter {font-size:21px;font-weight:850;background:conic-gradient(#4285f4 0deg 95deg,#34a853 95deg 180deg,#fbbc05 180deg 230deg,#ea4335 230deg 310deg,#4285f4 310deg);background-clip:text;-webkit-background-clip:text;color:transparent}
+.authArrow {font-size:16px;opacity:.65}
+.authExplain {font-size:11px;color:#b7b7bf;line-height:1.55}
+.authDivider {color:#a3a3ad;font-size:10px;margin:3px 0}
+.authDivider:before,.authDivider:after {background:#ffffff2b}
+.authGuest,.authSecondary {min-height:42px;border-radius:13px;color:#eaeaf0;background:#ffffff0d;border-color:#ffffff19;font-size:12px}
+.authGuest:hover,.authSecondary:hover {background:#ffffff18}
+.authModeHint {font-size:12px;color:#b7b7bf;margin:6px 0 -10px}
+.authTabs {display:flex;justify-content:center;gap:6px;background:none;border:0;padding:0}
+.authTabs button {border:0;min-height:36px;font-size:12px;font-weight:600;background:none;color:#f5f5f7;padding:7px 10px;text-underline-offset:4px}
+.authTabs button[aria-pressed="true"] {background:none;border:0;color:#a7a7af;font-weight:400;box-shadow:none}
+.authTabs button:not([aria-pressed="true"]) {text-decoration:underline}
+.authTabs button:hover {background:#ffffff0a}
+.authLegal {font-size:10px;color:#aaaab4;margin-top:2px}
+.authPanel :focus-visible {outline-color:#fff;outline-width:2px;outline-offset:3px}
+@media(max-width:420px){.authPanel{padding:24px 20px 20px;border-radius:28px;gap:12px}}
+@media(max-height:560px){main.authPage{padding-block:12px}.authPanel{padding-block:20px;gap:10px}}

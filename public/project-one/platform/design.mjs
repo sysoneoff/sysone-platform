@@ -11,6 +11,7 @@ export function asset(ref) {
 export function baseEdition() {
   const design = structuredClone(DEFAULT);
   design.boot = { ...design.boot, mode: 'instant', frequency: 'always', sound: true };
+  Object.assign(design.theme, {canvas:'#050507',surface:'#19191d',ink:'#f8f8f9',muted:'#b5b5bd',accent:'#dddddf',focus:'#eeeeef'});
   design.layout.tiles = 'square';
   design.layout.wallMode = 'fixed';
   return { revision: 0, design };
@@ -36,10 +37,11 @@ export function useEdition(record) {
   $('#favicon').href = asset(d.brand.icon) || '../assets/brand/sysone.ico';
   document.title = d.brand.name + ' · ' + d.brand.line;
   $('#wall').style.backgroundImage = '';
+  $('#wall').classList.toggle('plainWall',d.layout.wallMode === 'plain');
   if (d.layout.wallMode === 'plain') $('#wall').style.backgroundImage = 'none';
   else if (d.layout.wallpaper)
     $('#wall').style.backgroundImage =
-      'linear-gradient(110deg,#041022cb,#07182d44),url("' +
+      'linear-gradient(110deg,#050507a8,#05050738),url("' +
       asset(d.layout.wallpaper) +
       '")';
   document.body.style.fontFamily = {
@@ -105,7 +107,7 @@ export function showWallpaper(ref = '') {
   }
   if (!src) return;
   const scene = el('div', { class: 'wallScene' });
-  scene.style.backgroundImage = 'linear-gradient(100deg,#041022e8,#07182d35),url("' + src + '")';
+  scene.style.backgroundImage = 'linear-gradient(100deg,#050507cb,#05050728),url("' + src + '")';
   wall.append(scene);
   // Force the initial opacity to be committed before the transition.
   void scene.offsetWidth;
