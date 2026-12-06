@@ -1,4 +1,5 @@
 import { glyphs } from '../icons.mjs';
+import {createCatalogCache,isCatalogUnavailable} from './offline-catalog.mjs';
 import {guestPrefs,saveGuestPrefs,applyAccountPrefs} from './settings-prefs.mjs';
 export const $ = (s) => document.querySelector(s);
 export const state = {
@@ -189,13 +190,25 @@ const reasons = {
   checksum_mismatch: 'Fayl nazorat summasi mos kelmadi.',
 };
 export const desktopLocal=()=>globalThis.window?.__SYSONE_DESKTOP_LOCAL__===true;
+const offlineCatalog=createCatalogCache(()=>globalThis.localStorage);
 let catalogValue=null,catalogUntil=0,catalogPending=null,catalogEpoch=0;
-export function invalidateCatalog(){catalogEpoch++;catalogValue=null;catalogUntil=0;catalogPending=null;}
+export function invalidateCatalog(){catalogEpoch++;catalogValue=null;catalogUntil=0;catalogPending=null;offlineCatalog.clear();}
 export function warmCatalog(){return api('catalog').catch(()=>null);}
 export async function api(path, body, options = {}) {
   if(path==='catalog'&&body===undefined&&Object.keys(options).length===0){
-    if(catalogValue&&Date.now()<catalogUntil)return structuredClone(catalogValue);
-    if(!catalogPending){const epoch=catalogEpoch;const pending=requestApi(path,body,options).then(value=>{if(epoch===catalogEpoch){catalogValue=value;catalogUntil=Date.now()+30000;}return value;}).finally(()=>{if(catalogPending===pending)catalogPending=null;});catalogPending=pending;}
+    if(globalThis.navigator?.onLine!==false&&catalogValue&&Date.now()<catalogUntil)return structuredClone(catalogValue);
+    if(!catalogPending){
+      const epoch=catalogEpoch;
+      const pending=requestApi(path,body,{signal:AbortSignal.timeout(6000)}).then(value=>{
+        if(epoch===catalogEpoch){catalogValue=value;catalogUntil=Date.now()+30000;offlineCatalog.save(value);}
+        return value;
+      }).catch(error=>{
+        const saved=epoch===catalogEpoch&&isCatalogUnavailable(error)?offlineCatalog.read():null;
+        if(saved)return saved;
+        throw error;
+      }).finally(()=>{if(catalogPending===pending)catalogPending=null;});
+      catalogPending=pending;
+    }
     return structuredClone(await catalogPending);
   }
   const result=await requestApi(path,body,options);
@@ -216,11 +229,11 @@ async function requestApi(path, body, options = {}) {
         }),
     ...options,
   });
-  const data = await r.json();
-  if (!r.ok)
-    throw Error(
-      reasons[data.error] || data.error || 'Serverga ulanib bo‘lmadi.',
-    );
+  let data;
+  try{data=await r.json();}catch(error){if(!r.ok){error.status=r.status;}throw error;}
+  if (!r.ok){
+    const error=Error(reasons[data.error] || data.error || 'Serverga ulanib bo‘lmadi.');error.status=r.status;throw error;
+  }
   return data;
 }
 export function notify(message) {
@@ -366,7 +379,8 @@ export const uid = () => crypto.randomUUID();
 let refreshEpoch=0;
 export async function refresh() {
   const epoch=++refreshEpoch;
-  const me = await api('me',undefined,{signal:AbortSignal.timeout(8000)});
+  let me;
+  try{me=await api('me',undefined,{signal:AbortSignal.timeout(8000)});}catch(error){if(epoch===refreshEpoch){state.online=false;state.me=null;state.lib=[];state.facts={};state.pref=guestPrefs();state.serviceIssues=[];globalThis.window?.chrome?.webview?.postMessage({kind:'download-account',account:''});}throw error;}
   if(epoch!==refreshEpoch)return;
   const same=Boolean(me.profile&&state.me?.profile?.id===me.profile.id);
   const previous=same?{lib:state.lib,pref:state.pref,facts:state.facts}:null;

@@ -1378,3 +1378,5 @@ main.storePage,main.storeDetailPage{padding-top:12px}
   outline:2px solid var(--focus);
   outline-offset:4px;
 }
+
+.offlineCatalogNotice{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px;border:1px solid #b7a06a55;background:#b7a06a12;border-radius:12px;color:var(--ink)}.offlineCatalogNotice p{margin:4px 0 0;font-size:.85em;color:var(--muted)}.offlineCatalogNotice button{flex:none}@media(max-width:650px){.offlineCatalogNotice{align-items:stretch;flex-direction:column}}

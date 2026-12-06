@@ -29,10 +29,11 @@ export function storeCard(p,go,owned){
 const defaults={kind:'',q:'',cost:'all',platform:'all',sort:'new'};
 let remembered={...defaults};
 export async function storePage(go){
- const data=await api('catalog'),items=data.items||[],owned=new Set(state.lib.map(p=>p.product)),filters={...remembered};
- if(!state.me?.profile&&filters.cost==='owned')filters.cost='all';
+ const data=await api('catalog'),items=data.items||[],owned=new Set(data.offline?[]:state.lib.map(p=>p.product)),filters={...remembered};
+ if((data.offline||!state.me?.profile)&&filters.cost==='owned')filters.cost='all';
  const root=el('section',{class:'storeShell'}),top=el('div',{class:'storeTop'},el('div',{},el('span',{class:'eyebrow'},'SYSONE'),el('h1',{},'Store'),el('p',{class:'muted'},'O‘yinlar, dasturlar va yangi tajribalar.')),btn('Kutubxona →',()=>go('library')));
  root.append(top);
+ if(data.offline)root.append(offlineNotice(data,()=>go('store')));
  if(!items.length){root.append(empty('Do‘kon hozircha bo‘sh','Owner mahsulotlarni nashr qilganda ular shu yerda paydo bo‘ladi.'));return root;}
  const recent=items.slice().sort(sortRecent),spotlights=recent.filter(p=>{const m=readMedia(p);return m.banner||m.wallpaper||m.cover;}).slice(0,5);
  if(!spotlights.length)spotlights.push(...recent.slice(0,5));
@@ -48,7 +49,7 @@ export async function storePage(go){
  const categories=el('div',{class:'storeCategories',role:'group',ariaLabel:'Mahsulot kategoriyalari'});
  const search=el('input',{type:'search',placeholder:'Do‘kondan qidirish',ariaLabel:'Do‘kondan qidirish',value:filters.q});
  const select=(label,values,key)=>{const n=el('select',{ariaLabel:label},values.map(([v,t])=>el('option',{value:v},t)));n.value=filters[key];n.addEventListener('change',()=>{filters[key]=n.value;render();});return n;};
- const cost=select('Narx',[['all','Barcha narxlar'],['free','Bepul'],['paid','Pullik'],...(state.me?.profile?[['owned','Kutubxonada']]:[])],'cost');
+ const cost=select('Narx',[['all','Barcha narxlar'],['free','Bepul'],['paid','Pullik'],...(!data.offline&&state.me?.profile?[['owned','Kutubxonada']]:[])],'cost');
  const platform=select('Platforma',[['all','Barcha platformalar'],['windows','Windows'],['browser','Browser']],'platform');
  const sort=select('Tartiblash',[['new','Yangi nashrlar'],['name','Nomi bo‘yicha'],['low','Arzonidan'],['high','Qimmatidan']],'sort');
  const grid=el('div',{class:'storeGrid'}),count=el('p',{class:'muted',role:'status'}),heading=el('h2',{},'Barcha mahsulotlar');
@@ -61,6 +62,7 @@ export async function storePage(go){
  grid.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;const cards=[...grid.querySelectorAll('.storeCard')],i=cards.indexOf(document.activeElement);if(i<0)return;const firstY=cards[0].offsetTop,cols=cards.filter(n=>n.offsetTop===firstY).length||1;const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-cols,ArrowDown:cols}[e.key];e.preventDefault();e.stopPropagation();cards[Math.max(0,Math.min(cards.length-1,i+step))]?.focus();});
  root.append(showcase,categories,el('div',{class:'storeFilters'},search,cost,platform,sort,reset),el('div',{class:'storeSectionHead'},heading,count),grid,more);render();return root;
 }
+export function offlineNotice(data,retry){return el('div',{class:'offlineCatalogNotice',role:'status'},el('div',{},el('strong',{},'Offline katalog'),el('p',{},'Saqlangan nusxa: '+new Date(data.savedAt).toLocaleString()+'. Narxlar va mavjudlik o‘zgarishi mumkin. Xarid va ishga tushirish uchun internet kerak.')),btn('Qayta ulanish',retry));}
 export function productHero(p,actions,go,owned){
  const m=readMedia(p);
  return el('section',{class:'storeProductHero'},artwork(p,'hero'),el('div',{class:'storeProductHeroText'},el('div',{class:'storeProductTop'},btn('← Store',()=>go('store')),el('span',{class:'eyebrow'},productKinds[p.kind]||p.kind)),m.logo?mediaImage(m.logo,p.name+' logosi',{class:'storeHeroLogo'}):null,el('h1',{},p.name),el('div',{class:'storeHeroMeta'},el('span',{},compatibility(p.runtime)),el('span',{},owned?'Kutubxonada':priceLabel(p))),el('div',{class:'storeProductActions'},actions)));

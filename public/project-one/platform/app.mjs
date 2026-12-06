@@ -648,16 +648,8 @@ if(desktopLocal()){
   ]);
 updateNativeIcon();
 if (!state.online) {
-  shell('welcome');
-  $('#page').append(
-    list(
-      empty(
-        'Platformaga ulanib bo‘lmadi',
-        'Internet yoki mahalliy server ulanishini tekshiring.',
-      ),
-      btn('Qayta ulanish', () => location.reload()),
-    ),
-  );
+  await go('welcome');
+  notify('Internet mavjud emas. Mehmon rejimida saqlangan katalogni ko‘rishingiz mumkin.');
 } else {
   const url=new URL(location.href), auth=url.searchParams.get('auth');
   if (auth?.startsWith('epic-') || auth?.startsWith('google-')) {
@@ -722,4 +714,5 @@ setInterval(pollActivity, 60000);
 window.addEventListener('online', () => {
   if(desktopLocal())syncDesktop().catch(()=>{});
   else if (!state.online) location.reload();
+  else if(['store','product'].includes(state.route))go(state.route,routeParams,{back:true}).catch(()=>{});
 });

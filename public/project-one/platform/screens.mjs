@@ -1,5 +1,5 @@
 import {downloadPage,downloadCommand} from './downloads.mjs';
-import {storePage,productHero} from './store.mjs';
+import {storePage,productHero,offlineNotice} from './store.mjs';
 import {readMedia} from './product-media.mjs';
 import {productMediaView,mediaImage} from './product-media-ui.mjs';
 import { settingsPage } from './settings-page.mjs';
@@ -28,7 +28,8 @@ import {
 const yes = (name, action) => btn(name, action, { class: 'primary' });
 const row = (...children) => el('div', { class: 'actions' }, children);
 export function detail(p,go){return go('product',{product:p.product});}
-async function productDetail(p, go) {
+async function productDetail(p, go, offline=null) {
+  if(offline)return el('section',{class:'storeProductPage'},offlineNotice(offline,()=>go('product',{product:p.product})),productHero(p,[],go,false),el('section',{class:'storeDescription'},el('h2',{},'Mahsulot haqida'),el('p',{},p.about||p.kind)),productMediaView(readMedia(p),p.name,{showHero:false}));
   const owned = state.lib.some((x) => x.product === p.product),
     host = window.chrome?.webview,
     actions = [];
@@ -198,9 +199,9 @@ export async function screen(name, go, params = {}) {
   if(name==='store')return storePage(go);
   if(name==='product'){
     if(typeof params.product!=='string'||! /^[A-Za-z0-9][\w-]{0,95}$/.test(params.product))return empty('Mahsulot topilmadi');
-    const catalog=(await api('catalog')).items;
-    const p=catalog.find(x=>x.product===params.product)||state.lib.find(x=>x.product===params.product);
-    return p?productDetail(p,go):list(empty('Mahsulot topilmadi','Mahsulot katalogdan olingan bo‘lishi mumkin.'),btn('Store’ga qaytish',()=>go('store')));
+    const data=await api('catalog'),catalog=data.items;
+    const p=catalog.find(x=>x.product===params.product)||(!data.offline&&state.lib.find(x=>x.product===params.product));
+    return p?productDetail(p,go,data.offline?data:null):list(empty('Mahsulot topilmadi','Mahsulot katalogdan olingan bo‘lishi mumkin.'),btn('Store’ga qaytish',()=>go('store')));
   }
   if (name === 'library') {
     if (name === 'library' && !profile)
