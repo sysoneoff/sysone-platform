@@ -61,5 +61,6 @@ test('all additional Owner full pages and ticket reading preserve parent navigat
  assert.deepEqual(detail.params,{id:'ticket-1',admin:true});
  assert.deepEqual(routeSnapshot('ticket',{id:'../bad',admin:true}).params,{});
  assert.equal(previousRoute(recordRoute([home,root],tickets,'ticket'),'ticket'),tickets);
- assert.deepEqual(routeSnapshot('guide',{id:'guide-1'}).params,{id:'guide-1'});
+ assert.deepEqual(routeSnapshot('guide',{id:'guide.first-steps'}).params,{id:'guide.first-steps'});
+ assert.deepEqual(routeSnapshot('guide',{id:'guide.../bad'}).params,{});
 });

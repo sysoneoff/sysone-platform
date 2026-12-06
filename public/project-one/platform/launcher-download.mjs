@@ -31,7 +31,7 @@ export async function availableLauncher(){
 function feature(icon,title,description){return el('article',{class:'launcherFeature'},el('span',{class:'launcherFeatureIcon'},glyph(icon)),el('div',{},el('strong',{},title),el('p',{},description)));}
 export function launcherDownloadPanel(){
  const root=el('section',{class:'launcherDownloadPanel'},
-  el('div',{class:'launcherReleaseHero'},el('div',{class:'launcherReleaseBrand'},el('img',{src:'../assets/brand/app-512.png',alt:''})),el('div',{},el('span',{class:'launcherReleaseEyebrow'},'SYSONE · PROJECT ONE'),el('h2',{},'SYSONE for Windows'),el('p',{},'O‘yin va dasturlar uchun desktop platforma.'))),
+  el('div',{class:'launcherReleaseHero'},el('div',{class:'launcherReleaseBrand'},el('img',{src:'../assets/brand/white.svg',alt:''})),el('div',{},el('span',{class:'launcherReleaseEyebrow'},'SYSONE · PROJECT ONE'),el('h2',{},'SYSONE for Windows'),el('p',{},'O‘yin va dasturlar uchun desktop platforma.'))),
   el('div',{class:'launcherReleaseChips'},el('span',{},'Windows 10 / 11'),el('span',{},'x64'),el('span',{},'EXE installer')),
   el('div',{class:'launcherFeatureGrid'},feature('games','Mahalliy o‘yinlar','O‘yinlarni yuklab oling va Launcher orqali ishga tushiring.'),feature('collection','Download Manager','Yuklama navbati, pauza, davom ettirish va fayl tekshiruvi.'),feature('history','Yangilanishlar','Imzolangan relizlar va mavjud fayllardan qayta foydalanish.'),feature('library','Yagona kutubxona','Sotib olingan mahsulotlarni hisobingiz orqali boshqaring.'))
  );
