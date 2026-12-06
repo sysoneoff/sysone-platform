@@ -348,32 +348,30 @@ export const fmt = (n) =>
     state.locale === 'uz-Cyrl' ? 'uz' : state.locale,
   ).format(n);
 export const uid = () => crypto.randomUUID();
+// Account identity is mandatory; secondary services must not block the entire shell.
 export async function refresh() {
-  const me = await api('me');
-  state.me = me;
+  const me = await api('me',undefined,{signal:AbortSignal.timeout(8000)});
+  const same=Boolean(me.profile&&state.me?.profile?.id===me.profile.id);
+  const previous=same?{lib:state.lib,pref:state.pref,facts:state.facts}:null;
+  state.me=me;state.online=true;state.serviceIssues=[];
+  state.lib=previous?.lib||[];state.pref=previous?.pref||guestPrefs();state.facts=previous?.facts||{};
   globalThis.window?.chrome?.webview?.postMessage({kind:'download-account',account:me.profile?.id||''});
-  state.online = true;
-  if (me.profile) {
-    const [lib, pref, activity, wallet] = await Promise.all([
-      api('library'),
-      api('settings'),
-      api('notifications'),
-      api('wallet'),
-    ]);
-    state.facts = {
-      unread: activity.unread,
-      balance: wallet.paid + wallet.bonus,
-    };
-    state.lib = lib.items;
-    state.pref = pref;
-    state.locale = pref.locale;
-  } else {
-    state.lib = [];
-    state.pref = guestPrefs();
-    state.facts = {};
-    state.locale = state.pref.locale;
+  if(me.profile){
+    const keys=['library','settings','notifications','wallet'];
+    const results=await Promise.allSettled(keys.map(key=>api(key,undefined,{signal:AbortSignal.timeout(6000)})));
+    if(state.me!==me)return;
+    const result=Object.fromEntries(keys.map((key,i)=>[key,results[i]]));
+    state.serviceIssues=keys.filter(key=>result[key].status==='rejected');
+    if(result.library.status==='fulfilled'&&Array.isArray(result.library.value.items))state.lib=result.library.value.items;
+    if(result.settings.status==='fulfilled')state.pref=result.settings.value;
+    state.facts={...state.facts};
+    if(result.notifications.status==='fulfilled')state.facts.unread=result.notifications.value.unread;
+    else delete state.facts.unread;
+    if(result.wallet.status==='fulfilled')state.facts.balance=result.wallet.value.paid+result.wallet.value.bonus;
+    else delete state.facts.balance;
   }
-  document.documentElement.lang = state.locale;
+  state.locale=state.pref.locale||'uz';
+  document.documentElement.lang=state.locale;
   applyAccountPrefs(state.pref);
 }
 export async function changePreferences(delta) {

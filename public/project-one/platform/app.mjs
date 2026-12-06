@@ -619,9 +619,11 @@ startScene($('#particles'));
 await boot(async () => {
   await Promise.all([
     loadDesign(),
-    refresh().catch(() => {
+    refresh().catch(error => {
+      console.warn('SysOne identity service unavailable',error);
       state.online = false;
       state.me = null;
+      state.lib=[];
     }),
   ]);
 updateNativeIcon();
@@ -649,6 +651,7 @@ if (!state.online) {
     if(requested){url.searchParams.delete('view');url.searchParams.delete('section');history.replaceState(null,'',url);}
     await go(allowed.has(requested)?requested:'welcome',section?{section}:{});
   }
+  if(state.serviceIssues?.length)notify('Ayrim xizmatlar vaqtincha mavjud emas: '+state.serviceIssues.join(', ')+'. Keyin qayta urinib ko‘ring.');
 }
 });
 
