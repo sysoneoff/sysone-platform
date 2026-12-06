@@ -18,6 +18,7 @@ names.push(
   '../model.mjs',
   '../assets/brand/original.webp',
   '../assets/brand/white.svg',
+  '../assets/brand/symbol.svg',
   '../assets/brand/sysone.ico',
 );
 const table = {};

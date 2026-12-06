@@ -31,7 +31,7 @@ export async function availableLauncher(){
 function feature(icon,title,description){return el('article',{class:'launcherFeature'},el('span',{class:'launcherFeatureIcon'},glyph(icon)),el('div',{},el('strong',{},title),el('p',{},description)));}
 export function launcherDownloadPanel(){
  const root=el('section',{class:'launcherDownloadPanel'},
-  el('div',{class:'launcherReleaseHero'},el('div',{class:'launcherReleaseBrand'},el('img',{src:'../assets/brand/white.svg',alt:''})),el('div',{},el('span',{class:'launcherReleaseEyebrow'},'SYSONE · PROJECT ONE'),el('h2',{},'SYSONE for Windows'),el('p',{},'O‘yin va dasturlar uchun desktop platforma.'))),
+  el('div',{class:'launcherReleaseHero'},el('div',{class:'launcherReleaseBrand'},el('img',{src:'../assets/brand/symbol.svg',alt:'',decoding:'async'})),el('div',{},el('span',{class:'launcherReleaseEyebrow'},'SYSONE · PROJECT ONE'),el('h2',{},'SYSONE for Windows'),el('p',{},'O‘yin va dasturlar uchun desktop platforma.'))),
   el('div',{class:'launcherReleaseChips'},el('span',{},'Windows 10 / 11'),el('span',{},'x64'),el('span',{},'EXE installer')),
   el('div',{class:'launcherFeatureGrid'},feature('games','Mahalliy o‘yinlar','O‘yinlarni yuklab oling va Launcher orqali ishga tushiring.'),feature('collection','Download Manager','Yuklama navbati, pauza, davom ettirish va fayl tekshiruvi.'),feature('history','Yangilanishlar','Imzolangan relizlar va mavjud fayllardan qayta foydalanish.'),feature('library','Yagona kutubxona','Sotib olingan mahsulotlarni hisobingiz orqali boshqaring.'))
  );
@@ -44,7 +44,7 @@ export function launcherDownloadPanel(){
   actions.append(el('a',{class:'launcherDownloadLink',href:r.url,rel:'noopener noreferrer'},glyph('pc'),'Download for Windows'),el('details',{class:'launcherChecksum'},el('summary',{},'SHA-256'),el('code',{},r.sha256)));
  }
  const [hero,chips,features,release,guide]=Array.from(root.children);
- const preview=el('figure',{class:'launcherPreview'},el('div',{class:'launcherPreviewImage'},el('img',{src:'../assets/brand/original.webp',alt:'SysOne original brendingi'})),el('figcaption',{},'SYSONE · original brending'),el('div',{class:'launcherPreviewInterface','aria-hidden':'true'},el('div',{class:'previewBar'},el('span',{},'SYSONE'),el('span',{},'Bosh ekran · Kutubxona')),el('div',{class:'previewTiles'},['store','games','apps','library'].map(icon=>el('div',{},glyph(icon)))),el('div',{class:'previewCaption'},'Launcher interfeysi · sxematik ko‘rinish')));
+ const preview=el('figure',{class:'launcherPreview'},el('div',{class:'launcherPreviewInterface','aria-hidden':'true'},el('div',{class:'previewBar'},el('span',{},'SYSONE'),el('span',{},'Bosh ekran · Kutubxona')),el('div',{class:'previewTiles'},['store','games','apps','library'].map(icon=>el('div',{},glyph(icon)))),el('div',{class:'previewCaption'},'Launcher interfeysi · sxematik ko‘rinish')));
  root.replaceChildren(el('div',{class:'launcherDownloadIntro'},hero,chips,features,guide),el('div',{class:'launcherDownloadAside'},preview,release));
  load().catch(()=>{});return root;
 }

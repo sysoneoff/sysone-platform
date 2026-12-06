@@ -19,3 +19,14 @@ test('Windows download is browser Home only and full pages replace old modals',(
  assert.doesNotMatch(read('launcher-download.mjs'),/sheet\(/);
  assert.match(read('launcher-download.mjs'),/options.go\('windows-download'\)/);
 });
+
+test('Windows download presents one transparent original brand mark, not a stretched raster banner',()=>{
+ const page=readFileSync(new URL('../../public/project-one/platform/launcher-download.mjs',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../../public/project-one/platform/platform.css',import.meta.url),'utf8');
+ const hash=readFileSync(new URL('../../public/project-one/platform/shell-hashes.js',import.meta.url),'utf8');
+ assert.equal((page.match(/assets\/brand\/symbol\.svg/g)||[]).length,1);
+ assert.doesNotMatch(page,/launcherPreviewImage|assets\/brand\/original\.webp/);
+ assert.match(css,/\.windowsDownloadPage \.launcherReleaseBrand\{[^}]*border:0;background:transparent/);
+ assert.match(css,/\.windowsDownloadPage \.launcherReleaseBrand img\{[^}]*object-fit:contain/);
+ assert.match(hash,/"\.\.\/assets\/brand\/symbol\.svg":"[a-f0-9]{64}"/);
+});
