@@ -393,6 +393,7 @@ namespace SysOne.ProjectOne
                 != PackageFormat.Digest(Convert.FromBase64String(envelope.manifest))
             )
                 throw new InvalidDataException("Manifest identifikatori mos emas.");
+            if(m.runtime=="windows.exe/1")VerifyWindowsTree(Path.Combine(folder,"payload"),m);
             foreach (var file in m.files)
                 CheckFile(Path.Combine(folder, "payload", file.path), file);
             return m;
@@ -431,6 +432,35 @@ namespace SysOne.ProjectOne
                 catch (Exception) { /* Invalid or incomplete local package is not listed. */ }
             }
             return result;
+        }
+
+        static void VerifyWindowsTree(string payload,PackageManifest manifest)
+        {
+            // Reject unmanifested payload and filesystem redirection (DLL side-loading risk).
+            var expected=new HashSet<string>(manifest.files.Select(f=>Path.GetFullPath(Path.Combine(payload,f.path))),StringComparer.OrdinalIgnoreCase);
+            for(var d=new DirectoryInfo(payload);d!=null;d=d.Parent)
+                if((d.Attributes&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Runtime yo‘lida reparse point mavjud.");
+            var stack=new Stack<string>();stack.Push(payload);int entries=0;
+            while(stack.Count>0){
+                foreach(var path in Directory.EnumerateFileSystemEntries(stack.Pop())){
+                    if(++entries>100000)throw new InvalidDataException("Paket tarkibi limitdan oshdi.");
+                    var attr=File.GetAttributes(path);
+                    if((attr&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Paket ichida reparse point mavjud.");
+                    if((attr&FileAttributes.Directory)!=0)stack.Push(path);
+                    else if(!expected.Remove(Path.GetFullPath(path)))throw new InvalidDataException("Imzolanmagan qo‘shimcha fayl topildi. Repair bajaring.");
+                }
+            }
+            if(expected.Count!=0)throw new InvalidDataException("Paket fayllari yetishmayapti.");
+        }
+
+        public IDisposable AcquireRuntimeLock(string product)=>Lock(Folder(product));
+
+        public PackageManifest OpenForAccount(string product,string account,out string files)
+        {
+            var path=VersionFolder(product,"active");
+            var envelope=PackageFormat.Parse<Envelope>(File.ReadAllBytes(Path.Combine(path,"envelope.json")));
+            if(envelope.account!=account)throw new InvalidDataException("Mahalliy paket boshqa akkauntga tegishli.");
+            var manifest=VerifyInstalled(path,product);files=Path.Combine(path,"payload");return manifest;
         }
 
         public PackageManifest Open(string product, out string files)

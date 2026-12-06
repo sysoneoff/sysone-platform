@@ -73,7 +73,7 @@ async function productDetail(p, go) {
   if (owned && host && p.installable)
     for (const [action, label] of [
       ['install', 'O‘rnatish / yangilash / Repair'],
-      ...(p.runtime==='windows.exe/1' ? [] : [['open','Ishga tushirish']]),
+      ['open','Ishga tushirish'],
       ['rollback', 'Oldingi versiya'],
       ['uninstall', 'Diskdan o‘chirish'],
     ])
@@ -121,7 +121,7 @@ async function productDetail(p, go) {
     productHero(p,actions,go,owned),
     el('section',{class:'storeDescription'},el('h2',{},'Mahsulot haqida'),el('p', {}, p.about || p.kind)),
     productMediaView(readMedia(p),p.name,{showHero:false}),
-    p.runtime==='windows.exe/1' ? el('p',{class:'muted'},'Windows fayllari tashqi tarqatish serveridan yuklanadi. EXE Runtime ishga tushirish integratsiyasi hali mavjud emas.') : null,
+    p.runtime==='windows.exe/1' ? el('p',{class:'muted'},'Windows Launcher ichida ishga tushiriladi. Windowed rejimdagi mos EXE talab etiladi; litsenziya onlayn tekshiriladi.') : null,
     owned && !host && p.installable
       ? el(
           'p',

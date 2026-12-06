@@ -19,6 +19,12 @@ namespace SysOne.ProjectOne
         Panel productPanel;
         FlowLayoutPanel productBar;
         INativeProduct native;
+        WindowsExeHost windowsRuntime;
+        IDisposable runtimeLease;
+        Label runtimeMetrics;
+        readonly Timer exeTimer=new Timer{Interval=80};
+        DateTime nextRuntimeMetrics;
+        bool verifyingRuntime;
         WebView2 productView;
         string userFolder,
             activeProduct,
@@ -239,9 +245,12 @@ namespace SysOne.ProjectOne
                     store.Rollback(id);
                     return;
                 }
-                string files;
-                var m = store.Open(id, out files);
-                if(m.runtime=="windows.exe/1")throw new InvalidOperationException("Windows EXE Runtime hali ulanmagan; mahsulot diskka o‘rnatilgan.");
+                if(action!="open")throw new InvalidOperationException("Runtime amali yaroqsiz.");
+                runtimeLease=store.AcquireRuntimeLock(id);
+                var installed=await Task.Run(()=>{string payload;var installedManifest=store.OpenForAccount(id,envelope.account,out payload);return Tuple.Create(installedManifest,payload);});
+                var m=installed.Item1;var files=installed.Item2;
+                var authorized=PackageFormat.Verify(envelope,id,key);
+                if(m.runtime!=authorized.runtime)throw new InvalidDataException("O‘rnatilgan Runtime nashri mos emas. Yangilang.");
                 userFolder = folder;
                 activeAccount = envelope.account;
                 activeProduct = id;
@@ -252,7 +261,13 @@ namespace SysOne.ProjectOne
                 };
                 Controls.Add(productPanel);
                 productPanel.BringToFront();
-                if (m.runtime == "native.canvas/1")
+                if(m.runtime=="windows.exe/1"){
+                    var surface=new Panel{Dock=DockStyle.Fill,BackColor=Color.Black};productPanel.Controls.Add(surface);
+                    windowsRuntime=new WindowsExeHost(surface);
+                    await windowsRuntime.Start(Path.Combine(files,m.entry),id,Path.Combine(folder,"Saves",id));
+                    nextRuntimeMetrics=DateTime.UtcNow;exeTimer.Start();
+                }
+                else if (m.runtime == "native.canvas/1")
                 {
                     var saved = Path.Combine(folder, "Saves", id + ".json");
                     native = new NativeCanvas(
@@ -340,7 +355,7 @@ namespace SysOne.ProjectOne
             }
             catch
             {
-                if (productPanel != null)
+                if (productPanel != null || runtimeLease != null)
                     CloseProduct();
                 throw;
             }
@@ -407,6 +422,10 @@ namespace SysOne.ProjectOne
                 };
                 productBar.Controls.Add(cloud);
             }
+            if(windowsRuntime!=null){
+                runtimeMetrics=new Label{Text="CPU / RAM",AutoSize=true,ForeColor=Color.WhiteSmoke,Margin=new Padding(8,12,8,0)};productBar.Controls.Add(runtimeMetrics);
+                add("Oyna / fullscreen",()=>{fullScreen=!fullScreen;WindowState=FormWindowState.Normal;FormBorderStyle=fullScreen?FormBorderStyle.None:FormBorderStyle.Sizable;if(fullScreen)WindowState=FormWindowState.Maximized;else Size=new Size(1100,700);});
+            }else{
             var shot = new Button
             {
                 Text = "Ekran rasmi",
@@ -447,7 +466,12 @@ namespace SysOne.ProjectOne
                 }
             };
             productBar.Controls.Add(record);
-            add("Mahsulotni yopish", CloseProduct);
+            }
+            if(windowsRuntime==null)add("Mahsulotni yopish",CloseProduct);
+            else{
+                var exit=new Button{Text="O‘yinni yopish",AutoSize=true,Height=36,BackColor=Color.WhiteSmoke};
+                exit.Click+=async(_,e)=>{exit.Enabled=false;var current=windowsRuntime;try{if(current!=null)await current.RequestClose();}finally{if(windowsRuntime==current)CloseProduct();}};productBar.Controls.Add(exit);
+            }
             productPanel.Controls.Add(productBar);
             productBar.BringToFront();
             var menu = new Button
@@ -459,6 +483,7 @@ namespace SysOne.ProjectOne
                 Location = new Point(productPanel.ClientSize.Width - 54, 10),
                 BackColor = Color.WhiteSmoke,
             };
+            if(windowsRuntime!=null){menu.Dock=DockStyle.Top;menu.Text="Control Center · F8";menu.AccessibleName="Windows Control Center (F8)";}
             menu.Click += (_, e) => ToggleProductBar();
             productPanel.Controls.Add(menu);
             menu.BringToFront();
@@ -493,9 +518,19 @@ namespace SysOne.ProjectOne
                 File.Move(pending, file);
         }
 
+        void ExeTick(object sender,EventArgs args)
+        {
+            var runtime=windowsRuntime;if(runtime==null)return;
+            try{
+                if(!runtime.Running||!runtime.Attached){CloseProduct();return;}
+                if(runtime.OverlayPressed(Handle))ToggleProductBar();
+                if(DateTime.UtcNow>=nextRuntimeMetrics){nextRuntimeMetrics=DateTime.UtcNow.AddSeconds(1);if(runtimeMetrics!=null)runtimeMetrics.Text=runtime.Metrics();}
+            }catch(Exception){CloseProduct();}
+        }
+
         void CloseProduct()
         {
-            verifyTimer.Stop();
+            verifyTimer.Stop();exeTimer.Stop();
             try
             {
                 StopRecording();
@@ -503,6 +538,8 @@ namespace SysOne.ProjectOne
             }
             finally
             {
+                windowsRuntime?.Dispose();windowsRuntime=null;runtimeMetrics=null;
+                runtimeLease?.Dispose();runtimeLease=null;
                 native = null;
                 productView = null;
                 productBar = null;
@@ -518,22 +555,16 @@ namespace SysOne.ProjectOne
             }
         }
 
-        async void CheckRuntime(object sender, EventArgs args)
+        async void CheckRuntime(object sender,EventArgs args)
         {
-            var id = activeProduct;
-            if (id == null)
-                return;
-            try
-            {
-                var permit = await AuthorizeProduct(id);
-                if (activeProduct == id && permit.account != activeAccount)
-                    CloseProduct();
-            }
-            catch
-            {
-                if (activeProduct == id)
-                    CloseProduct();
-            }
+            var id=activeProduct;var account=activeAccount;var surface=productPanel;
+            if(id==null||surface==null||verifyingRuntime)return;
+            verifyingRuntime=true;
+            try{
+                var permit=await AuthorizeProduct(id);
+                if(productPanel==surface&&permit.account!=account)CloseProduct();
+            }catch{if(productPanel==surface)CloseProduct();}
+            finally{verifyingRuntime=false;}
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)

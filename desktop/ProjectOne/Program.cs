@@ -37,6 +37,7 @@ namespace SysOne.ProjectOne
         {
             arguments = args;
             verifyTimer.Tick += CheckRuntime;
+            exeTimer.Tick += ExeTick;
             queueTimer.Tick += QueueTick;
             captureTimer.Tick += RecordFrame;
             FormClosing += (_, e) =>
@@ -239,7 +240,9 @@ namespace SysOne.ProjectOne
                     return;
                 }
                 if(data["kind"]=="download-account" && new Uri(e.Source).AbsolutePath.StartsWith("/project-one/platform/",StringComparison.Ordinal)){
-                    if(queuePumping&&(!data.TryGetValue("account",out var requestedAccount)||requestedAccount!=queueAccount))StopQueue("paused");
+                    data.TryGetValue("account",out var requestedAccount);
+                    if(queuePumping&&requestedAccount!=queueAccount)StopQueue("paused");
+                    if(activeAccount!=null&&requestedAccount!=activeAccount)CloseProduct();
                     return;
                 }
                 if (data["kind"] == "product")
