@@ -1,8 +1,9 @@
 import {createHash} from 'node:crypto';
 import {createReadStream} from 'node:fs';
 import {readFile,writeFile,stat} from 'node:fs/promises';
-import {signUpdate,MAX_INSTALLER} from './launcher-update.mjs';
+import {signUpdate,updatePublicKey,MAX_INSTALLER} from './launcher-update.mjs';
 const [version,repository,installer,keyFile,output,keyOutput]=process.argv.slice(2);
+if(version==='--public-key'){if(!repository||!installer||keyFile)throw Error('Usage: --public-key private.pem update-key.json');await writeFile(installer,JSON.stringify(updatePublicKey(await readFile(repository)))+'\n',{flag:'wx'});process.exit(0);}
 if(!keyOutput)throw Error('Usage: version owner/repo SysOneSetup.exe private.pem stable.json update-key.json');
 const info=await stat(installer);
 if(!info.isFile()||info.size<1||info.size>MAX_INSTALLER)throw Error('installer size');

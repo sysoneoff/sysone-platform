@@ -31,7 +31,13 @@ namespace SysOne.ProjectOne
     }
     internal sealed partial class Launcher {
         const long UpdateMax=512L*1024*1024;
-        bool updateBusy;
+        bool updateBusy,startupUpdateScheduled;
+        async void ScheduleLauncherUpdate(){
+            if(startupUpdateScheduled||!localDesktopShell)return;
+            startupUpdateScheduled=true;
+            await Task.Delay(20000);
+            if(!DesktopClosing)await CheckLauncherUpdate(false);
+        }
         internal VerifiedLauncherUpdate PendingInstaller;
         static Version ReleaseVersion(string value){
             if(value==null||!Regex.IsMatch(value,@"\A(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\z"))throw new InvalidDataException("Versiya yaroqsiz.");
@@ -84,7 +90,12 @@ namespace SysOne.ProjectOne
                     using(var r=await UpdateResponse(client,new Uri("https://sysone.top/project-one/updates/stable.json"),false,ct.Token))
                     using(var data=new MemoryStream()){await CopyUpdate(r,data,16384,ct.Token);release=VerifyUpdate(data.ToArray(),key);}
                     if(ReleaseVersion(release.version)<=InstalledVersion()){if(interactive&&!DesktopClosing)MessageBox.Show("Joriy versiya: "+InstalledVersion()+". Yangi versiya yo‘q.","SysOne");return;}
-                    if(DesktopClosing||productPanel!=null||queuePumping||activeJob!=null)return;
+                    if(DesktopClosing)return;
+                    if(!interactive){
+                        try{view.CoreWebView2.PostWebMessageAsJson(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new {kind="launcher-update-available",version=release.version}));}catch(InvalidOperationException){}
+                        return;
+                    }
+                    if(productPanel!=null||queuePumping||activeJob!=null){MessageBox.Show("Avval faol mahsulot yoki yuklamani yakunlang.","SysOne");return;}
                     if(MessageBox.Show("SysOne "+release.version+" mavjud ("+(release.bytes/1048576.0).ToString("0.0")+" MB). Imzolangan installerni yuklaysizmi?","SysOne · Update",MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes)return;
                     var folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SysOne","ProjectOne","Updates",Guid.NewGuid().ToString("N"));
                     Directory.CreateDirectory(folder);partial=Path.Combine(folder,"SysOneSetup.exe.part");var target=Path.Combine(folder,"SysOneSetup.exe");

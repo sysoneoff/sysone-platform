@@ -1,4 +1,4 @@
-import {createHash,createPrivateKey,createPublicKey,sign,verify} from 'node:crypto';
+import {createPrivateKey,createPublicKey,sign,verify} from 'node:crypto';
 export const MAX_INSTALLER=512*1024*1024,MAX_TTL=30*86400;
 export function versionParts(v){
  if(typeof v!=='string'||! /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$/.test(v))throw Error('invalid_version');
@@ -12,11 +12,11 @@ export function validateUpdate(m,now=Math.floor(Date.now()/1000)){
  if(!Number.isSafeInteger(m.issued)||!Number.isSafeInteger(m.expires)||m.issued>now+300||m.expires<=now||m.expires<=m.issued||m.expires-m.issued>MAX_TTL)throw Error('update_expired');
  return m;
 }
+function releaseKey(pem){const key=createPrivateKey(pem);if(key.asymmetricKeyType!=='rsa'||key.asymmetricKeyDetails.modulusLength<3072)throw Error('dedicated RSA 3072+ release key required');return key;}
+export function updatePublicKey(pem){const {n,e}=createPublicKey(releaseKey(pem)).export({format:'jwk'});return {modulus:Buffer.from(n,'base64url').toString('base64'),exponent:Buffer.from(e,'base64url').toString('base64')};}
 export function signUpdate(m,pem,now){
- validateUpdate(m,now);const key=createPrivateKey(pem);
- if(key.asymmetricKeyType!=='rsa'||key.asymmetricKeyDetails.modulusLength<3072)throw Error('dedicated RSA 3072+ release key required');
- const raw=Buffer.from(JSON.stringify(m)),{n,e}=createPublicKey(key).export({format:'jwk'});
- return {envelope:{manifest:raw.toString('base64'),signature:sign('sha256',raw,key).toString('base64')},publicKey:{modulus:Buffer.from(n,'base64url').toString('base64'),exponent:Buffer.from(e,'base64url').toString('base64')}};
+ validateUpdate(m,now);const key=releaseKey(pem),raw=Buffer.from(JSON.stringify(m));
+ return {envelope:{manifest:raw.toString('base64'),signature:sign('sha256',raw,key).toString('base64')},publicKey:updatePublicKey(pem)};
 }
 export function verifyUpdate(envelope,key,now){
  if(typeof envelope?.manifest!=='string'||envelope.manifest.length>8192||typeof envelope.signature!=='string'||envelope.signature.length>2048)throw Error('invalid_envelope');

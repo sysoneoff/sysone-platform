@@ -531,6 +531,7 @@ $('#page').addEventListener('wheel', e => {
 window.chrome?.webview?.addEventListener('message', (e) => {
   const d = e.data;
   if(receiveDownload(d))return;
+  if(d?.kind==='launcher-update-available'&&typeof d.version==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(d.version)){notify('SysOne '+d.version+' mavjud. Settings → System orqali yangilang.');return;}
   if(d?.kind==='download-finished'){if(d.account===state.me?.profile?.id){requestInventory();notify('Mahsulot o‘rnatildi.');cue('installed');}return;}
   if (d?.kind === 'installed-inventory') {
     if (d.request !== String(inventoryRequest) || d.account !== state.me?.profile?.id || !Array.isArray(d.ids)) return;

@@ -152,6 +152,7 @@ namespace SysOne.ProjectOne
                 core.NavigationCompleted += (_, e) =>
                 {
                     if(recovering){RendererNavigationFinished(e.IsSuccess);return;}
+                    if(e.IsSuccess)ScheduleLauncherUpdate();
                     if (
                         !e.IsSuccess
                         && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled
