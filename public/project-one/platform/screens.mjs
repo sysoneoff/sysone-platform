@@ -367,6 +367,8 @@ export async function screen(name, go, params = {}) {
           ]),
         );
     }
+    if (!guides.length && profile && children.length===1)
+      children.push(empty('Murojaatlar yo‘q','Yordam kerak bo‘lsa, yangi murojaat ochishingiz mumkin.'));
     if (!children.length)
       children.push(
         empty('Qo‘llanmalar hali nashr qilinmagan'),

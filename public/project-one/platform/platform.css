@@ -1458,3 +1458,30 @@ body[data-section-screen="true"] #page>.pane{animation:none}
 body[data-section-screen="true"] .sectionArticle>h2{font-size:1.15em;color:var(--muted);font-weight:500}.sectionArticle>.list{gap:12px}.sectionArticle .item{align-items:flex-start;flex-wrap:wrap}.sectionArticle .item>.actions{flex-shrink:1}.sectionArticle>label{display:grid;gap:8px}.sectionArticle>button{justify-self:start}.sectionArticle>p{line-height:1.65}.ownerDashboardHead{min-height:0;gap:12px}.ownerDashboardHead .eyebrow{display:none}
 
 @media(max-width:560px){.windowsDownloadPage .launcherReleaseHero{flex-wrap:nowrap;gap:14px}.windowsDownloadPage .launcherReleaseBrand{width:64px}.windowsDownloadPage .launcherReleaseHero h2{font-size:clamp(22px,5.5vw,30px)}}
+
+/* Compact standalone actions: grid tracks must not stretch ordinary buttons.
+   Navigation tiles, provider sign-in, full-width list entries and form fields retain their layouts. */
+:is(#page,#sheetBody) :is(.list,.sectionArticle,.storageMetric,.storagePool,.downloadDisk,.distributionTarget,.publisherAttachment,.publisherPanel,.ownerStudioPanel,.publisherRail) > :is(button,a.link):not(.fullWidthAction),
+:is(#page,#sheetBody) .controls > button[type="submit"]:not(.fullWidthAction){
+  justify-self:start;
+  align-self:start;
+  inline-size:fit-content;
+  max-inline-size:100%;
+  min-inline-size:0;
+  min-height:40px;
+  padding:8px 16px;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+:is(#page,#sheetBody) .actions > :is(button,a.link):not(.fullWidthAction){
+  flex:0 1 auto;
+  max-inline-size:100%;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+:is(#page,#sheetBody) .item > .actions{flex-shrink:1;min-width:0}
+@media(max-width:560px){
+  :is(#page,#sheetBody) .item > .actions{flex-basis:100%;justify-content:flex-start}
+  :is(#page,#sheetBody) :is(.list,.sectionArticle,.storageMetric,.storagePool,.downloadDisk,.distributionTarget,.publisherAttachment,.publisherPanel,.ownerStudioPanel,.publisherRail) > :is(button,a.link):not(.fullWidthAction),
+  :is(#page,#sheetBody) .controls > button[type="submit"]:not(.fullWidthAction){min-height:40px;padding:8px 12px}
+}
