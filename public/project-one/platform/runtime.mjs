@@ -19,7 +19,7 @@ export async function openExternalProduct(product) {
     shell = document.querySelector('.workspace');
     const frame = el('iframe', {title:product, name:'external-' + uid(), referrerPolicy:'no-referrer'});
     frame.setAttribute('allow', "camera 'none'; microphone 'none'; geolocation 'none'; display-capture 'none'");
-    layer = el('section', {id:'productRuntime', ariaLabel:product}, frame, btn('Yopish ×', shutdown, {class:'runtimeMenu', ariaLabel:'Mahsulotni yopish'}));
+    layer = el('section', {id:'productRuntime', ariaLabel:product}, frame, el('div',{class:'runtimeDockTools'},btn('F8 · Boshqaruv markazi',()=>document.dispatchEvent(new Event('sysone:control-center'))),btn('Yopish ×',shutdown,{ariaLabel:'Mahsulotni yopish'})));
     const form = el('form', {method:'POST', action:'/api/v1/external/frame', target:frame.name});
     form.hidden = true;
     for (const [name,value] of Object.entries({product,ticket:permit.ticket})) form.append(el('input', {type:'hidden',name,value}));
@@ -49,7 +49,7 @@ export async function openWebProduct(product) {
   );
   const toolbar = el('div', { class: 'runtimeTools' }),
     show = btn('☰', toggle, {
-      ariaLabel: 'Mahsulot boshqaruvi (Ctrl+K)',
+      ariaLabel: 'Mahsulot boshqaruvi',
       class: 'runtimeMenu',
     }),
     channel = new MessageChannel(),
@@ -68,18 +68,11 @@ export async function openWebProduct(product) {
   function shutdown() {
     clearInterval(life);
     channel.port1.close();
-    document.removeEventListener('keydown', keys, true);
     layer.remove();
     prev?.focus?.({ preventScroll: true });
   }
-  function keys(e) {
-    if (e.ctrlKey && e.key.toLowerCase() === 'k') {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      toggle();
-    }
-  }
   toolbar.append(
+    btn('Boshqaruv markazi · F8',()=>document.dispatchEvent(new Event('sysone:control-center'))),
     btn('Mahsulotga qaytish', toggle),
     btn('Mahsulotni yopish', shutdown),
   );
@@ -92,7 +85,6 @@ export async function openWebProduct(product) {
     shell.inert = false;
     originalShutdown();
   };
-  document.addEventListener('keydown', keys, true);
   channel.port1.onmessage = async (e) => {
     const v = e.data;
     if (!v || typeof v !== 'object') return;

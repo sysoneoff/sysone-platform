@@ -1,0 +1,5 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {dockShortcut,dockMove,dockModules} from '../../public/project-one/platform/command-dock.mjs';
+test('F8 is unmodified and does not steal other shortcuts',()=>{assert.equal(dockShortcut({key:'F8'}),true);for(const k of ['F1','Tab','k'])assert.equal(dockShortcut({key:k}),false);for(const k of ['ctrlKey','shiftKey','altKey','metaKey','isComposing','defaultPrevented'])assert.equal(dockShortcut({key:'F8',[k]:true}),false);});
+test('Dock wraps navigation and restricts account and product commands',()=>{assert.equal(dockMove(0,-1,5),4);assert.equal(dockMove(4,1,5),0);assert.equal(dockMove(0,1,0),0);assert.ok(!dockModules(false,true,false).includes('owner'));assert.ok(!dockModules(false,false,false).includes('wallet'));assert.ok(dockModules(true,true,false).includes('owner'));assert.ok(dockModules(true,false,false).includes('wallet'));assert.deepEqual(dockModules(true,true,true),['return','audio','network']);});

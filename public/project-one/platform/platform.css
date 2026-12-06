@@ -1067,3 +1067,41 @@ main.authPage {padding:22px 16px;color:#f7f7f8}
 .authPanel :focus-visible {outline-color:#fff;outline-width:2px;outline-offset:3px}
 @media(max-width:420px){.authPanel{padding:24px 20px 20px;border-radius:28px;gap:12px}}
 @media(max-height:560px){main.authPage{padding-block:12px}.authPanel{padding-block:20px;gap:10px}}
+
+/* ABYSS Command Dock */
+#commandDock{position:fixed;inset:auto 0 max(18px,env(safe-area-inset-bottom));margin:0 auto;width:min(1100px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 36px);padding:22px 24px 14px;overflow:auto;background:linear-gradient(145deg,#262629ed,#101013e8);color:#f5f5f7;border:1px solid #ffffff29;border-radius:26px;box-shadow:0 18px 80px #0009,inset 0 1px 0 #ffffff1a;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);font-size:14px}
+#commandDock[open]{animation:dockIn 260ms cubic-bezier(.2,.8,.2,1) both}
+#commandDock::backdrop{background:#05050766;animation:dockBackdrop 230ms ease both}
+@keyframes dockIn{from{opacity:0;transform:translateY(24px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes dockBackdrop{from{opacity:0}to{opacity:1}}
+.dockTop,.dockIdentity,.dockFooter{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dockIdentity{justify-content:flex-start}.dockIdentity img{width:36px;height:36px;object-fit:contain}
+.dockKicker{font-size:10px;letter-spacing:.18em;color:#b0b0b9}
+.dockTop h2{margin:4px 0 0;font-size:19px;letter-spacing:-.025em;font-weight:650}
+#commandDock .dockClose{display:grid;place-items:center;width:36px;height:36px;padding:8px;border-radius:50%;background:#ffffff0b;border:1px solid #ffffff20}
+.dockPanel{display:flex;gap:20px;align-items:center;min-height:134px;margin:20px 0 6px;padding:20px;background:#ffffff06;border:1px solid #ffffff12;border-radius:18px}
+.dockPanelIcon{display:grid;place-items:center;width:62px;height:62px;flex:none;border-radius:18px;background:#ffffff0b;border:1px solid #ffffff1a}
+#commandDock .dockPanelIcon .glyph{width:30px;height:30px;color:#f5f5f7}
+.dockPanelText{flex:1;min-width:0}.dockPanel h3{font-size:22px;font-weight:650;margin:0 0 6px;letter-spacing:-.025em}
+.dockDetail{font-size:13px;color:#c4c4cb;line-height:1.5;margin:0 0 12px;overflow-wrap:anywhere}
+.dockDetail[data-connection=online]{color:#c7e5cf}.dockDetail[data-connection=offline]{color:#f1c4bd}
+.dockActions{display:flex;flex-wrap:wrap;gap:8px}
+#commandDock .dockAction{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:8px 14px;border:1px solid #ffffff29;background:#ffffff0e;border-radius:10px;color:#f5f5f7;font-size:12px}
+#commandDock .dockAction:hover{background:#ffffff20}
+#commandDock .primaryDockAction{color:#111115;background:#ededf1;border-color:#ffffff70}
+#commandDock .primaryDockAction:hover{background:#fff}
+#commandDock .dockAction .glyph{width:15px;height:15px}
+.dockStatus{min-height:16px;font-size:12px;color:#f3c6b5}
+.dockRail{display:flex;align-items:center;gap:8px;overflow-x:auto;padding:9px 4px 14px;scrollbar-width:thin;scrollbar-color:#ffffff26 transparent}
+#commandDock .dockItem{display:flex;flex:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:82px;height:76px;padding:7px 5px;border:1px solid transparent;border-radius:15px;background:transparent;color:#c3c3cb;transition:transform 160ms ease,background 160ms ease,color 160ms ease;white-space:normal;font-size:10px;line-height:1.2;text-align:center}
+#commandDock .dockItem .glyph{width:25px;height:25px;flex:none}
+#commandDock .dockItem[aria-pressed=true]{background:#ffffff1d;border-color:#ffffff46;color:#fff;transform:translateY(-3px)}
+#commandDock .dockItem:hover{background:#ffffff13;color:#fff}
+#commandDock :focus-visible{outline:2px solid #fff;outline-offset:2px}
+.dockFooter{font-size:11px;color:#b7b7c0;padding-top:5px;border-top:1px solid #ffffff12;flex-wrap:wrap}
+.dockFooter kbd{border-color:#ffffff34}
+.runtimeDockTools{position:absolute;right:12px;top:12px;display:flex;gap:8px}
+.runtimeDockTools button{background:#151518ed;color:white;border:1px solid #ffffff38}
+@media(max-width:600px){#commandDock{width:calc(100vw - 16px);bottom:8px;padding:15px 13px 12px;border-radius:20px}.dockPanel{padding:14px;gap:12px;margin-top:14px}.dockPanelIcon{width:42px;height:42px;border-radius:12px}.dockPanel h3{font-size:19px}.dockPanelIcon .glyph{width:24px;height:24px}.dockRail{gap:4px}#commandDock .dockItem{width:72px;height:68px}.dockFooter{font-size:10px}}
+@media(prefers-reduced-motion:reduce){#commandDock[open],#commandDock::backdrop{animation:none}#commandDock .dockItem{transition:none}}
+body.reduced #commandDock[open],body.reduced #commandDock::backdrop{animation:none}

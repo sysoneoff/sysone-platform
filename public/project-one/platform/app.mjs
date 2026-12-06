@@ -18,6 +18,7 @@ import { boot, loadDesign, asset, showWallpaper, updateNativeIcon } from './desi
 import { screen, detail, stopMusic } from './screens.mjs';
 import { owner } from './owner.mjs';
 import { cue } from './sound.mjs';
+import { toggleDock, closeDock, dockOpen, dockShortcut, moveDock } from './command-dock.mjs';
 import { carouselOffset, startScene, homeProducts, wheelPixels, isConsoleRoute, libraryStatus, SHELL_MOTION, shellBoxTransform, navigationMotion } from './scene.mjs';
 const homeRoutes = new Set(['home','apps','games']);
 let inventory = { account: null, ids: [] }, inventoryRequest = 0;
@@ -78,27 +79,10 @@ function profileMenu() {
   );
 }
 function center() {
-  cue('open');
-  const allowed = state.me?.profile
-    ? [
-        'wallet',
-        'notifications',
-        'family',
-        'plans',
-        'settings',
-        'support',
-      ]
-    : ['store', 'search', 'support', 'signin'];
-  if (state.me?.scopes?.length) allowed.unshift('owner');
-  sheet(
-    tr('center'),
-    el(
-      'div',
-      { class: 'toolsGrid' },
-      allowed.map((k) => btn([glyph(routeIcon[k]), label(k)], () => go(k))),
-    ),
-  );
+  if(transitioning)return;
+  toggleDock({go,afterLogout:async()=>{stopMusic();state.index=0;await refresh();}});
 }
+document.addEventListener('sysone:control-center',center);
 // Stable shell nodes retain focus and active-state transitions between screens.
 const shellSelector = '[data-shell-key]';
 let shellAnimations = [];
@@ -145,7 +129,7 @@ function shell(name) {
       {'data-route-key':n.key,'data-shell-key':'nav:'+n.key})));
     footer.replaceChildren(
       el('span',{class:'hint','data-shell-key':'footer-hint'},el('kbd',{},'← →'),' Tanlash · Mouse scroll　',el('kbd',{},'Enter'),' Ochish'),
-      btn([el('kbd',{},'Ctrl K'),' '+tr('center')],center,{'data-shell-key':'footer-center'})
+      btn([el('kbd',{},'F8'),' '+tr('center')],center,{'data-shell-key':'footer-center'})
     );
     shell.signature = signature;
   }
@@ -331,6 +315,7 @@ function redrawConsole() {
   if (focused) [...main.querySelectorAll('.libraryCard')].find(n=>n.dataset.productKey===focused)?.focus({preventScroll:true});
 }
 export async function go(name, params = {}) {
+  closeDock(false);
   if (retired.has(name)) name = 'home';
   if (transitioning) {
     if (pendingNavigation) pendingNavigation.resolve();
@@ -455,13 +440,14 @@ async function navigate(name, params = {}) {
 $('#homeBrand').onclick = () => go('home');
 $('#sheetClose').onclick = close;
 document.addEventListener('keydown', (e) => {
-  if (e.ctrlKey && e.key.toLowerCase() === 'k') {
+  if (dockShortcut(e)) {
+    if (transitioning || document.body.classList.contains('booting') || !$('#boot').hidden || $('#sheet').open ||
+        e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return;
     e.preventDefault();
-    if ($('#sheet').open) close();
-    else center();
+    if(!e.repeat)center();
     return;
   }
-  if (transitioning || $('#sheet').open || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))
+  if (dockOpen() || transitioning || $('#sheet').open || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))
     return;
   if (state.route === 'library' && e.target.closest?.('.libraryPanel') && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) {
     const cards = [...document.querySelectorAll('.libraryCard')];
@@ -490,7 +476,7 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('resize', () => state.resize?.());
 let wheelTotal = 0, wheelTime = 0, wheelStep = -Infinity, wheelRoute = '';
 $('#page').addEventListener('wheel', e => {
-  if (transitioning || !homeRoutes.has(state.route) || !state.move || $('#sheet').open ||
+  if (dockOpen() || transitioning || !homeRoutes.has(state.route) || !state.move || $('#sheet').open ||
       document.querySelector('#productRuntime') || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
   const delta = wheelPixels(e.deltaX,e.deltaY,e.deltaMode,$('#page').clientHeight);
   if (!delta) return;
@@ -539,6 +525,12 @@ function pad() {
     ];
     vals.forEach((on, i) => {
       if (!on || lastButtons[i] || transitioning) return;
+      if(dockOpen()) {
+        if(i<2)moveDock(i?1:-1);
+        else if(i===2)document.activeElement?.click();
+        else closeDock();
+        return;
+      }
       const inSheet = $('#sheet').open;
       if (i < 2) {
         if (state.move && !inSheet && !document.activeElement?.closest('.libraryPanel')) state.move(i ? 1 : -1);
