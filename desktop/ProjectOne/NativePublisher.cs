@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Drawing;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -52,6 +55,68 @@ namespace SysOne.ProjectOne
             return bytes;
         }
 
+        bool NativeOperatorEnabled=>Environment.GetEnvironmentVariable("SYSONE_NATIVE_PUBLISHER")=="1"&&!privateStaging&&!isLocalBundle&&!start.IsLoopback&&start.Scheme=="https"&&start.Host=="sysone.top";
+        PublicKey PublisherTrust()=>PackageFormat.Parse<PublicKey>(File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"product-key.json")));
+
+        async Task<bool> PrepareNativePackage(string account)
+        {
+            if(!NativeOperatorEnabled)throw new InvalidOperationException("Ishonchli operator rejimi yoqilmagan.");
+            string product,version;
+            using(var dialog=new Form{Text="SYSONE · Native Publisher",StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(420,170),FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
+                var id=new TextBox{Left=130,Top=18,Width=265,MaxLength=96};
+                var ver=new TextBox{Left=130,Top=54,Width=265,MaxLength=64,Text="1.0.0"};
+                var ok=new Button{Text="Davom etish",Left=130,Top=105,Width=125,DialogResult=DialogResult.OK};
+                var cancel=new Button{Text="Bekor qilish",Left=270,Top=105,Width=125,DialogResult=DialogResult.Cancel};
+                dialog.Controls.AddRange(new Control[]{new Label{Text="Mahsulot ID",Left=15,Top=20,AutoSize=true},id,new Label{Text="Versiya",Left=15,Top=56,AutoSize=true},ver,ok,cancel});
+                dialog.AcceptButton=ok;dialog.CancelButton=cancel;
+                if(dialog.ShowDialog(this)!=DialogResult.OK)return false;
+                product=id.Text.Trim();version=ver.Text.Trim();
+            }
+            if(!NativePackageBuilder.ValidIdentity(product,version))throw new InvalidDataException("ID yoki versiya yaroqsiz.");
+            string source,entry,parent;
+            using(var pick=new FolderBrowserDialog{Description="Windows eksport papkasi",ShowNewFolderButton=false}){
+                if(pick.ShowDialog(this)!=DialogResult.OK)return false;source=pick.SelectedPath;
+            }
+            using(var pick=new OpenFileDialog{Title="Asosiy .exe",InitialDirectory=source,Filter="Windows EXE (*.exe)|*.exe",CheckFileExists=true,Multiselect=false}){
+                if(pick.ShowDialog(this)!=DialogResult.OK)return false;entry=pick.FileName;
+            }
+            var bytes=await Task.Run(()=>PublisherExportBytes(source));
+            await RequirePublisher(account);
+            var plan=PublisherJson().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(await PrivateGet("/api/v1/owner/distribution-targets/plan",16384,PublisherJson().Serialize(new{bytes}))));
+            if(!plan.TryGetValue("selection",out var selected)||!(selected is Dictionary<string,object> target)||!target.TryGetValue("repository",out var value)||!(value is string repository))throw new InvalidDataException("Mos Distribution Server topilmadi.");
+            using(var pick=new FolderBrowserDialog{Description="Eksportdan tashqaridagi chiqish papkasini tanlang"}){
+                if(pick.ShowDialog(this)!=DialogResult.OK)return false;parent=pick.SelectedPath;
+            }
+            var output=Path.Combine(parent,product+"-"+version+"-"+Guid.NewGuid().ToString("N").Substring(0,8));
+            if(MessageBox.Show(this,"Mahsulot: "+product+" / "+version+"\nServer: "+repository+"\nMahalliy chiqish: "+output+"\nFaqat tekshirilgan, tarqatishga ruxsat berilgan eksportni imzolaysizmi? Hozir internetga yuklanmaydi.","SysOne · Operator",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return false;
+            await RequirePublisher(account);
+            var trust=PublisherTrust();
+            await Task.Run(()=>{
+                using(var store=new X509Store(StoreName.My,StoreLocation.CurrentUser)){
+                    store.Open(OpenFlags.ReadOnly|OpenFlags.OpenExistingOnly);
+                    X509Certificate2 match=null;
+                    var certificates=store.Certificates;
+                    try{
+                        foreach(var cert in certificates){
+                            if(!cert.HasPrivateKey)continue;
+                            using(var pub=cert.GetRSAPublicKey()){
+                                if(!NativePackageBuilder.MatchesTrust(pub,trust))continue;
+                            }
+                            if(match!=null)throw new InvalidDataException("Bir nechta mos operator sertifikati mavjud.");
+                            match=cert;
+                        }
+                        if(match==null)throw new InvalidDataException("Windows sertifikat omborida mos RSA kaliti topilmadi.");
+                        using(var key=match.GetRSAPrivateKey()){
+                            NativePackageBuilder.Prepare(product,version,entry,source,output,repository,key,trust);
+                        }
+                    }finally{foreach(var cert in certificates)cert.Dispose();}
+                }
+            });
+            await RequirePublisher(account);
+            MessageBox.Show(this,"Mahalliy paket imzolandi:\n"+output+"\nHali GitHub’ga yuklanmagan. Qoralama yoki Store o‘zgarmadi.","SysOne");
+            return true;
+        }
+
         string ReadPublicPublisherEnvelope(string path)
         {
             byte[] bytes;
@@ -76,7 +141,7 @@ namespace SysOne.ProjectOne
         {
             if(!data.TryGetValue("request",out var request)||request==null||!Regex.IsMatch(request,@"\A[a-f0-9]{32}\z")
                 ||!data.TryGetValue("account",out var account)||account==null||account.Length>128
-                ||!data.TryGetValue("action",out var action)||(action!="plan"&&action!="import"))return;
+                ||!data.TryGetValue("action",out var action)||(action!="plan"&&action!="import"&&action!="prepare"))return;
             Action<object> reply=value=>{
                 if(!DesktopClosing&&view.CoreWebView2!=null&&SameOrigin(view.Source.AbsoluteUri)&&IsShellDocument(view.Source))
                     view.CoreWebView2.PostWebMessageAsJson(PublisherJson().Serialize(value));
@@ -85,7 +150,10 @@ namespace SysOne.ProjectOne
             publisherBusy=true;
             try{
                 await RequirePublisher(account);
-                if(action=="plan"){
+                if(action=="prepare"){
+                    var prepared=await PrepareNativePackage(account);
+                    reply(new {kind="publisher-result",request,account,ok=true,cancelled=!prepared,prepared});
+                }else if(action=="plan"){
                     string folder;
                     using(var picker=new FolderBrowserDialog{Description="Windows eksport papkasini tanlang",ShowNewFolderButton=false}){
                         if(picker.ShowDialog(this)!=DialogResult.OK){reply(new {kind="publisher-result",request,account,ok=true,cancelled=true});return;}

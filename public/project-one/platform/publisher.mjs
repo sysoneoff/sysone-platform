@@ -58,7 +58,7 @@ export async function saveImportedDraft(request, imported, previous, metadata, c
  return request('owner/catalog',productPayload(details,revision,'windows',{product:p,digest:result.digest,encrypted:false},'draft'));
 }
 export function nativePublisherRequest(action,account,bridge=globalThis.chrome?.webview,timeout=180000){
- if(!bridge||!account||!['plan','import'].includes(action))return Promise.reject(Error('Native Publisher mavjud emas.'));
+ if(!bridge||!account||!['plan','import','prepare'].includes(action))return Promise.reject(Error('Native Publisher mavjud emas.'));
  const request=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
  return new Promise((resolve,reject)=>{
    let timer;
@@ -144,7 +144,14 @@ export async function publisher(go){
  };
  const importButton=btn('Manifestni import qilish',()=>importFrom(false));
  if(globalThis.__SYSONE_DESKTOP_LOCAL__&&globalThis.chrome?.webview){
-   head.append(btn('Native manifest',()=>importFrom(true)),btn('Server tanlash',async()=>{
+   head.append(btn('Native paketlash',async()=>{
+     if(importing)return;
+     importing=true;
+     try{
+       checkImport();const r=await nativePublisherRequest('prepare',account,globalThis.chrome.webview,3600000);checkImport();
+       if(!r.cancelled)message('Mahalliy paket imzolandi. GitHub yuklash bosqichi alohida bajariladi.');
+     }catch(e){message(e.message);}finally{importing=false;}
+   }),btn('Native manifest',()=>importFrom(true)),btn('Server tanlash',async()=>{
      if(importing)return;
      importing=true;
      try{
