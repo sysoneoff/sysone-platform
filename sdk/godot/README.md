@@ -41,3 +41,6 @@ Supply the actual Godot 4 binary path with --godot if it is not on PATH. Tests l
 
 ## Achievements
 After Owner defines the achievement for this product, call `var confirmed = await SysOne.report_achievement("first", 1)` when the target progress changes. A false result can be retried later with the same absolute value; not an increment. No offline queue or reward authorization. See ../../docs/platform/ACHIEVEMENTS.md.
+
+## Cloud Save
+Enable the account consent in Profile > Cloud Save. Owner must assign the product to a configured private storage pool. `await SysOne.cloud_upload("main", bytes, last_confirmed_version)` returns a confirmed revision, digest and size. `await SysOne.cloud_download("main")` returns verified bytes and revision, or `missing: true`. Optional version selects the current/previous snapshot. Save locally first; keep the last confirmed cloud revision in your game's local metadata. On a rejected or unconfirmed commit, fetch the cloud copy and resolve the conflict before retrying. Never blindly replace local progress; no automatic merge or filesystem writes. Transfers are asynchronous and directly target the configured storage Worker, not the Launcher API. Game controls checkpoint timing and retries; don't upload every frame. This SDK is not a background autosave service. Live Windows/Godot/R2 testing required.

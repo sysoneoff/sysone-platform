@@ -3,7 +3,7 @@ extends RefCounted
 const MAX_REQUEST := 4096
 const MAX_RESPONSE := 8192
 const TIMEOUT_MS := 4000
-const METHODS := ["hello", "ping", "context", "achievement.report"]
+const METHODS := ["hello", "ping", "context", "achievement.report", "cloud.ticket"]
 
 static func valid_hex(value: String, length: int) -> bool:
 	if value.length() != length:
@@ -41,6 +41,10 @@ static func call(tree: SceneTree, port: int, nonce: String, method: String, payl
 	if method == "achievement.report":
 		request["achievement"] = payload.get("achievement", "")
 		request["progress"] = payload.get("progress", 0)
+	elif method == "cloud.ticket":
+		for field in ["operation", "slot", "baseVersion", "version", "size", "digest"]:
+			if payload.has(field):
+				request[field] = payload[field]
 	var frame := (JSON.stringify(request) + "\n").to_utf8_buffer()
 	if frame.size() > MAX_REQUEST:
 		return {"ok": false, "error": "request_too_large"}

@@ -24,3 +24,10 @@ test('Godot addon installation and isolated fixture exist',()=>{
  assert.match(r,/--headless/);
  assert.match(r,/"fragmented", "wrong-id", "wrong-context", "denied", "oversized", "closed", "absent", "malformed"/);
 });
+
+test('Cloud Save transfer is bounded, direct and never writes local files',()=>{
+ const t=read('sdk/godot/addons/sysone/transport.gd'),s=read('sdk/godot/addons/sysone/sysone.gd'),c=read('sdk/godot/addons/sysone/cloud_transfer.gd');
+ assert.match(t,/"cloud.ticket"/);assert.match(s,/func cloud_upload\(/);assert.match(s,/func cloud_download\(/);
+ assert.match(c,/http.max_redirects = 0/);assert.match(c,/http.body_size_limit/);assert.match(c,/http.request_raw/);assert.match(c,/digest\(body\) != t.digest/);
+ assert.doesNotMatch(c,/FileAccess|DirAccess|sysone_session/);
+});

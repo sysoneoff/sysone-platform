@@ -5,6 +5,7 @@ signal context_ready(context: Dictionary)
 signal connection_lost
 
 const Transport = preload("res://addons/sysone/transport.gd")
+const CloudTransfer = preload("res://addons/sysone/cloud_transfer.gd")
 const HEARTBEAT_SECONDS := 15.0
 const DEV_SETTING := "sysone/allow_editor_standalone"
 var _context: Dictionary = {}
@@ -123,6 +124,42 @@ func report_achievement(achievement: String, progress: int = 1) -> bool:
 		return false
 	_busy = false
 	return response.get("ok") == true
+
+## Upload a game-provided serialized snapshot; base is the last confirmed cloud revision.
+## Keep the local save until success. A rejected result must not overwrite local progress.
+func cloud_upload(slot: String, data: PackedByteArray, base_version: String = "") -> Dictionary:
+	if not CloudTransfer.valid_id(slot) or (not base_version.is_empty() and not CloudTransfer.valid_id(base_version)) or data.is_empty() or data.size() > CloudTransfer.MAX_BYTES:
+		return {"ok": false, "error": "invalid_save"}
+	var snapshot := data.duplicate()
+	return await _cloud_request({"operation": "upload", "slot": slot, "baseVersion": base_version, "size": snapshot.size(), "digest": CloudTransfer.digest(snapshot)}, snapshot)
+
+## Returns verified bytes without writing to any path. Game decides whether to restore them.
+func cloud_download(slot: String, version: String = "") -> Dictionary:
+	if not CloudTransfer.valid_id(slot) or (not version.is_empty() and not CloudTransfer.valid_id(version)):
+		return {"ok": false, "error": "invalid_save"}
+	return await _cloud_request({"operation": "download", "slot": slot, "version": version})
+
+func _cloud_request(payload: Dictionary, data: PackedByteArray = PackedByteArray()) -> Dictionary:
+	if not is_connected_to_launcher() or _busy:
+		return {"ok": false, "error": "runtime_unavailable_or_busy"}
+	_busy = true
+	var generation := _generation
+	var response: Dictionary = await Transport.call(get_tree(), _port, _nonce, "cloud.ticket", payload)
+	if generation != _generation:
+		return {"ok": false, "error": "session_closed"}
+	var result := {"ok": false, "error": "ticket_unavailable"}
+	if response.get("ok") == true and response.get("save") is Dictionary:
+		var ticket: Dictionary = response.save
+		if ticket.get("missing") == true and payload.operation == "download":
+			result = {"ok": true, "missing": true}
+		elif payload.operation == "upload" and (ticket.get("digest") != payload.digest or ticket.get("size") != payload.size or ticket.get("base") != payload.baseVersion):
+			result = {"ok": false, "error": "invalid_ticket"}
+		else:
+			result = await CloudTransfer.transfer(self, ticket, payload.operation == "upload", data)
+	if generation != _generation:
+		return {"ok": false, "error": "session_closed"}
+	_busy = false
+	return result
 
 func _exit_tree() -> void:
 	_generation += 1
