@@ -28,6 +28,7 @@ for (const f of [
 for (const f of ['LICENSE.txt', 'NOTICE.txt'])
   copy(path.join(sdk, f), path.join(dest, 'licenses', 'WebView2-' + f));
 copy(path.join(root, 'public/project-one'), path.join(dest, 'public/project-one'));
+if(process.env.SYSONE_BUILD_MODE==='staging'){
 copy(
   path.join(root, 'database/migrations/project_one_design.sql'),
   path.join(dest, 'database/migrations/project_one_design.sql'),
@@ -37,7 +38,8 @@ for (const f of ['local.mjs', 'service.mjs', 'export-lib.mjs'])
 copy(path.join(root, 'desktop/ProjectOne/Owner-Studio.cmd'), path.join(dest, 'Owner-Studio.cmd'));
 copy(path.join(root,'tools/platform'),path.join(dest,'tools/platform'));
 for(const f of ['schema.sql','migrations/project_one_platform.sql']) copy(path.join(root,'database',f),path.join(dest,'database',f));
-if(process.env.SYSONE_NODE_WINDOWS && process.env.SYSONE_NODE_LICENSE) {
+}
+if(process.env.SYSONE_BUILD_MODE==='staging'&&process.env.SYSONE_NODE_WINDOWS && process.env.SYSONE_NODE_LICENSE) {
   copy(process.env.SYSONE_NODE_WINDOWS,path.join(dest,'runtime','node.exe'));
   copy(process.env.SYSONE_NODE_LICENSE,path.join(dest,'licenses','Node-LICENSE.txt'));
   writeFileSync(path.join(dest,'staging.local'),'Isolated local staging. Start with --online to use the hosted platform.\n');

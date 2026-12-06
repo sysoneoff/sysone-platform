@@ -73,8 +73,8 @@ namespace SysOne.ProjectOne
                     "SysOne",
                     "ProjectOne",
                     privateStaging ? "WebView-Staging"
-                        : start.IsLoopback ? "WebView-Workshop"
-                        : "WebView"
+                        : (start.IsLoopback||isLocalBundle) ? "WebView-Workshop"
+                        : "WebView-DesktopLocal-v1"
                 );
                 var loader = Path.Combine(
                     AppDomain.CurrentDomain.BaseDirectory,
@@ -107,13 +107,15 @@ namespace SysOne.ProjectOne
                         CoreWebView2HostResourceAccessKind.DenyCors
                     );
                 }
+                if(!isLocalBundle&&!privateStaging&&!start.IsLoopback)await ConfigureLocalShell(core,environment);
                 core.Settings.AreDefaultContextMenusEnabled = false;
                 core.Settings.IsStatusBarEnabled = false;
+                if(localDesktopShell){core.Settings.AreDevToolsEnabled=false;core.Settings.AreBrowserAcceleratorKeysEnabled=false;}
                 core.Settings.AreHostObjectsAllowed = false;
                 core.Settings.IsWebMessageEnabled = true;
                 core.NavigationStarting += (_, e) =>
                 {
-                    if (!SameOrigin(e.Uri))
+                    if (!SameOrigin(e.Uri)||(localDesktopShell&&!IsShellDocument(new Uri(e.Uri))))
                         e.Cancel = true;
                 };
                 core.NewWindowRequested += (_, e) =>

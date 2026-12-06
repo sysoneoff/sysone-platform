@@ -20,7 +20,7 @@ jobs:
         run: |
           $NSIS = "${env:ProgramFiles(x86)}\NSIS"
           if (Test-Path "$NSIS\makensis.exe") { $env:Path += ";$NSIS" }
-          ./desktop/ProjectOne/build.ps1
+          ./desktop/ProjectOne/build.ps1 -Mode Staging
           if (!(Test-Path desktop/dist/SysOneSetup.exe)) { throw "NSIS installer missing" }
       - name: Check physical package and codec core
         run: dotnet run --project tests/runtime/PackageTests.csproj -c Release

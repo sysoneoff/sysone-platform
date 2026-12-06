@@ -9,9 +9,20 @@ SetCompressorDictSize 16
 !ifndef DESTINATION
 !error "Set DESTINATION to the absolute output EXE path."
 !endif
-Name "SysOne Project One Staging"
+!ifdef ONLINE_RELEASE
+!define PRODUCT_NAME "SysOne Project One"
+!define PRODUCT_DIR "ProjectOne"
+!define MENU_DIR "SysOne"
+!define UNINSTALL_KEY "SysOneProjectOne"
+!else
+!define PRODUCT_NAME "SysOne Project One Staging"
+!define PRODUCT_DIR "ProjectOne-Staging"
+!define MENU_DIR "SysOne Staging"
+!define UNINSTALL_KEY "SysOneProjectOneStaging"
+!endif
+Name "${PRODUCT_NAME}"
 OutFile "${DESTINATION}"
-InstallDir "$LOCALAPPDATA\Programs\SysOne\ProjectOne-Staging"
+InstallDir "$LOCALAPPDATA\Programs\SysOne\${PRODUCT_DIR}"
 Icon "${PAYLOAD}/public/project-one/assets/brand/sysone.ico"
 UninstallIcon "${PAYLOAD}/public/project-one/assets/brand/sysone.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\SysOne.exe"
@@ -26,22 +37,24 @@ Section "Project One"
   SetOutPath "$INSTDIR"
   File /r "${PAYLOAD}/*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateDirectory "$SMPROGRAMS\SysOne Staging"
-  CreateShortcut "$SMPROGRAMS\SysOne Staging\Project One.lnk" "$INSTDIR\SysOne.exe"
-  CreateShortcut "$SMPROGRAMS\SysOne Staging\Owner Studio.lnk" "$INSTDIR\Owner-Studio.cmd" "" "$INSTDIR\SysOne.exe"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SysOneProjectOneStaging" "DisplayName" "SysOne Project One Staging"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SysOneProjectOneStaging" "DisplayVersion" "1.0.1-staging.1"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SysOneProjectOneStaging" "Publisher" "SysOne Tech"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SysOneProjectOneStaging" "DisplayIcon" "$INSTDIR\SysOne.exe"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SysOneProjectOneStaging" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  CreateDirectory "$SMPROGRAMS\${MENU_DIR}"
+  CreateShortcut "$SMPROGRAMS\${MENU_DIR}\Project One.lnk" "$INSTDIR\SysOne.exe"
+!ifndef ONLINE_RELEASE
+  CreateShortcut "$SMPROGRAMS\${MENU_DIR}\Owner Studio.lnk" "$INSTDIR\Owner-Studio.cmd" "" "$INSTDIR\SysOne.exe"
+!endif
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_KEY}" "DisplayName" "${PRODUCT_NAME}"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_KEY}" "DisplayVersion" "1.0.1-staging.1"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_KEY}" "Publisher" "SysOne Tech"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\SysOne.exe"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
 Section "Uninstall"
   SetShellVarContext current
-  Delete "$SMPROGRAMS\SysOne Staging\Project One.lnk"
-  Delete "$SMPROGRAMS\SysOne Staging\Owner Studio.lnk"
-  RMDir "$SMPROGRAMS\SysOne Staging"
+  Delete "$SMPROGRAMS\${MENU_DIR}\Project One.lnk"
+  Delete "$SMPROGRAMS\${MENU_DIR}\Owner Studio.lnk"
+  RMDir "$SMPROGRAMS\${MENU_DIR}"
   !include "${UNINSTALL_FILES}"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
-  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SysOneProjectOneStaging"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_KEY}"
 SectionEnd
