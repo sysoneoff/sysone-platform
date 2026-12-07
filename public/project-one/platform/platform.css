@@ -1525,3 +1525,35 @@ body[data-quality="eco"] .ownerVerification{backdrop-filter:none;-webkit-backdro
 
 /* Account-level reduction remains authoritative even in explicit full motion. */
 body.reduced .storeCard:hover,body.reduced .storeCard:focus-visible{transform:none}
+
+/* Download center: product-led editorial composition; no simulated UI or generic tiles. */
+.windowsDownloadPage .downloadEditorial{display:block;max-width:1240px;margin:0 auto;padding:clamp(12px,2vw,28px) 0 30px}
+.downloadEditorial .downloadMasthead{display:flex;align-items:center;gap:14px;padding-bottom:22px;border-bottom:1px solid #ffffff22;font-size:11px;font-weight:650;letter-spacing:.13em;color:var(--muted)}
+.windowsDownloadPage .downloadEditorial .launcherReleaseBrand{width:45px;aspect-ratio:1;border:0;background:transparent}
+.downloadEditorial .downloadMastheadEnd{margin-left:auto}
+.downloadEditorial .downloadHero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.85fr);gap:clamp(24px,5vw,84px);align-items:center;padding:clamp(34px,7vh,88px) 0;border-bottom:1px solid #ffffff22}
+.downloadEditorial .downloadEyebrow{display:block;color:#a9bad0;font-size:11px;letter-spacing:.14em;font-weight:650;margin-bottom:18px}
+.downloadEditorial .downloadHeadline h2{font-size:clamp(36px,4.8vw,74px);font-weight:650;letter-spacing:-.052em;line-height:1.06;margin:0 0 24px;overflow-wrap:anywhere}
+.downloadEditorial .downloadHeadline p{max-width:45ch;color:var(--muted);font-size:clamp(15px,1.2vw,19px);line-height:1.65}
+.downloadEditorial .downloadPrimary{min-width:0;padding:clamp(20px,3vw,36px);background:#171a20;border:1px solid #ffffff19;border-radius:12px}
+.downloadEditorial .downloadPlatformLabel{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:16px;font-weight:650}
+.downloadEditorial .downloadPlatformLabel .glyph{width:24px;height:24px;flex:none}
+.downloadEditorial .downloadAccess{font-size:9px;letter-spacing:.08em;color:#c7d7ed;border:1px solid #9cb7d04a;padding:4px 7px;border-radius:4px;margin-left:auto}
+.downloadEditorial .downloadReleaseLine{font-size:13px;color:var(--muted);margin:15px 0 20px}
+.downloadEditorial .downloadReleaseLine:empty{display:none}
+.downloadEditorial .launcherReleaseActions{margin:18px 0}
+.downloadEditorial .launcherDownloadLink{width:100%;box-sizing:border-box;min-height:52px;border-radius:6px;font-size:15px;gap:10px;background:#edf1f6;color:#10151e!important}
+.downloadEditorial .launcherDownloadLink:hover{background:#fff}
+.downloadEditorial .launcherDownloadLink:focus-visible{outline:2px solid var(--focus);outline-offset:4px}
+.downloadEditorial .launcherReleaseStatus{font-size:12px;color:var(--muted);line-height:1.6}
+.downloadEditorial .launcherInstallGuide,.downloadEditorial .launcherChecksum{margin-top:16px;font-size:12px}
+.downloadEditorial .launcherInstallGuide p{padding-top:10px;line-height:1.6;font-size:12px;color:var(--muted)}
+.downloadEditorial .downloadPlatforms{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,5vw,84px);padding:32px 0;border-bottom:1px solid #ffffff22}
+.downloadEditorial .downloadPlatforms>section{min-width:0}
+.downloadEditorial .downloadPlatforms h3{font-size:clamp(22px,2vw,30px);font-weight:600;letter-spacing:-.025em;margin:0 0 10px}
+.downloadEditorial .downloadPlatforms p{color:var(--muted);line-height:1.6;max-width:48ch}
+.downloadEditorial .downloadPlatforms .downloadEyebrow{margin-bottom:10px}
+.downloadEditorial .downloadComing,.downloadEditorial .downloadWebStatus{display:block;margin-top:18px;font-size:12px;color:#b7c5d6}
+.downloadEditorial .downloadFootnote{padding-top:22px;font-size:12px;color:var(--muted)}
+@media(max-width:800px){.downloadEditorial .downloadHero{grid-template-columns:1fr;gap:28px;padding:32px 0}.downloadEditorial .downloadHeadline h2{font-size:clamp(34px,7vw,54px)}.downloadEditorial .downloadPlatforms{gap:24px}}
+@media(max-width:520px){.downloadEditorial .downloadPlatforms{grid-template-columns:1fr}.downloadEditorial .downloadPlatforms>section+section{border-top:1px solid #ffffff22;padding-top:24px}.downloadEditorial .downloadMasthead{letter-spacing:.06em;gap:8px}.downloadEditorial .downloadMastheadEnd{font-size:9px}.downloadEditorial .downloadPrimary{padding:18px}.downloadEditorial .downloadAccess{margin-left:0}}

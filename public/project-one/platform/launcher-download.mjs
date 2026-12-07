@@ -28,24 +28,31 @@ export async function availableLauncher(){
  })().finally(()=>pending=null);
  return pending;
 }
-function feature(icon,title,description){return el('article',{class:'launcherFeature'},el('span',{class:'launcherFeatureIcon'},glyph(icon)),el('div',{},el('strong',{},title),el('p',{},description)));}
 export function launcherDownloadPanel(){
- const root=el('section',{class:'launcherDownloadPanel'},
-  el('div',{class:'launcherReleaseHero'},el('div',{class:'launcherReleaseBrand'},el('img',{src:'../assets/brand/symbol.svg',alt:'',decoding:'async'})),el('div',{},el('span',{class:'launcherReleaseEyebrow'},'SYSONE · PROJECT ONE'),el('h2',{},'SYSONE for Windows'),el('p',{},'O‘yin va dasturlar uchun desktop platforma.'))),
-  el('div',{class:'launcherReleaseChips'},el('span',{},'Windows 10 / 11'),el('span',{},'x64'),el('span',{},'EXE installer')),
-  el('div',{class:'launcherFeatureGrid'},feature('games','Mahalliy o‘yinlar','O‘yinlarni yuklab oling va Launcher orqali ishga tushiring.'),feature('collection','Download Manager','Yuklama navbati, pauza, davom ettirish va fayl tekshiruvi.'),feature('history','Yangilanishlar','Imzolangan relizlar va mavjud fayllardan qayta foydalanish.'),feature('library','Yagona kutubxona','Sotib olingan mahsulotlarni hisobingiz orqali boshqaring.'))
- );
- const info=el('p',{role:'status',class:'launcherReleaseStatus'},'Rasmiy reliz tekshirilmoqda…'),actions=el('div',{class:'launcherReleaseActions'}),meta=el('div',{class:'launcherReleaseMeta'});root.append(el('section',{class:'launcherReleaseCard'},el('h3',{},'Windows Launcher · Early Access'),info,meta,actions),el('details',{class:'launcherInstallGuide'},el('summary',{},'O‘rnatish va moslik'),el('ol',{},el('li',{},'Windows x64 va Microsoft Edge WebView2 Runtime mavjudligini tekshiring.'),el('li',{},'Rasmiy SysOneSetup.exe faylini yuklab oling va o‘rnating.'),el('li',{},'SysOne hisobingizga kiring. O‘yinlarni kutubxonadan o‘rnating.')),el('p',{class:'muted'},'Har bir o‘yin uchun tizim talablari alohida. Linux brauzerda Web versiyadan foydalaning.')));
+ const info=el('p',{role:'status',class:'launcherReleaseStatus'},'Reliz tekshirilmoqda…');
+ const actions=el('div',{class:'launcherReleaseActions'}),meta=el('p',{class:'downloadReleaseLine'});
+ const checksum=el('div',{class:'downloadChecksumSlot'});
+ const root=el('section',{class:'launcherDownloadPanel downloadEditorial'},
+  el('div',{class:'downloadMasthead'},el('div',{class:'launcherReleaseBrand'},el('img',{src:'../assets/brand/symbol.svg',alt:'',decoding:'async'})),el('span',{},'SYSONE / PROJECT ONE'),el('span',{class:'downloadMastheadEnd'},'YUKLAB OLISH')),
+  el('div',{class:'downloadHero'},
+   el('div',{class:'downloadHeadline'},el('span',{class:'downloadEyebrow'},'WINDOWS · DESKTOP'),el('h2',{},'O‘yinlar va dasturlar.',el('br'),'Bitta platformada.'),el('p',{},'SysOne hisobingiz, kutubxonangiz va mahsulotlaringiz — barchasi bir joyda.')),
+   el('section',{class:'downloadPrimary','aria-label':'Windows Launcher'},
+    el('div',{class:'downloadPlatformLabel'},glyph('pc'),el('span',{},'SysOne for Windows'),el('span',{class:'downloadAccess'},'EARLY ACCESS')),
+    meta,actions,info,
+    el('details',{class:'launcherInstallGuide'},el('summary',{},'Tizim talablari va o‘rnatish'),el('p',{},'Windows 10 yoki 11 (x64), Microsoft Edge WebView2 Runtime. Installerni ishga tushiring va SysOne hisobingizga kiring.')),checksum)),
+  el('div',{class:'downloadPlatforms'},
+    el('section',{class:'downloadAndroid'},el('span',{class:'downloadEyebrow'},'MOBILE / ANDROID'),el('h3',{},'SysOne for Android'),el('p',{},'Mobil ilovalar va o‘yinlar do‘koni. Xarid qiling, yuklab oling va Android orqali o‘rnating.'),el('span',{class:'downloadComing'},'Ishlab chiqish rejasida · APK hali mavjud emas')),
+    el('section',{class:'downloadWeb'},el('span',{class:'downloadEyebrow'},'WEB / BROWSER'),el('h3',{},'SysOne Web'),el('p',{},'Brauzerda ishlashga mos mahsulotlardan shu platformaning o‘zida foydalaning.'),el('span',{class:'downloadWebStatus'},'Hozir foydalanish mumkin'))),
+  el('footer',{class:'downloadFootnote'},'Bitta SysOne hisobi. Har bir mahsulot uchun mos qurilma va tizim talablari alohida.'));
  async function load(){
-  info.textContent='Rasmiy reliz tekshirilmoqda…';info.dataset.status='checking';actions.replaceChildren();meta.replaceChildren();const r=await availableLauncher();
-  if(!r){info.dataset.status='unavailable';info.textContent='Tasdiqlangan installer hozircha mavjud emas yoki relizni tekshirib bo‘lmadi.';actions.append(btn('Qayta tekshirish',()=>{until=0;return load();}),el('span',{class:'muted'},'Web versiyadan foydalanishingiz mumkin.'));return;}
-  info.dataset.status='available';info.textContent='Imzolangan Early Access relizi tasdiqlandi. Windows qurilmalaridagi yakuniy sinovlar davom etmoqda; Authenticode imzosi mavjud emas.';
-  meta.append(el('div',{},el('small',{},'Versiya'),el('strong',{},r.version)),el('div',{},el('small',{},'Installer hajmi'),el('strong',{},(r.bytes/1048576).toFixed(1)+' MiB')));
-  actions.append(el('a',{class:'launcherDownloadLink',href:r.url,rel:'noopener noreferrer'},glyph('pc'),'Download for Windows'),el('details',{class:'launcherChecksum'},el('summary',{},'SHA-256'),el('code',{},r.sha256)));
+  info.textContent='Reliz tekshirilmoqda…';info.dataset.status='checking';meta.textContent='';actions.replaceChildren();checksum.replaceChildren();
+  const r=await availableLauncher();
+  if(!r){info.dataset.status='unavailable';info.textContent='Tasdiqlangan installer mavjud emas yoki relizni tekshirib bo‘lmadi.';actions.append(btn('Qayta tekshirish',()=>{until=0;return load();}));return;}
+  meta.textContent='Versiya '+r.version+' · '+(r.bytes/1048576).toFixed(1)+' MiB · Windows x64';
+  actions.append(el('a',{class:'launcherDownloadLink',href:r.url,rel:'noopener noreferrer'},glyph('pc'),'Windows uchun yuklab olish'));
+  info.dataset.status='available';info.textContent='Sinov relizi. Manifest imzosi tasdiqlangan; Windows qurilmalaridagi yakuniy sinovlar va Authenticode imzosi hali mavjud emas.';
+  checksum.append(el('details',{class:'launcherChecksum'},el('summary',{},'Fayl yaxlitligi · SHA-256'),el('code',{},r.sha256)));
  }
- const [hero,chips,features,release,guide]=Array.from(root.children);
- const preview=el('figure',{class:'launcherPreview'},el('div',{class:'launcherPreviewInterface','aria-hidden':'true'},el('div',{class:'previewBar'},el('span',{},'SYSONE'),el('span',{},'Bosh ekran · Kutubxona')),el('div',{class:'previewTiles'},['store','games','apps','library'].map(icon=>el('div',{},glyph(icon)))),el('div',{class:'previewCaption'},'Launcher interfeysi · sxematik ko‘rinish')));
- root.replaceChildren(el('div',{class:'launcherDownloadIntro'},hero,chips,features,guide),el('div',{class:'launcherDownloadAside'},preview,release));
  load().catch(()=>{});return root;
 }
 export function launcherDownloadButton(options={}){return webDownloadVisible()&&typeof options.go==='function'?btn([glyph('pc'),el('span',{},options.compact?'Download':'Download for Windows')],()=>options.go('windows-download'),{class:'launcherDownloadButton',title:'Windows Launcher',...options.attrs}):null;}
