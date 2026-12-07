@@ -364,6 +364,9 @@ export async function owner(go, params = {}) {
       el('p',{class:'muted'},data.mode==='sandbox'?'CLICK sandbox · sinov summalari, haqiqiy tushum emas':data.mode==='live'?'CLICK · Haqiqiy merchant rejimi':'Real to‘lovlar o‘chiq'),
       btn('Yangilash',()=>go('owner',{section:'billing'})),
       el('h3',{},'To‘lovlar holati'),list(data.totals.length?data.totals.map(t=>item(labels[t.state]||t.state,money(t.count)+' ta · '+money(t.uzs)+' UZS · '+money(t.sb)+' SB')):empty('To‘lovlar yo‘q')),
+      el('h3',{},'Mahalliy to‘lov auditi'),
+      el('p',{class:'muted'},data.reconciliation?'Tekshirildi: '+money(data.reconciliation.checked)+' ta · CLICK bilan solishtirish bajarilmagan':'Audit ma’lumoti mavjud emas'),
+      data.reconciliation?list(data.reconciliation.items.length?data.reconciliation.items.map(p=>item(p.id,p.issues.map(code=>({prepare_mismatch:'Prepare mos emas',complete_mismatch:'Complete mos emas',ledger_mismatch:'Bucks yozuvi mos emas',unexpected_credit:'Kutilmagan Bucks yozuvi',unexpected_complete:'Kutilmagan Complete',unexpected_prepare:'Kutilmagan Prepare',expired_prepared:'Prepare muddati tugagan; merchant tekshiruvi kerak'})[code]||code).join(' · '))):empty('Tekshirilgan buyurtmalarda nomuvofiqlik aniqlanmadi')):null,
       el('h3',{},'Bucks paketlari'),list(data.offers.length?data.offers.map(o=>item(o.id,money(o.sb)+' SB · '+money(o.uzs)+' UZS',[btn(o.enabled?'O‘chirish':'Yoqish',async()=>{await api('owner/offer-status',{id:o.id,enabled:!o.enabled});await go('owner',{section:'billing'});})])):empty('Paketlar yo‘q')),
       el('h3',{},'So‘nggi 50 ta buyurtma'),list(data.items.length?data.items.map(p=>item(p.id,(labels[p.state]||p.state)+' · '+money(p.sb)+' SB · '+money(p.uzs)+' UZS')):empty('Buyurtmalar yo‘q')));
   }

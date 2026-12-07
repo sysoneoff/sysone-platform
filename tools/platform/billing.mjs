@@ -18,6 +18,7 @@ import {
   limit,
 } from './common.mjs';
 import { idempotent } from './commerce.mjs';
+import { paymentReconciliation } from './payment-reconciliation.mjs';
 export function signature(v, secret) {
   return createHash('md5')
     .update(
@@ -282,6 +283,7 @@ export async function billing(c) {
     const offset=number(Number(c.url.searchParams.get('offset')||0),0,1000000);
     return {
       mode:clickMode(config),
+      reconciliation:await paymentReconciliation(db,offset),
       offers:await db.all('SELECT id,uzs,sb,enabled FROM so_topup_offers ORDER BY uzs LIMIT 100'),
       totals:await db.all("SELECT state,COUNT(*) AS count,COALESCE(SUM(uzs),0) AS uzs,COALESCE(SUM(sb),0) AS sb FROM (SELECT "+topupProjection+" FROM so_topups) GROUP BY state"),
       items:await db.all('SELECT '+topupProjection+' FROM so_topups ORDER BY rowid DESC LIMIT 50 OFFSET ?',offset),
