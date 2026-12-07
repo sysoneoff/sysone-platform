@@ -1,7 +1,7 @@
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {productPayload,parsePublicEnvelope,saveImportedDraft,nativePublisherRequest} from '../../public/project-one/platform/publisher.mjs';
+import {productPayload,parsePublicEnvelope,parseAndroidEnvelope,saveImportedDraft,nativePublisherRequest} from '../../public/project-one/platform/publisher.mjs';
 const v={product:'game',name:'Game',about:'Description',kind:'GAME',price:'0',url:'',keyHash:''};
 test('Publisher supports draft, signed Windows publication and new revision without payload proxy',()=>{
  assert.equal(productPayload(v,0,'none',null,'draft').base,0);
@@ -81,4 +81,16 @@ test('Paid native publisher keeps registration in native API and requires owner 
  assert.match(native,/output\+"\.sysone-key"/);
  assert.match(native,/owner\/distribution.*contentKey=PackageFormat\.Hex/);
  assert.match(native,/state="draft",package=digest/);
+});
+
+test('Android publisher accepts only a signed-descriptor envelope and free matching runtime',()=>{
+ const envelope={manifest:Buffer.from(JSON.stringify({schema:1,runtime:'android.apk/1',product:'game',versionCode:2})).toString('base64'),signature:'test'};
+ assert.equal(parseAndroidEnvelope(JSON.stringify(envelope)).versionCode,2);
+ assert.throws(()=>parseAndroidEnvelope(JSON.stringify({...envelope,contentKey:'secret'})));
+ assert.throws(()=>parseAndroidEnvelope(publicText()));
+ const attachment={product:'game',runtime:'android.apk/1',digest:'a'.repeat(64)};
+ assert.equal(productPayload(v,2,'android',attachment,'live').package,attachment.digest);
+ assert.throws(()=>productPayload({...v,price:'1'},2,'android',attachment,'live'),/0 SB/);
+ assert.throws(()=>productPayload(v,2,'android',{...attachment,runtime:'windows.exe/1'},'live'));
+ assert.throws(()=>productPayload(v,2,'android',null,'live'));
 });

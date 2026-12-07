@@ -3,13 +3,17 @@ import {mediaEditor,productMediaView} from './product-media-ui.mjs';
 import {$,state,api,el,btn,empty,sheet,close,notify,fmt} from './ui.mjs';
 const kinds={GAME:'O‘yin',SOFTWARE:'Dastur',THEME:'Mavzu'};
 const statusName={draft:'Qoralama',live:'Nashr qilingan',hidden:'Yashirilgan'};
-const platforms={'windows.exe/1':'Windows · tashqi server','native.canvas/1':'Native Canvas','web/1':'Web paket','external/web':'Tashqi Web'};
+const platforms={'android.apk/1':'Android · APK','windows.exe/1':'Windows · tashqi server','native.canvas/1':'Native Canvas','web/1':'Web paket','external/web':'Tashqi Web'};
 export function productPayload(input,base,mode,attachment,stage){
  const product=input.product.trim(),name=input.name.trim(),about=input.about.trim(),price=Number(input.price);
  if(!/^[A-Za-z0-9][\w-]{0,95}$/.test(product)||!name||name.length>120||about.length>4000||!Object.hasOwn(kinds,input.kind)||String(input.price).trim()===''||!Number.isSafeInteger(price)||price<0||price>100000000)throw Error('Mahsulot ma’lumotlari yaroqsiz.');
  const record={product,name,about,kind:input.kind,price,base,state:stage};
  if(stage==='hidden')return record;
- if(mode==='windows'||mode==='package'){
+ if(mode==='android'){
+   if(price!==0)throw Error('Android QA mahsulotlari 0 SB bo‘lishi shart.');
+   if(attachment?.digest){if(attachment.runtime!=='android.apk/1'||attachment.product!==product||! /^[a-f0-9]{64}$/.test(attachment.digest))throw Error('Android manifesti mahsulotga mos emas.');record.package=attachment.digest;}
+   else if(stage==='live')throw Error('Nashrdan oldin imzolangan Android manifestini biriktiring.');
+ }else if(mode==='windows'||mode==='package'){
    if(mode==='windows'&&attachment?.digest&&price!==0&&!attachment.encrypted)throw Error('Ochiq Windows paketlari 0 SB bo‘lishi shart.');
    if(mode==='windows'&&attachment?.encrypted&&price===0&&stage==='live')throw Error('Shifrlangan Windows paketi pullik bo‘lishi kerak.');
    if(attachment?.digest){if(!/^[a-f0-9]{64}$/.test(attachment.digest)||attachment.product!==product)throw Error('Manifest boshqa mahsulotga tegishli.');record.package=attachment.digest;}
@@ -36,6 +40,17 @@ export function parsePublicEnvelope(text){
  }catch{throw Error('Imzolangan ochiq manifest topilmadi.');}
  if(m?.runtime!=='windows.exe/1'||m.encryption!==undefined||! /^[A-Za-z0-9][\w-]{0,95}$/.test(m.product)||typeof m.version!=='string'||! /^[A-Za-z0-9][\w.-]{0,63}$/.test(m.version)||m.distribution?.provider!=='github-releases')throw Error('Faqat bepul Windows manifesti qabul qilinadi.');
  return {envelope:e,product:m.product,version:m.version};
+}
+export function parseAndroidEnvelope(text){
+ if(typeof text!=='string'||text.length>12000)throw Error('Android manifest hajmi yaroqsiz.');
+ let envelope,m;
+ try{
+   envelope=JSON.parse(text);
+   if(!envelope||Object.keys(envelope).sort().join(',')!=='manifest,signature'||typeof envelope.manifest!=='string'||envelope.manifest.length>8192||typeof envelope.signature!=='string'||envelope.signature.length>2048)throw Error();
+   m=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(envelope.manifest),ch=>ch.charCodeAt(0))));
+ }catch{throw Error('Imzolangan Android manifesti yaroqsiz.');}
+ if(m?.runtime!=='android.apk/1'||m.schema!==1||! /^[A-Za-z0-9][\w-]{0,95}$/.test(m.product)||!Number.isInteger(m.versionCode)||m.versionCode<1||m.versionCode>2100000000)throw Error('Android Runtime yoki versiya mos emas.');
+ return {envelope,product:m.product,versionCode:m.versionCode};
 }
 export async function saveImportedDraft(request, imported, previous, metadata, check=()=>{}){
  const p=imported.product;
@@ -69,7 +84,7 @@ export function nativePublisherRequest(action,account,bridge=globalThis.chrome?.
    try{bridge.postMessage({kind:'publisher-native',request,account,action});}catch(e){finish(e);}
  });
 }
-const modeOf=x=>x?.external_url?'external':x?.package_runtime==='windows.exe/1'?'windows':x?.package_digest?'package':'none';
+const modeOf=x=>x?.external_url?'external':x?.package_runtime==='windows.exe/1'?'windows':x?.package_runtime==='android.apk/1'?'android':x?.package_digest?'package':'none';
 const attachmentOf=x=>x?.external_url?{externalRevision:x.revision,url:x.external_url}:x?.package_digest?{product:x.product,digest:x.package_digest,runtime:x.package_runtime,version:x.package_version,encrypted:!!x.package_encrypted}:null;
 export async function publisher(go){
  const root=el('section',{class:'publisher'}),head=el('div',{class:'publisherHead'},el('div',{},el('span',{class:'eyebrow'},state.me?.scopes?.includes('owner')?'SYSONE / OWNER':'SYSONE / ADMIN'),el('h2',{},'Product Publisher'),el('p',{class:'muted'},'Mahsulotlar, tarqatish manbalari va nashrlar.'))),
@@ -207,27 +222,38 @@ export async function publisher(go){
    field(panels[0],'kind','Mahsulot turi','select',record?.kind||'GAME',{},Object.entries(kinds));
    field(panels[0],'about','Tavsif','textarea',record?.about||'',{maxLength:4000,rows:5});
    field(panels[0],'price','Narx (SB)','number',record?.price??0,{min:0,max:100000000,step:1});
-   const modeSelect=el('select',{ariaLabel:'Tarqatish turi'},[['none','Keyin tanlash'],['windows','Windows · GitHub Releases'],['external','Tashqi Web'],['package','Imzolangan ichki paket']].map(([value,label])=>el('option',{value},label)));modeSelect.value=mode;
+   const modeSelect=el('select',{ariaLabel:'Tarqatish turi'},[['none','Keyin tanlash'],['windows','Windows · GitHub Releases'],['android','Android · APK (QA, bepul)'],['external','Tashqi Web'],['package','Imzolangan ichki paket']].map(([value,label])=>el('option',{value},label)));modeSelect.value=mode;
    const attachArea=el('div',{class:'publisherAttachment'}),externalArea=el('div',{class:'publisherPanel'}),attachmentInfo=el('p',{class:'muted'}),file=el('input',{type:'file',accept:'.json,application/json',ariaLabel:'Imzolangan envelope.json'});
    field(externalArea,'url','HTTPS launch endpoint','url',record?.external_url||'',{placeholder:'https://product.example.com/sysone/launch'});
    field(externalArea,'keyHash','Server kaliti SHA-256 hashi','text','',{maxLength:64,placeholder:'Kalitning o‘zi emas'});
    externalArea.append(el('p',{class:'muted'},'Endpoint o‘zgarmasa, eski server kaliti saqlanadi. Yangi kalit faqat hash sifatida kiritiladi.'));
    function renderAttachment(){
-     attachArea.hidden=!['windows','package'].includes(mode);externalArea.hidden=mode!=='external';
-     file.hidden=mode!=='windows'||!latest;
+     attachArea.hidden=!['windows','android','package'].includes(mode);externalArea.hidden=mode!=='external';
+     file.hidden=!['windows','android'].includes(mode)||!latest;
      attachmentInfo.textContent=attachment?.digest?'Biriktirilgan: '+(attachment.version||'versiya')+' · '+(attachment.runtime||'paket')+' · '+attachment.digest.slice(0,16)+'…':!latest?'Avval qoralamani saqlang, keyin manifest biriktiring.':'Hali imzolangan paket biriktirilmagan.';
-     input.price.readOnly=false;
+     input.price.readOnly=mode==='android';
+     if(mode==='android')input.price.value='0';
      if(mode==='windows'&&attachment?.digest)attachmentInfo.textContent+=' · '+(attachment.encrypted?'Shifrlangan':'Ochiq / bepul');
    }
    modeSelect.addEventListener('change',()=>{mode=modeSelect.value;attachment=mode===modeOf(record)?attachmentOf(record):null;dirty=true;renderAttachment();review();});
    file.addEventListener('change',async()=>{const f=file.files[0];if(!f||busy)return;locked(true);file.disabled=true;modeSelect.disabled=true;try{
-     if(mode!=='windows'||!latest)throw Error('Avval Windows qoralamasini yarating.');
+     checkImport();
+     if(!['windows','android'].includes(mode)||!latest)throw Error('Avval mahsulot qoralamasini yarating.');
+     if(mode==='android'){
+       if(f.size>12000)throw Error('Android manifest hajmi yaroqsiz.');
+       const parsed=parseAndroidEnvelope(await f.text());checkImport();
+       if(parsed.product!==latest.product)throw Error('Android manifest ID mos emas.');
+       const result=await api('owner/android-package',parsed.envelope);checkImport();
+       if(result.product!==parsed.product||result.versionCode!==parsed.versionCode||! /^[a-f0-9]{64}$/.test(result.digest))throw Error('Server manifestni mos deb tasdiqlamadi.');
+       attachment={product:result.product,digest:result.digest,version:String(result.versionCode),runtime:'android.apk/1'};
+       dirty=true;status.textContent='Android manifest tekshirildi. Qoralamani saqlang.';renderAttachment();return;
+     }
      if(f.size>1500000)throw Error('Manifest hajmi limitdan oshdi.');
      const envelope=JSON.parse(await f.text()),manifest=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(envelope.manifest),ch=>ch.charCodeAt(0))));
      if(manifest.product!==latest.product||manifest.runtime!=='windows.exe/1')throw Error('Manifest ID yoki Runtime mos emas.');
      const result=await api('owner/distribution',envelope);attachment={product:result.product,digest:result.digest,version:result.version,runtime:'windows.exe/1',encrypted:!!result.encrypted};dirty=true;status.textContent='Imzo serverda tekshirildi. Qoralamani saqlang.';renderAttachment();
    }catch(e){status.textContent=e.message;}finally{file.value='';file.disabled=false;modeSelect.disabled=false;locked(false);}});
-   attachArea.append(attachmentInfo,file,el('p',{class:'muted'},'Bepul paket: envelope.json. Pullik paket: maxfiy registration JSON (faqat Owner Center orqali, GitHub’ga emas). Pullik nashr serverda faollashtirilishi kerak.'));
+   attachArea.append(attachmentInfo,file,el('p',{class:'muted'},'Android: sign-android-apk.mjs orqali yaratilgan imzolangan JSON; APK alohida GitHub Releases’da. Windows bepul paket: envelope.json. Pullik paket: maxfiy registration JSON (faqat Owner Center orqali, GitHub’ga emas). Pullik nashr serverda faollashtirilishi kerak.'));
    panels[1].append(el('label',{},'Tarqatish turi',modeSelect),attachArea,externalArea,el('p',{class:'muted'},zeroCost?'Zero-cost faol: ichki paket saqlash xizmati bloklangan.':'Ichki imzolangan paketlar uchun avvalgi katalog vositasi mavjud.'));
    const media=mediaEditor(readMedia(record),()=>{dirty=true;if(stage===3)review();});panels[2].append(media.root);
    const preview=el('div',{class:'publisherPreview'}),checks=el('div',{class:'publisherChecks'});
@@ -236,6 +262,7 @@ export async function publisher(go){
    for(const n of Object.values(input))n.addEventListener('input',review);
    async function persist(stage){
      const currentStep=panels.findIndex(x=>!x.hidden);
+     checkImport();
      const payload=productPayload(values(),base,mode,attachment,stage);if(stage!=='hidden')payload.media=media.value();
      if(stage==='live'&&!latest)throw Error('Avval qoralama yarating.');
      if(stage==='live'&&mode==='package'&&zeroCost)throw Error('Zero-cost rejimida ichki paket nashri bloklangan.');

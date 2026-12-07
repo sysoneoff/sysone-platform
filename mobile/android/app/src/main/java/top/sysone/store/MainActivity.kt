@@ -227,7 +227,14 @@ class MainActivity:Activity(){
                     val pkg=p.getString("packageName")
                     val installed=try{packageManager.getPackageInfo(pkg,0).longVersionCode}catch(e:PackageManager.NameNotFoundException){null}
                     val launch=packageManager.getLaunchIntentForPackage(pkg)
-                    if(installed!=null&&installed>=code&&launch!=null)list.addView(button("Ochish →"){startActivity(launch)})
+                    if(installed!=null&&installed>=code&&launch!=null)list.addView(button("Ochish →"){work{
+                        val pin=JSONObject(assets.open("product-key.json").bufferedReader().use{it.readText()})
+                        val a=verifyEnvelope(Api.call("mobile/distribution/$id"),pin,id,code)
+                        val actual=packageManager.getPackageInfo(pkg,PackageManager.GET_SIGNING_CERTIFICATES)
+                        val signers=actual.signingInfo?.apkContentsSigners?:error("Missing signer")
+                        require(a.pkg==pkg&&signers.size==1&&hex(digest(signers[0].toByteArray()))==a.cert&&actual.longVersionCode>=a.code)
+                        runOnUiThread{if(!isDestroyed)startActivity(launch)}
+                    }})
                     if(installed==null||installed<code)list.addView(primary(if(installed==null)"O‘rnatish / tekshirish" else "Yangilash"){startInstall(id,code)})
                     if(installed==null)list.addView(text("Android paket ko‘rinishi cheklangan bo‘lishi mumkin.",11f,muted))
                 }
@@ -255,6 +262,7 @@ class MainActivity:Activity(){
             require(info.packageName==apk.pkg&&info.longVersionCode==apk.code&&info.versionName==apk.version&&signers.size==1&&hex(digest(signers[0].toByteArray()))==apk.cert)
             // Recheck live entitlement and same signed release before handing off to the OS.
             val current=verifyEnvelope(Api.call("mobile/distribution/$id"),pin,id,code);require(current==apk)
+            if(pauseRequested||Thread.currentThread().isInterrupted)throw Paused()
             val installer=packageManager.packageInstaller
             val params=PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply{setAppPackageName(apk.pkg);setSize(apk.size);if(Build.VERSION.SDK_INT>=31)setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)}
             val sid=installer.createSession(params)
@@ -263,6 +271,7 @@ class MainActivity:Activity(){
                     session.openWrite("base.apk",0,apk.size).use{out->file.inputStream().use{it.copyTo(out)};session.fsync(out)}
                     val flags=PendingIntent.FLAG_UPDATE_CURRENT or (if(Build.VERSION.SDK_INT>=31)PendingIntent.FLAG_MUTABLE else 0)
                     val callback=PendingIntent.getActivity(this,sid,Intent(this,InstallResultActivity::class.java).setAction("top.sysone.store.INSTALL_RESULT"),flags)
+                    if(pauseRequested||Thread.currentThread().isInterrupted)throw Paused()
                     session.commit(callback.intentSender)
                 }
                 message("Android tasdiqlashi kutilmoqda.")
