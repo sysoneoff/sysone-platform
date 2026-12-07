@@ -58,7 +58,10 @@ private object Api {
         } finally { c.disconnect() }
     }
 }
-private data class Apk(val product:String,val pkg:String,val code:Long,val version:String,val min:Int,val size:Long,val hash:String,val cert:String,val url:String)
+private data class Encryption(val size:Long,val hash:String,val commitment:String)
+private data class Apk(val product:String,val pkg:String,val code:Long,val version:String,val min:Int,val size:Long,val hash:String,val cert:String,val url:String,val manifestDigest:String,val encryption:Encryption?){
+    fun transport()=encryption?.let{copy(size=it.size,hash=it.hash,encryption=null)}?:this
+}
 private fun verifyEnvelope(envelope:JSONObject,pin:JSONObject,product:String,code:Long):Apk {
     require(envelope.keys().asSequence().toSet()==setOf("manifest","signature"))
     val manifest=envelope.getString("manifest");val signature=envelope.getString("signature")
@@ -68,14 +71,21 @@ private fun verifyEnvelope(envelope:JSONObject,pin:JSONObject,product:String,cod
     require((pub as java.security.interfaces.RSAPublicKey).modulus.bitLength()>=2048)
     require(Signature.getInstance("SHA256withRSA").run { initVerify(pub);update(bytes);verify(un64(signature)) })
     val m=JSONObject(String(bytes,Charsets.UTF_8))
-    require(m.keys().asSequence().toSet()==setOf("schema","runtime","product","packageName","versionCode","versionName","minSdk","bytes","sha256","certificateSha256","repository","tag","asset"))
+    val fields=setOf("schema","runtime","product","packageName","versionCode","versionName","minSdk","bytes","sha256","certificateSha256","repository","tag","asset")
+    require(m.keys().asSequence().toSet()==if(m.has("encryption"))fields+"encryption" else fields)
+    val e=if(m.has("encryption")){
+        val enc=m.getJSONObject("encryption")
+        require(enc.keys().asSequence().toSet()==setOf("algorithm","cipherBytes","cipherSha256","keyCommitment")&&enc.getString("algorithm")=="A256CBC-HS512")
+        Encryption(enc.getLong("cipherBytes"),enc.getString("cipherSha256"),enc.getString("keyCommitment"))
+    }else null
     require(m.getInt("schema")==1&&m.getString("runtime")=="android.apk/1"&&m.getString("product")==product&&m.getLong("versionCode")==code)
     val repo=m.getString("repository");val tag=m.getString("tag");val asset=m.getString("asset")
     val safe=Regex("[A-Za-z0-9][A-Za-z0-9_.-]{0,95}")
     require(repo.matches(Regex("[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}"))&&!repo.endsWith("."))
-    require(tag.matches(safe)&&!tag.endsWith(".")&&asset.matches(safe)&&asset.endsWith(".apk"))
-    val apk=Apk(product,m.getString("packageName"),code,m.getString("versionName"),m.getInt("minSdk"),m.getLong("bytes"),m.getString("sha256"),m.getString("certificateSha256"),"https://github.com/$repo/releases/download/$tag/$asset")
+    require(tag.matches(safe)&&!tag.endsWith(".")&&asset.matches(safe)&&asset.endsWith(if(e==null)".apk" else ".soapk"))
+    val apk=Apk(product,m.getString("packageName"),code,m.getString("versionName"),m.getInt("minSdk"),m.getLong("bytes"),m.getString("sha256"),m.getString("certificateSha256"),"https://github.com/$repo/releases/download/$tag/$asset",hex(digest(bytes)),e)
     require(apk.pkg.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+"))&&apk.code in 1L..2100000000L&&apk.min in 28..Build.VERSION.SDK_INT&&apk.size in 1L..1073741824L&&apk.hash.matches(Regex("[a-f0-9]{64}"))&&apk.cert.matches(Regex("[a-f0-9]{64}")))
+    if(e!=null)require(e.size==16L+16L*(apk.size/16+1)+32L&&e.hash.matches(Regex("[a-f0-9]{64}"))&&e.hash!=apk.hash&&e.commitment.matches(Regex("[a-f0-9]{64}")))
     return apk
 }
 private class Paused:Exception()
@@ -166,11 +176,11 @@ private object Transfers {
     }
     fun file(c:android.content.Context,a:String,apk:Apk):File {
         val dir=File(c.filesDir,"transfers/"+key(a));check(dir.isDirectory||dir.mkdirs())
-        return File(dir,apk.hash+".apk")
+        return File(dir,apk.transport().hash+if(apk.encryption==null)".apk" else ".soapk")
     }
     fun clearFiles(c:android.content.Context,a:String){
         require(!running)
-        File(c.filesDir,"transfers/"+key(a)).listFiles()?.filter{it.name.matches(Regex("[a-f0-9]{64}\\.apk"))}?.forEach{it.delete()}
+        File(c.filesDir,"transfers/"+key(a)).listFiles()?.filter{it.name.matches(Regex("[a-f0-9]{64}\\.(apk|soapk)"))}?.forEach{it.delete()}
         write(c,a,rows(c,a).map{if(it.state=="ready")it.copy(state="paused") else it})
     }
     @Synchronized fun claim():Boolean {if(running)return false;running=true;return true}
@@ -193,6 +203,46 @@ private fun verifyFile(file:File,apk:Apk){
     file.inputStream().use{input->val b=ByteArray(65536);while(true){if(Thread.currentThread().isInterrupted)throw Paused();val n=input.read(b);if(n<0)break;sha.update(b,0,n)}}
     require(hex(sha.digest())==apk.hash)
 }
+
+// The wire object is authenticated before plaintext is emitted. Both passes are
+// bounded; neither the full APK nor the full ciphertext is loaded in memory.
+private fun decryptPaid(c:android.content.Context,a:String,t:Transfer,apk:Apk,wire:File,destination:File){
+    val e=apk.encryption?:error("Encryption required")
+    require(signedApk(c,a,t)==apk)
+    val r=Api.call("mobile/distribution-key/"+t.id,obj("digest" to apk.manifestDigest))
+    require(r.getString("account")==a&&r.getString("digest")==apk.manifestDigest)
+    val keyText=r.getString("contentKey")
+    require(keyText.matches(Regex("[a-f0-9]{128}")))
+    val key=ByteArray(64){keyText.substring(it*2,it*2+2).toInt(16).toByte()}
+    r.remove("contentKey")
+    try{
+        require(hex(digest(key))==e.commitment)
+        verifyFile(wire,apk.transport())
+        val aad=("sysone-distribution-v1:"+apk.hash).toByteArray(Charsets.US_ASCII)
+        val al=java.nio.ByteBuffer.allocate(8).putLong(aad.size.toLong()*8).array()
+        java.io.RandomAccessFile(wire,"r").use{input->
+            require(input.length()==e.size)
+            val iv=ByteArray(16);input.readFully(iv)
+            val mac=javax.crypto.Mac.getInstance("HmacSHA512")
+            mac.init(javax.crypto.spec.SecretKeySpec(key,0,32,"HmacSHA512"));mac.update(aad);mac.update(iv)
+            val b=ByteArray(65536);var left=e.size-48
+            while(left>0){if(Thread.currentThread().isInterrupted)throw Paused();val n=minOf(left,b.size.toLong()).toInt();input.readFully(b,0,n);mac.update(b,0,n);left-=n}
+            val tag=ByteArray(32);input.readFully(tag)
+            require(MessageDigest.isEqual(tag,mac.doFinal(al).copyOf(32)))
+            input.seek(16);left=e.size-48
+            val cipher=javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding")
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE,javax.crypto.spec.SecretKeySpec(key,32,32,"AES"),javax.crypto.spec.IvParameterSpec(iv))
+            val sha=MessageDigest.getInstance("SHA-256");var count=0L
+            FileOutputStream(destination).use{out->
+                fun emit(data:ByteArray?){if(data!=null){count+=data.size;require(count<=apk.size);sha.update(data);out.write(data)}}
+                while(left>0){if(Thread.currentThread().isInterrupted)throw Paused();val n=minOf(left,b.size.toLong()).toInt();input.readFully(b,0,n);emit(cipher.update(b,0,n));left-=n}
+                emit(cipher.doFinal());out.fd.sync()
+            }
+            require(count==apk.size&&hex(sha.digest())==apk.hash)
+        }
+    }finally{key.fill(0)}
+}
+
 class TransferService:android.app.Service(){
     private val executor=Executors.newSingleThreadExecutor()
     @Volatile private var stopping=false
@@ -223,17 +273,18 @@ class TransferService:android.app.Service(){
                     Transfers.current=t.id;Transfers.percent=0
                     try{
                         val apk=signedApk(this,a,t);val file=Transfers.file(this,a,apk)
-                        val remaining=maxOf(0L,apk.size-file.length())
+                        val transport=apk.transport()
+                        val remaining=maxOf(0L,transport.size-file.length())
                         val directory=file.parentFile!!
                         val retained=directory.listFiles()?.sumOf{it.length()}?:0L
                         require(retained+remaining<=4L*1024*1024*1024&&directory.usableSpace>remaining+64L*1024*1024)
                         var previous=-1
-                        download(apk,file,{stopping||Transfers.account!=a}){n->
-                            val p=(n*100/apk.size).toInt();Transfers.percent=p
+                        download(transport,file,{stopping||Transfers.account!=a}){n->
+                            val p=(n*100/transport.size).toInt();Transfers.percent=p
                             if(p!=previous&&!stopping){previous=p;nm.notify(900,notification(t.id+" · "+p+"%",p))}
                         }
                         if(stopping||Transfers.account!=a)throw Paused()
-                        verifyArchive(this,file,apk)
+                        if(apk.encryption==null)verifyArchive(this,file,apk)
                         require(signedApk(this,a,t)==apk)
                         if(stopping||Transfers.account!=a)throw Paused()
                         Transfers.state(this,a,t,"ready")
@@ -282,6 +333,7 @@ class MainActivity:Activity(){
         background=android.graphics.drawable.GradientDrawable().apply{setColor(Color.rgb(41,47,57));cornerRadius=dp(12).toFloat();setStroke(dp(1),Color.rgb(85,94,110))}
     }
     override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
+        cacheDir.listFiles()?.filter{it.name.startsWith("sysone-paid-install-")&&it.name.endsWith(".apk")}?.forEach{it.delete()}
         val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(12),dp(20),dp(8));setBackgroundColor(Color.rgb(12,14,18))}
         root.setOnApplyWindowInsetsListener{v,i->
             if(Build.VERSION.SDK_INT>=30){val s=i.getInsets(android.view.WindowInsets.Type.systemBars());v.setPadding(dp(20)+s.left,dp(12)+s.top,dp(20)+s.right,dp(8)+s.bottom)}
@@ -350,7 +402,7 @@ class MainActivity:Activity(){
         list.addView(button("Kirishni tasdiqlash"){redeem()})
         list.addView(button("Chiqish"){if(Transfers.running){message("Avval yuklamalarni pauza qiling.");return@button};work{try{Api.call("auth/logout",JSONObject())}finally{Api.clear();Transfers.account=null;request=null;verifier=null};message("Hisobdan chiqildi.")}})
         list.addView(button("SysOne Bucks"){work{val r=Api.call("wallet");message("SB · "+r.getLong("paid")+" asosiy + "+r.getLong("bonus")+" bonus")}})
-        list.addView(button("Sozlamalar"){android.app.AlertDialog.Builder(this).setTitle("Sozlamalar").setMessage("Android QA · 0.3.0\nBepul mahsulotlar. O‘rnatish ruxsati Android orqali boshqariladi.").setPositiveButton("Yopish",null).setNeutralButton("O‘rnatish ruxsati"){_,_->startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")))}.show()})
+        list.addView(button("Sozlamalar"){android.app.AlertDialog.Builder(this).setTitle("Sozlamalar").setMessage("Android QA · 0.4.0\nBepul va himoyalangan mahsulotlar. O‘rnatish ruxsati Android orqali boshqariladi.").setPositiveButton("Yopish",null).setNeutralButton("O‘rnatish ruxsati"){_,_->startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")))}.show()})
         work{val me=Api.call("me").optJSONObject("profile");message(me?.optString("name")?: "Mehmon · hisobga kiring")}
     }
     private fun work(block:()->Unit){if(busy)return;busy=true;jobs.execute{
@@ -387,8 +439,11 @@ class MainActivity:Activity(){
             list.addView(button("Yangilash"){work{refresh(0)}})
             for(i in 0 until items.length()){
                 val p=items.getJSONObject(i);val id=p.getString("product");val rev=p.getInt("revision");val code=p.getLong("versionCode")
-                list.addView(text(p.getString("name"),23f));list.addView(text(p.getString("about"),14f,muted));list.addView(text("Bepul · "+p.getString("versionName")+" · "+String.format(java.util.Locale.US,"%.1f MiB",p.getLong("bytes")/1048576.0),13f,muted))
-                if(section=="store")list.addView(button("Bepul olish →"){work{Api.call("purchases",obj("product" to id,"revision" to rev,"key" to UUID.randomUUID().toString()));message("Kutubxonaga qo‘shildi.")}})
+                list.addView(text(p.getString("name"),23f));list.addView(text(p.getString("about"),14f,muted));val price=p.getLong("price");list.addView(text((if(price==0L)"Bepul" else "$price SB")+" · "+p.getString("versionName")+" · "+String.format(java.util.Locale.US,"%.1f MiB",p.getLong("bytes")/1048576.0),13f,muted))
+                if(section=="store")list.addView(button(if(price==0L)"Bepul olish →" else "Sotib olish · $price SB"){
+                    val acquire={work{Api.call("purchases",obj("product" to id,"revision" to rev,"key" to UUID.randomUUID().toString()));message("Kutubxonaga qo‘shildi.")}}
+                    if(price==0L)acquire() else android.app.AlertDialog.Builder(this).setTitle("Xaridni tasdiqlash").setMessage(p.getString("name")+" · $price SB").setNegativeButton("Bekor qilish",null).setPositiveButton("Sotib olish"){_,_->acquire()}.show()
+                })
                 else{
                     val pkg=p.getString("packageName")
                     val installed=try{packageManager.getPackageInfo(pkg,0).longVersionCode}catch(e:PackageManager.NameNotFoundException){null}
@@ -423,8 +478,15 @@ class MainActivity:Activity(){
     private fun install(a:String,t:Transfer){
         require(!Transfers.running&&visible&&packageManager.canRequestPackageInstalls())
         val apk=signedApk(this,a,t)
-        val file=Transfers.file(this,a,apk)
-        try{verifyFile(file,apk);verifyArchive(this,file,apk)}catch(e:Exception){if(e !is Paused){file.delete();Transfers.state(this,a,t,"error")};throw e}
+        val retained=Transfers.file(this,a,apk)
+        // A decrypted paid APK exists only in app-private temporary storage
+        // during an explicitly requested foreground install.
+        val temporary=apk.encryption!=null
+        if(temporary)require(cacheDir.usableSpace>apk.size+64L*1024*1024)
+        val file=if(temporary)File.createTempFile("sysone-paid-install-", ".apk",cacheDir) else retained
+        try{
+        if(temporary)decryptPaid(this,a,t,apk,retained,file)
+        try{verifyFile(file,apk);verifyArchive(this,file,apk)}catch(e:Exception){if(e !is Paused){retained.delete();Transfers.state(this,a,t,"error")};throw e}
         require(signedApk(this,a,t)==apk&&visible&&!Thread.currentThread().isInterrupted)
         val installer=packageManager.packageInstaller
         val params=PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply{setAppPackageName(apk.pkg);setSize(apk.size);if(Build.VERSION.SDK_INT>=31)setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)}
@@ -438,8 +500,9 @@ class MainActivity:Activity(){
                 session.commit(callback.intentSender)
             }
         }catch(e:Exception){installer.abandonSession(sid);throw e}
-        Transfers.state(this,a,t,"submitted");file.delete()
+        Transfers.state(this,a,t,"submitted");retained.delete()
         message("Android tasdiqlashi kutilmoqda.")
+        }finally{if(temporary)file.delete()}
     }
     override fun onDestroy(){handler.removeCallbacks(ticker);jobs.shutdownNow();super.onDestroy()}
 }
