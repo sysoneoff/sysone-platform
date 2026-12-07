@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {confirmationForm,confirmationPage,validConfirmationPost,confirmationOrigin,confirmationPath} from '../../tools/platform/desktop-confirmation-page.mjs';
+test('desktop confirmation form preserves same-origin POST and permits only hashed CSS',async()=>{
+ const r=confirmationForm('a'.repeat(32),'<script>alert(1)</script>');
+ const html=await r.text();
+ assert.equal(r.headers.get('referrer-policy'),'same-origin');
+ assert.match(r.headers.get('cache-control'),/no-store/);
+ assert.match(html,/method="post" action="\/api\/auth\/desktop\/confirm"/);
+ assert.match(html,/name="request" value="a{32}"/);
+ assert.match(html,/&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+ assert.doesNotMatch(html,/<script[ >]/);
+ const css=html.match(/<style>([\s\S]*?)<\/style>/)[1];
+ const csp=r.headers.get('content-security-policy');
+ assert.ok(csp.includes("style-src 'sha256-"+createHash('sha256').update(css).digest('base64')+"'"));
+ assert.match(csp,/default-src 'none'/);assert.match(csp,/form-action 'self'/);assert.match(csp,/frame-ancestors 'none'/);
+ assert.doesNotMatch(csp,/unsafe-inline|unsafe-eval|script-src/);
+ assert.equal(confirmationPage('Ruxsat yo‘q','<p>Retry</p>',403).status,403);
+});
+test('desktop confirmation POST rejects opaque, missing and cross-site origins without relaxing CSRF',()=>{
+ const url=confirmationOrigin+confirmationPath;
+ const headers={origin:confirmationOrigin,'sec-fetch-site':'same-origin','content-type':'application/x-www-form-urlencoded; charset=UTF-8'};
+ const req=(patch={},destination=url)=>new Request(destination,{method:'POST',headers:{...headers,...patch},body:'request=fixture&code=AAAAAAAA'});
+ assert.equal(validConfirmationPost(req()),true);
+ for(const patch of [{origin:'null'},{origin:''},{origin:'https://evil.invalid'},{'sec-fetch-site':'cross-site'},{'sec-fetch-site':'same-site'},{'content-type':'application/json'},{'content-type':'application/x-www-form-urlencoded-malicious'}])assert.equal(validConfirmationPost(req(patch)),false);
+ assert.equal(validConfirmationPost(new Request(url,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'}})),false);
+ assert.equal(validConfirmationPost(req({},'https://evil.invalid'+confirmationPath)),false);
+ assert.equal(validConfirmationPost(req({},confirmationOrigin+'/other')),false);
+});
