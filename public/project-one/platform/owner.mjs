@@ -363,6 +363,12 @@ export async function owner(go, params = {}) {
     return el('section',{class:'sectionArticle'},el('h2',{},'Payment Center'),
       el('p',{class:'muted'},data.mode==='sandbox'?'CLICK sandbox · sinov summalari, haqiqiy tushum emas':data.mode==='live'?'CLICK · Haqiqiy merchant rejimi':'Real to‘lovlar o‘chiq'),
       btn('Yangilash',()=>go('owner',{section:'billing'})),
+      el('h3',{},'CLICK · Merchant tayyorligi'),
+      data.readiness?el('div',{},
+        el('p',{class:'muted'},'Konfiguratsiya auditi. CLICK serverida tasdiqlash bajarilmagan.'),
+        list(Object.entries(data.readiness.checks).map(([code,ok])=>item(({liveMode:'Live rejim',liveEnabled:'Live ruxsati',contractAttested:'Shartnoma tasdig‘i (operator)',notSandbox:'Sandbox belgisi o‘chiq',serviceConfigured:'Service ID',merchantConfigured:'Merchant ID',userConfigured:'Merchant User ID',secretConfigured:'Maxfiy kalit'})[code]||code,ok?'Bajarilgan':'Bajarilmagan'))),
+        list([item('Sandbox buyurtmalari',data.readiness.sandboxOrdersPresent?'Mavjud · live uchun alohida baza kerak':'Aniqlanmadi'),item('Bucks paketlari',data.readiness.enabledOfferPresent?'Faol paket mavjud':'Faol paket yo‘q')])
+      ):empty('Merchant konfiguratsiyasi haqida ma’lumot yo‘q'),
       el('h3',{},'To‘lovlar holati'),list(data.totals.length?data.totals.map(t=>item(labels[t.state]||t.state,money(t.count)+' ta · '+money(t.uzs)+' UZS · '+money(t.sb)+' SB')):empty('To‘lovlar yo‘q')),
       el('h3',{},'Mahalliy to‘lov auditi'),
       el('p',{class:'muted'},data.reconciliation?'Tekshirildi: '+money(data.reconciliation.checked)+' ta · CLICK bilan solishtirish bajarilmagan':'Audit ma’lumoti mavjud emas'),

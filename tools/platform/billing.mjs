@@ -254,8 +254,23 @@ async function boundedMerchantJSON(r){
 }
 // Candidate live adapter: exact production origin, independent merchant lookup,
 // explicit operator opt-in, and no fallback to sandbox. No merchant data logged.
+// Structural configuration checks only; never disclose credential values.
+export function clickReadiness(env){
+ const numeric=v=>typeof v==='string'&&/^\d{1,18}$/.test(v);
+ const checks={
+  liveMode:env.SYSONE_CLICK_MODE==='live',
+  liveEnabled:env.SYSONE_CLICK_LIVE_ENABLED==='1',
+  contractAttested:env.SYSONE_CLICK_CONTRACT_VERIFIED==='1',
+  notSandbox:env.SYSONE_CLICK_ISOLATED_SANDBOX!=='1',
+  serviceConfigured:numeric(env.SYSONE_CLICK_SERVICE),
+  merchantConfigured:numeric(env.SYSONE_CLICK_MERCHANT),
+  userConfigured:numeric(env.SYSONE_CLICK_USER),
+  secretConfigured:typeof env.SYSONE_CLICK_SECRET==='string'&&env.SYSONE_CLICK_SECRET.length>=16
+ };
+ return {checks,configured:Object.values(checks).every(Boolean),providerVerified:false};
+}
 export function liveClick(env){
- if(env.SYSONE_CLICK_MODE!=='live'||env.SYSONE_CLICK_LIVE_ENABLED!=='1'||env.SYSONE_CLICK_CONTRACT_VERIFIED!=='1'||env.SYSONE_CLICK_ISOLATED_SANDBOX==='1'||!/^\d{1,18}$/.test(env.SYSONE_CLICK_SERVICE||'')||!/^\d{1,18}$/.test(env.SYSONE_CLICK_MERCHANT||'')||!/^\d{1,18}$/.test(env.SYSONE_CLICK_USER||'')||typeof env.SYSONE_CLICK_SECRET!=='string'||env.SYSONE_CLICK_SECRET.length<16)return null;
+ if(!clickReadiness(env).configured)return null;
  const serviceId=env.SYSONE_CLICK_SERVICE,merchantId=env.SYSONE_CLICK_MERCHANT,secret=env.SYSONE_CLICK_SECRET;
  return {mode:'live',serviceId,merchantId,secret,confirm:async(v,order)=>{
   if(!/^\d{1,18}$/.test(v.click_paydoc_id)||!liveOrder(order.id))return false;
@@ -283,6 +298,11 @@ export async function billing(c) {
     const offset=number(Number(c.url.searchParams.get('offset')||0),0,1000000);
     return {
       mode:clickMode(config),
+      readiness:config.clickReadiness?{
+        ...config.clickReadiness,
+        sandboxOrdersPresent:!!await db.first("SELECT 1 AS present FROM so_topups WHERE id NOT LIKE 'live-%' LIMIT 1"),
+        enabledOfferPresent:!!await db.first("SELECT 1 AS present FROM so_topup_offers WHERE enabled=1 LIMIT 1")
+      }:null,
       reconciliation:await paymentReconciliation(db,offset),
       offers:await db.all('SELECT id,uzs,sb,enabled FROM so_topup_offers ORDER BY uzs LIMIT 100'),
       totals:await db.all("SELECT state,COUNT(*) AS count,COALESCE(SUM(uzs),0) AS uzs,COALESCE(SUM(sb),0) AS sb FROM (SELECT "+topupProjection+" FROM so_topups) GROUP BY state"),

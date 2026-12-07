@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {liveClick,sandboxClick,clickCheckout,clickMode,merchantStatusMatches} from '../../tools/platform/billing.mjs';
+import {liveClick,sandboxClick,clickCheckout,clickMode,merchantStatusMatches,clickReadiness} from '../../tools/platform/billing.mjs';
 test('live CLICK is explicit and pinned; sandbox requires an isolated deployment',()=>{
  const env={SYSONE_CLICK_MODE:'live',SYSONE_CLICK_SERVICE:'12',SYSONE_CLICK_MERCHANT:'34',SYSONE_CLICK_USER:'56',SYSONE_CLICK_SECRET:'fixture-only-secret'};
  assert.equal(liveClick(env),null);assert.equal(clickMode({}), 'disabled');
@@ -21,4 +21,17 @@ test('Merchant confirmation rejects coercion, mismatched identities and malforme
  assert.equal(merchantStatusMatches({...good,payment_status:'2',payment_id:'123',amount:1000},v,order),true);
  for(const patch of [{payment_status:[2]},{payment_status:'02'},{error_code:'0'},{amount:[1000]},{amount:'1e3'},{amount:' 1000'},{amount:999},{payment_id:[123]},{payment_id:'124'},{merchant_trans_id:'other'},{merchant_trans_id:[order.id]}])assert.equal(merchantStatusMatches({...good,...patch},v,order),false);
  assert.equal(merchantStatusMatches(null,v,order),false);
+});
+
+test('Merchant readiness is structural, redacts all credentials and shares the live gate',()=>{
+ const env={SYSONE_CLICK_MODE:'live',SYSONE_CLICK_LIVE_ENABLED:'1',SYSONE_CLICK_CONTRACT_VERIFIED:'1',SYSONE_CLICK_SERVICE:'123456789012',SYSONE_CLICK_MERCHANT:'234567890123',SYSONE_CLICK_USER:'345678901234',SYSONE_CLICK_SECRET:'fixture-readiness-secret'};
+ const good=clickReadiness(env);
+ assert.equal(good.configured,true);assert.equal(good.providerVerified,false);
+ assert.ok(Object.values(good.checks).every(v=>v===true));
+ for(const k of ['SYSONE_CLICK_SERVICE','SYSONE_CLICK_MERCHANT','SYSONE_CLICK_USER','SYSONE_CLICK_SECRET'])assert.ok(!JSON.stringify(good).includes(env[k]));
+ for(const patch of [{SYSONE_CLICK_MODE:'sandbox'},{SYSONE_CLICK_ISOLATED_SANDBOX:'1'},{SYSONE_CLICK_LIVE_ENABLED:'0'},{SYSONE_CLICK_CONTRACT_VERIFIED:'0'},{SYSONE_CLICK_SERVICE:123},{SYSONE_CLICK_MERCHANT:['123']},{SYSONE_CLICK_USER:'bad'},{SYSONE_CLICK_SECRET:'short'}]){
+  assert.equal(clickReadiness({...env,...patch}).configured,false);
+  assert.equal(liveClick({...env,...patch}),null);
+ }
+ assert.equal(clickReadiness({}).configured,false);
 });
