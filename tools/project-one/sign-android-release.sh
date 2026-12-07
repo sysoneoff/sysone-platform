@@ -14,7 +14,7 @@ OUT=$(realpath -m "$4")
 KEYDIR="$HOME/.sysone-secrets/android-release"
 KEY="$KEYDIR/sysone-store.p12"
 PIN="$KEYDIR/certificate.sha256"
-SDK="ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}"
+SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
 BT="$SDK/build-tools/35.0.0"
 test -x "$BT/apksigner" || { echo "Install Android SDK build-tools 35.0.0 first."; exit 2; }
 test -x "$BT/zipalign"
@@ -24,8 +24,8 @@ command -v openssl >/dev/null
 node tools/project-one/verify-release-candidate.mjs android-unsigned "$SRC" "$COMMIT" "$VERSION"
 test ! -e "$OUT"
 mkdir -p "$KEYDIR"
-chmod 700 "$KEYDIR"
 [[ ! -L "$KEYDIR" && ! -L "$KEY" && ! -L "$PIN" ]]
+chmod 700 "$KEYDIR"
 if [[ ! -e "$KEY" ]]; then
   test ! -e "$PIN"
   echo "Creating permanent Android signing key. Keep a secure offline backup and remember its password."
