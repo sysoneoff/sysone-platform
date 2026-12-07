@@ -22,6 +22,7 @@ import {
   limit,
   choice,
 } from './common.mjs';
+import {androidPaidReady} from './android-distribution.mjs';
 import {paidDistributionReady} from './catalog.mjs';
 export function charge(user, amount, kind, ref) {
   // Derive allocation inside the same write transaction as the order.
@@ -150,7 +151,7 @@ export async function commerce(c) {
         );
         if (!quote) fail(409, 'quote_changed');
         const price = quote.price;
-        if(quote.runtime==='android.apk/1'&&(!c.config.androidDistribution||price!==0))fail(409,'android_free_only');
+        if(quote.runtime==='android.apk/1'){if(!c.config.androidDistribution)fail(503,'android_distribution_disabled');if(price>0)await androidPaidReady(db,c.config,p,quote.package_digest,price);}
         if(price>0&&quote.runtime==='windows.exe/1')await paidDistributionReady(db,c.config,p,quote.package_digest,price);
         await db.batch([
           guard(

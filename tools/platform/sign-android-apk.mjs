@@ -14,6 +14,13 @@ const manifest=field=>run(process.env.APKANALYZER||'apkanalyzer',['manifest',fie
 const sha=createHash('sha256');for await(const bytes of createReadStream(apk))sha.update(bytes);
 const m={schema:1,runtime:'android.apk/1',product,packageName:manifest('application-id'),versionCode:Number(manifest('version-code')),versionName:manifest('version-name'),minSdk:Number(manifest('min-sdk')),bytes:before.size,sha256:sha.digest('hex'),certificateSha256:certs[0][1].toLowerCase(),repository,tag,asset:path.basename(apk)};
 const after=lstatSync(apk);if(before.size!==after.size||before.mtimeMs!==after.mtimeMs||before.ino!==after.ino)throw Error('APK changed during inspection');
-const envelope=signAndroid(m,readFileSync(privateKey));const verified=verifyAndroid(envelope,{packageKey:JSON.parse(readFileSync(publicKey,'utf8'))});
-writeFileSync(output,JSON.stringify(envelope,null,2)+'\n',{flag:'wx',mode:0o600});
-console.log(JSON.stringify({product,versionCode:m.versionCode,digest:verified.digest,bytes:m.bytes},null,2));
+const key=paid?randomBytes(64):null;
+try{
+ if(key){
+  m.asset=path.basename(rest[1]);m.encryption=encryptAndroidFile(apk,rest[1],m.sha256,m.bytes,key);
+ }
+ const envelope=signAndroid(m,readFileSync(privateKey));const verified=verifyAndroid(envelope,{packageKey:JSON.parse(readFileSync(publicKey,'utf8'))});
+ if(key)writeFileSync(rest[2],JSON.stringify({digest:verified.digest,contentKey:key.toString('hex')})+'\n',{flag:'wx',mode:0o600});
+ writeFileSync(output,JSON.stringify(envelope,null,2)+'\n',{flag:'wx',mode:0o600});
+ console.log(JSON.stringify({product,versionCode:m.versionCode,digest:verified.digest,bytes:m.bytes,encrypted:paid},null,2));
+}finally{key?.fill(0);}

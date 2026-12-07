@@ -19,3 +19,40 @@ test('Android routes fail closed while disabled, and reject unauthenticated down
  for(const path of ['mobile/catalog','owner/android-package','mobile/distribution/android-fixture'])await assert.rejects(()=>androidDistribution({path,method:'GET',config:{}}),/android_distribution_disabled/);
  await assert.rejects(()=>androidDistribution({path:'mobile/distribution/android-fixture',method:'GET',config}),/login|auth|session|required/i);
 });
+
+test('paid Android descriptors cannot point to raw APK; independent paid flag defaults off',async()=>{
+ const {androidPaidEnabled,androidPaidReady}=await import('../../tools/platform/android-distribution.mjs');
+ const {encryptPart,keyCommitment,wrapContentKey}=await import('../../tools/platform/encrypted-distribution.mjs');
+ const {randomBytes}=await import('node:crypto');
+ const key=randomBytes(64),part=encryptPart(Buffer.alloc(100,7),key).chunk;
+ const paid={...m,sha256:part.sha256,asset:'Fixture.soapk',encryption:{algorithm:'A256CBC-HS512',cipherBytes:part.cipherBytes,cipherSha256:part.cipherSha256,keyCommitment:keyCommitment(key)}};
+ const signed=signAndroid(paid,keys.privateKey.export({format:'pem',type:'pkcs8'})),v=verifyAndroid(signed,config);
+ assert.throws(()=>validateAndroid({...paid,asset:'Fixture.apk'}));
+ assert.throws(()=>validateAndroid({...paid,encryption:{...paid.encryption,cipherBytes:1}}));
+ assert.equal(androidPaidEnabled(config),false);
+ const cfg={...config,androidPaidDistribution:true,distributionKey:'1'.repeat(64)};
+ const wrapped=wrapContentKey(cfg,paid,v.digest,key.toString('hex'));
+ const row={runtime:paid.runtime,version:'1',envelope:JSON.stringify(signed),wrapped_key:wrapped,commitment:paid.encryption.keyCommitment};
+ await assert.rejects(()=>androidPaidReady({first:async()=>row},config,m.product,v.digest,1),/android_paid_disabled/);
+ assert.equal((await androidPaidReady({first:async()=>row},cfg,m.product,v.digest,1)).digest,v.digest);
+ await assert.rejects(()=>androidPaidReady({first:async()=>({...row,wrapped_key:null})},cfg,m.product,v.digest,1),/distribution_key_missing/);
+ await assert.rejects(()=>androidPaidReady({first:async()=>row},cfg,m.product,v.digest,0),/encrypted_distribution_paid_only/);
+});
+test('streamed Android APK ciphertext is compatible with the existing authenticated protocol',async()=>{
+ const {encryptAndroidFile}=await import('../../tools/platform/android-file-crypto.mjs');
+ const {decryptPart}=await import('../../tools/platform/encrypted-distribution.mjs');
+ const {randomBytes,createHash}=await import('node:crypto');
+ const {mkdtempSync,writeFileSync,readFileSync,rmSync,existsSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const dir=mkdtempSync(join(tmpdir(),'android-crypto-')),src=join(dir,'a.apk'),dst=join(dir,'a.soapk'),bad=join(dir,'bad.soapk');
+ try{
+  const raw=randomBytes(1024*1024+31),key=randomBytes(64),sha256=createHash('sha256').update(raw).digest('hex');
+  writeFileSync(src,raw);
+  const meta=encryptAndroidFile(src,dst,sha256,raw.length,key),wire=readFileSync(dst);
+  const chunk={bytes:raw.length,sha256,cipherBytes:meta.cipherBytes,cipherSha256:meta.cipherSha256};
+  assert.deepEqual(decryptPart(wire,chunk,key),raw);
+  assert.throws(()=>decryptPart(wire,chunk,randomBytes(64)));
+  assert.throws(()=>encryptAndroidFile(src,bad,'0'.repeat(64),raw.length,key));assert.equal(existsSync(bad),false);
+  assert.throws(()=>encryptAndroidFile(src,dst,sha256,raw.length,key));assert.deepEqual(readFileSync(dst),wire);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});

@@ -58,6 +58,7 @@ export function configuration(env) {
     distributionKey: env.SYSONE_DISTRIBUTION_KEY,
     encryptedDistribution: env.SYSONE_ENCRYPTED_DISTRIBUTION_ENABLED === '1',
     androidDistribution: env.SYSONE_ANDROID_DISTRIBUTION_ENABLED === '1',
+    androidPaidDistribution: env.SYSONE_ANDROID_PAID_DISTRIBUTION_ENABLED === '1',
     click: sandboxClick(env),
     packageKey: env.SYSONE_PACKAGE_KEY
       ? JSON.parse(env.SYSONE_PACKAGE_KEY)
