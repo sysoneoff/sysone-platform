@@ -1,4 +1,5 @@
 import {el,btn,glyph,sheet} from './ui.mjs';
+import {approvedAndroidRelease} from './android-release.mjs';
 export function releaseInfo(m,now=Math.floor(Date.now()/1000)){
  if(!m||m.schema!==1||m.channel!=='stable'||typeof m.version!=='string'||! /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$/.test(m.version)||typeof m.repository!=='string'||! /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$/.test(m.repository)||m.repository.endsWith('.')||!Number.isSafeInteger(m.bytes)||m.bytes<1||m.bytes>512*1024*1024||typeof m.sha256!=='string'||! /^[a-f0-9]{64}$/.test(m.sha256)||!Number.isSafeInteger(m.issued)||!Number.isSafeInteger(m.expires)||m.issued<1||m.issued>now+300||m.expires<=now||m.expires<=m.issued||m.expires-m.issued>30*86400)throw Error('invalid_release');
  return {version:m.version,bytes:m.bytes,sha256:m.sha256,expires:m.expires,url:'https://github.com/'+m.repository+'/releases/download/launcher-v'+m.version+'/SysOneSetup.exe'};
@@ -28,34 +29,51 @@ export async function availableLauncher(){
  })().finally(()=>pending=null);
  return pending;
 }
-export function launcherDownloadPanel(){
+export function launcherDownloadPanel(options={}){
  const info=el('p',{role:'status',class:'launcherReleaseStatus'},'Reliz tekshirilmoqda…');
  const actions=el('div',{class:'launcherReleaseActions'}),meta=el('p',{class:'downloadReleaseLine'});
- let release=null;
+ let release=null,platform=/Android/i.test(globalThis.navigator?.userAgent||'')?'android':'windows',generation=0;
  function details(){
   sheet('SysOne · Reliz ma’lumotlari',
    el('p',{},info.textContent),
    release?el('p',{},meta.textContent):null,
    el('h3',{},'Tizim talablari va o‘rnatish'),
-   el('p',{},'Windows 10 yoki 11 (x64), Microsoft Edge WebView2 Runtime. Installerni ishga tushiring va SysOne hisobingizga kiring.'),
+   el('p',{},platform==='android'?'Android 9 yoki yangiroq. APK faylni yuklab, tizim ruxsati bilan o‘rnating.':'Windows 10 yoki 11 (x64), Microsoft Edge WebView2 Runtime. Installerni ishga tushiring va SysOne hisobingizga kiring.'),
    release?el('div',{class:'downloadChecksumSlot'},el('h3',{},'SHA-256'),el('code',{},release.sha256)):null,
-   el('h3',{},'SysOne for Android'),
-   el('p',{},'Mobil ilovalar do‘koni. Ishlab chiqish rejasida · APK hali mavjud emas.'),
+   platform==='android'&&release?el('div',{class:'downloadChecksumSlot'},el('h3',{},'APK sertifikati SHA-256'),el('code',{},release.certificateSha256)):null,
    el('h3',{},'SysOne Web'),
    el('p',{},'Brauzerga mos mahsulotlardan hozir foydalanish mumkin.'));
  }
+ const title=el('h2',{class:'downloadCenterTitle'});
+ const windows=btn('Windows',()=>select('windows'),{'aria-pressed':'false'});
+ const android=btn('Android',()=>select('android'),{'aria-pressed':'false'});
+ const tabs=el('div',{class:'launcherReleaseActions','aria-label':'Platforma'},windows,android,typeof options.go==='function'?btn('Web',()=>options.go('home')):null);
  const root=el('section',{class:'launcherDownloadPanel downloadEditorial downloadCentered'},
-  el('div',{class:'downloadHero','aria-label':'Windows Launcher'},
+  el('div',{class:'downloadHero','aria-label':'SysOne Download Center'},
    el('div',{class:'launcherReleaseBrand'},el('img',{src:'../assets/brand/symbol.svg',alt:'',decoding:'async'})),
-   el('h2',{class:'downloadCenterTitle'},'SysOne for Windows'),
+   title,
    el('p',{class:'downloadCenterSubtitle'},'O‘yinlar va dasturlar. Bitta platformada.'),
    actions,meta,
    el('p',{class:'downloadAccess'},'EARLY ACCESS'),
-   info,
+   info,tabs,
    btn('Batafsil ma’lumot',details,{class:'downloadDetailsAction'})));
+ function select(next){platform=next;return load();}
  async function load(){
+  const request=++generation;
+  title.textContent=platform==='android'?'SysOne for Android':'SysOne for Windows';
+  windows.setAttribute('aria-pressed',String(platform==='windows'));android.setAttribute('aria-pressed',String(platform==='android'));
   release=null;info.textContent='Reliz tekshirilmoqda…';info.dataset.status='checking';meta.textContent='';actions.replaceChildren();
+  if(platform==='android'){
+   const r=await approvedAndroidRelease(smallJSON);
+   if(request!==generation)return;
+   if(!r){info.dataset.status='unavailable';info.textContent='Android relizi hali tasdiqlangan ommaviy yuklama sifatida mavjud emas.';actions.append(btn('Qayta tekshirish',load));return;}
+   release=r;meta.textContent='Versiya '+r.version+' · '+(r.bytes/1048576).toFixed(1)+' MiB · Android 9+';
+   actions.append(el('a',{class:'launcherDownloadLink',href:r.url,rel:'noopener noreferrer'},'Android uchun yuklab olish',glyph('right')));
+   info.dataset.status='available';info.textContent='Tasdiqlangan APK. SHA-256 va sertifikat ma’lumotlari batafsil bo‘limda.';
+   return;
+  }
   const r=await availableLauncher();
+  if(request!==generation)return;
   if(!r){info.dataset.status='unavailable';info.textContent='Tasdiqlangan installer mavjud emas yoki relizni tekshirib bo‘lmadi.';actions.append(btn('Qayta tekshirish',()=>{until=0;return load();}));return;}
   release=r;
   meta.textContent='Versiya '+r.version+' · '+(r.bytes/1048576).toFixed(1)+' MiB · Windows x64';
@@ -64,4 +82,4 @@ export function launcherDownloadPanel(){
  }
  load().catch(()=>{});return root;
 }
-export function launcherDownloadButton(options={}){return webDownloadVisible()&&typeof options.go==='function'?btn([glyph('pc'),el('span',{},options.compact?'Download':'Download for Windows')],()=>options.go('windows-download'),{class:'launcherDownloadButton',title:'Windows Launcher',...options.attrs}):null;}
+export function launcherDownloadButton(options={}){return webDownloadVisible()&&typeof options.go==='function'?btn([glyph('pc'),el('span',{},options.compact?'Download':'Download for Windows')],()=>options.go('windows-download'),{class:'launcherDownloadButton',title:'Download Center',...options.attrs}):null;}

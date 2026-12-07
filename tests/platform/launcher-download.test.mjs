@@ -5,9 +5,9 @@ const now=1800000000,m={schema:1,channel:'stable',version:'1.0.4',repository:'sy
 test('bounded release metadata and derived URL',()=>{assert.equal(releaseInfo(m,now).url,'https://github.com/sysoneoff/launcher-releases/releases/download/launcher-v1.0.4/SysOneSetup.exe');for(const patch of [{repository:'evil.example/a/b'},{version:'../x'},{expires:now},{bytes:0},{channel:'test'},{sha256:'bad'}])assert.throws(()=>releaseInfo({...m,...patch},now));});
 
 import {readFileSync} from 'node:fs';
-test('download center keeps Android roadmap separate from verified Windows download',()=>{
+test('download center keeps Android approval separate from verified Windows download',()=>{
  const page=readFileSync(new URL('../../public/project-one/platform/launcher-download.mjs',import.meta.url),'utf8');
- assert.match(page,/SysOne for Android/);assert.match(page,/APK hali mavjud emas/);assert.match(page,/EARLY ACCESS/);assert.match(page,/href:r.url/);assert.doesNotMatch(page,/previewTiles|launcherPreviewInterface/);assert.doesNotMatch(page,/href:[^,]*\.apk/);
+ assert.match(page,/SysOne for Android/);assert.match(page,/approvedAndroidRelease\(smallJSON\)/);assert.match(page,/Android relizi hali tasdiqlangan ommaviy yuklama sifatida mavjud emas/);assert.match(page,/EARLY ACCESS/);assert.match(page,/href:r.url/);assert.doesNotMatch(page,/previewTiles|launcherPreviewInterface/);assert.doesNotMatch(page,/href:[^,]*\.apk/);
 });
 
 test('Download center keeps the action centered in a single screen and moves extended information to a dialog',()=>{
@@ -35,4 +35,13 @@ test('Glass download CTA is scoped to the verified link and disabled in Eco mode
  assert.match(layer,/data-quality=eco[^{}]*\{[^}]*backdrop-filter:none!important/);
  assert.match(layer,/prefers-reduced-transparency:reduce/);
  assert.doesNotMatch(layer,/@keyframes|text-decoration:underline/);
+});
+
+import {ANDROID_CANDIDATE,ANDROID_URL,androidReleaseInfo,approvedAndroidRelease} from '../../public/project-one/platform/android-release.mjs';
+test('Android download rejects absent, altered or unapproved candidate metadata',async()=>{
+ const approved={...ANDROID_CANDIDATE,publishedAt:'2026-12-07T00:00:00.000Z'};
+ assert.equal(androidReleaseInfo(approved,Date.parse('2026-12-07T01:00:00Z')).url,ANDROID_URL);
+ for(const patch of [{bytes:1},{version:'0.4.2'},{repository:'evil/other'},{sha256:'a'.repeat(64)},{certificateSha256:'b'.repeat(64)},{releaseId:0},{commit:'wrong'},{url:'https://example.com'},{publishedAt:'invalid'}])assert.throws(()=>androidReleaseInfo({...approved,...patch},Date.parse('2026-12-07T01:00:00Z')));
+ assert.equal(await approvedAndroidRelease(async()=>{throw Error('missing')}),null);
+ assert.equal(await approvedAndroidRelease(async()=>({})),null);
 });

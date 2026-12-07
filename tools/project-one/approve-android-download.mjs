@@ -1,0 +1,21 @@
+import {createHash} from 'node:crypto';
+import {writeFile} from 'node:fs/promises';
+import {ANDROID_CANDIDATE as c,ANDROID_URL,androidReleaseInfo} from '../../public/project-one/platform/android-release.mjs';
+if(process.argv.length!==3||process.argv[2]!=='--device-accepted')throw Error('Run only after physical Android acceptance and public release: --device-accepted');
+const headers={'Accept':'application/vnd.github+json','User-Agent':'SysOne-release-approval'};
+const response=await fetch('https://api.github.com/repos/'+c.repository+'/releases/tags/'+c.tag,{headers,redirect:'error',signal:AbortSignal.timeout(15000)});
+if(!response.ok)throw Error('Public release unavailable: '+response.status);
+const r=await response.json();
+if(r.id!==c.releaseId||r.tag_name!==c.tag||r.draft!==false||r.target_commitish!==c.commit||!r.published_at)throw Error('Public release identity mismatch');
+const assets=Array.isArray(r.assets)?r.assets.filter(a=>a.name==='SysOneStore.apk'):[];
+if(assets.length!==1||assets[0].state!=='uploaded'||assets[0].size!==c.bytes||assets[0].browser_download_url!==ANDROID_URL)throw Error('Public asset mismatch');
+const file=await fetch(ANDROID_URL,{signal:AbortSignal.timeout(60000)});
+if(!file.ok||!file.body)throw Error('Public APK unavailable');
+const hash=createHash('sha256');let size=0;
+for await(const part of file.body){size+=part.length;if(size>c.bytes)throw Error('APK size exceeds approved candidate');hash.update(part);}
+if(size!==c.bytes||hash.digest('hex')!==c.sha256)throw Error('Public APK integrity failure');
+const approval={...c,publishedAt:r.published_at};
+androidReleaseInfo(approval);
+await writeFile(new URL('../../public/project-one/updates/android-store.json',import.meta.url),JSON.stringify(approval,null,2)+'\n',{flag:'wx'});
+console.log('ANDROID PUBLIC APK INTEGRITY: PASS');
+console.log('Android approval created locally; review and deploy explicitly.');

@@ -71,7 +71,7 @@ const getNav = () =>
         .map((n) => ({ key: n.id, label: n.label, icon: n.icon }))
     : ['home', 'library', 'apps', 'games'].map((key) => ({ key }));
 function label(k) {
-  return k === 'profile' ? 'Hisob va profil' : k === 'windows-download' ? 'Windows Launcher' : k === 'guide' ? 'Qo‘llanma' : k === 'ticket' ? 'Murojaat' : k === 'downloads' ? 'Download Manager' : k === 'owner'
+  return k === 'profile' ? 'Hisob va profil' : k === 'windows-download' ? 'Download Center' : k === 'guide' ? 'Qo‘llanma' : k === 'ticket' ? 'Murojaat' : k === 'downloads' ? 'Download Manager' : k === 'owner'
     ? (state.me?.scopes?.includes('owner')?'Owner Center':'Admin Center')
     : k === 'devices'
       ? 'Qurilmalar'
@@ -455,7 +455,7 @@ async function navigate(name, params = {}, navigation = {}) {
   try {
     let node;
     if(name==='profile')node=profilePage(go,async()=>{await api('auth/logout',{});stopMusic();state.index=0;await refresh();await go('welcome');});
-    else if(name==='windows-download')node=launcherDownloadPanel();
+    else if(name==='windows-download')node=launcherDownloadPanel({go});
     else if (custom) {
       node = list(
         ...custom.blocks.map((b) =>
