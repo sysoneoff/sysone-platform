@@ -35,8 +35,8 @@ private fun obj(vararg args:Pair<String,Any>):JSONObject=JSONObject().apply { ar
 private class ApiError(val status:Int):Exception("API $status")
 private object Api {
     private var cookie:String?=null
-    fun clear(){cookie=null}
-    fun call(path:String,body:JSONObject?=null):JSONObject {
+    @Synchronized fun clear(){cookie=null}
+    @Synchronized fun call(path:String,body:JSONObject?=null):JSONObject {
         require(path.matches(Regex("[A-Za-z0-9/_?=&.-]+")))
         val c=URL("$ORIGIN/api/v1/$path").openConnection() as HttpsURLConnection
         c.instanceFollowRedirects=false;c.connectTimeout=15000;c.readTimeout=20000
@@ -123,14 +123,150 @@ private fun download(apk:Apk,file:File,paused:()->Boolean,progress:(Long)->Unit)
     }
     error("Too many redirects")
 }
+
+private data class Transfer(val id:String,val code:Long,val state:String)
+private object Transfers {
+    private val prefs="sysone-transfers-v1"
+    @Volatile var account:String?=null
+    @Volatile var running=false
+    @Volatile var current:String?=null
+    @Volatile var percent=0
+    private fun key(account:String)=hex(digest(account.toByteArray(Charsets.UTF_8)))
+    private fun preferences(c:android.content.Context)=c.getSharedPreferences(prefs,0)
+    @Synchronized fun rows(c:android.content.Context,a:String):List<Transfer>{
+        val raw=preferences(c).getString(key(a),"[]")?:"[]"
+        return try{
+            val arr=org.json.JSONArray(raw);require(arr.length()<=32)
+            (0 until arr.length()).map{val r=arr.getJSONObject(it);val id=r.getString("id");val code=r.getLong("code");val state=r.getString("state")
+                require(id.matches(Regex("[A-Za-z0-9][\\w-]{0,95}"))&&code in 1L..2100000000L&&state in setOf("queued","paused","ready","error","submitted"))
+                Transfer(id,code,state)}
+        }catch(e:Exception){emptyList()}
+    }
+    private fun write(c:android.content.Context,a:String,rows:List<Transfer>){
+        val arr=org.json.JSONArray();rows.forEach{arr.put(obj("id" to it.id,"code" to it.code,"state" to it.state))}
+        check(preferences(c).edit().putString(key(a),arr.toString()).commit())
+    }
+    @Synchronized fun enqueue(c:android.content.Context,a:String,id:String,code:Long){
+        require(id.matches(Regex("[A-Za-z0-9][\\w-]{0,95}"))&&code in 1L..2100000000L)
+        val rows=rows(c,a);val old=rows.find{it.id==id}
+        if(old!=null&&old.code==code&&old.state in setOf("queued","ready"))return
+        require(old==null||current!=id)
+        require(old!=null||rows.size<32)
+        write(c,a,rows.filter{it.id!=id}+Transfer(id,code,"queued"))
+    }
+    @Synchronized fun state(c:android.content.Context,a:String,t:Transfer,state:String){
+        val rows=rows(c,a)
+        if(rows.any{it.id==t.id&&it.code==t.code})write(c,a,rows.map{if(it.id==t.id&&it.code==t.code)it.copy(state=state) else it})
+    }
+    @Synchronized fun remove(c:android.content.Context,a:String,t:Transfer){
+        require(!running);write(c,a,rows(c,a).filterNot{it.id==t.id&&it.code==t.code})
+    }
+    @Synchronized fun resume(c:android.content.Context,a:String){
+        require(!running);write(c,a,rows(c,a).map{if(it.state in setOf("paused","error"))it.copy(state="queued") else it})
+    }
+    fun file(c:android.content.Context,a:String,apk:Apk):File {
+        val dir=File(c.filesDir,"transfers/"+key(a));check(dir.isDirectory||dir.mkdirs())
+        return File(dir,apk.hash+".apk")
+    }
+    fun clearFiles(c:android.content.Context,a:String){
+        require(!running)
+        File(c.filesDir,"transfers/"+key(a)).listFiles()?.filter{it.name.matches(Regex("[a-f0-9]{64}\\.apk"))}?.forEach{it.delete()}
+        write(c,a,rows(c,a).map{if(it.state=="ready")it.copy(state="paused") else it})
+    }
+    @Synchronized fun claim():Boolean {if(running)return false;running=true;return true}
+    @Synchronized fun release(){current=null;percent=0;running=false}
+}
+private fun liveAccount():String=Api.call("me").getJSONObject("profile").getString("id")
+private fun signedApk(c:android.content.Context,a:String,t:Transfer):Apk{
+    require(liveAccount()==a&&Transfers.account==a)
+    val pin=JSONObject(c.assets.open("product-key.json").bufferedReader().use{it.readText()})
+    return verifyEnvelope(Api.call("mobile/distribution/"+t.id),pin,t.id,t.code)
+}
+private fun verifyArchive(c:android.content.Context,file:File,apk:Apk){
+    val info=c.packageManager.getPackageArchiveInfo(file.absolutePath,PackageManager.GET_SIGNING_CERTIFICATES)?:error("APK invalid")
+    val signers=info.signingInfo?.apkContentsSigners?:error("APK unsigned")
+    require(info.packageName==apk.pkg&&info.longVersionCode==apk.code&&info.versionName==apk.version&&signers.size==1&&hex(digest(signers[0].toByteArray()))==apk.cert)
+}
+private fun verifyFile(file:File,apk:Apk){
+    require(file.isFile&&file.length()==apk.size)
+    val sha=MessageDigest.getInstance("SHA-256")
+    file.inputStream().use{input->val b=ByteArray(65536);while(true){if(Thread.currentThread().isInterrupted)throw Paused();val n=input.read(b);if(n<0)break;sha.update(b,0,n)}}
+    require(hex(sha.digest())==apk.hash)
+}
+class TransferService:android.app.Service(){
+    private val executor=Executors.newSingleThreadExecutor()
+    @Volatile private var stopping=false
+    private var claimed=false
+    private val channel="sysone-downloads"
+    private fun notification(title:String,value:Int):android.app.Notification {
+        val open=PendingIntent.getActivity(this,11,Intent(this,MainActivity::class.java).putExtra("downloads",true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val pause=PendingIntent.getService(this,12,Intent(this,TransferService::class.java).setAction("pause"),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return android.app.Notification.Builder(this,channel).setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle("SysOne · Downloads").setContentText(title).setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true)
+            .setVisibility(android.app.Notification.VISIBILITY_PRIVATE).setProgress(100,value,false)
+            .addAction(android.app.Notification.Action.Builder(null,"Pauza",pause).build()).build()
+    }
+    override fun onBind(intent:Intent?) : android.os.IBinder?=null
+    override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
+        if(intent?.action=="pause"){stopping=true;if(!claimed)stopSelf();return START_NOT_STICKY}
+        if(claimed)return START_NOT_STICKY
+        val nm=getSystemService(android.app.NotificationManager::class.java)
+        nm.createNotificationChannel(android.app.NotificationChannel(channel,"SysOne Downloads",android.app.NotificationManager.IMPORTANCE_LOW))
+        startForeground(900,notification("Navbat tekshirilmoqda",0))
+        val a=Transfers.account
+        if(a==null||!Transfers.claim()){stopSelf();return START_NOT_STICKY}
+        claimed=true
+        executor.execute{
+            try{
+                while(!stopping&&Transfers.account==a){
+                    val t=Transfers.rows(this,a).firstOrNull{it.state=="queued"}?:break
+                    Transfers.current=t.id;Transfers.percent=0
+                    try{
+                        val apk=signedApk(this,a,t);val file=Transfers.file(this,a,apk)
+                        require(file.usableSpace>maxOf(0L,apk.size-file.length())+64L*1024*1024 || file.parentFile!!.usableSpace>maxOf(0L,apk.size-file.length())+64L*1024*1024)
+                        var previous=-1
+                        download(apk,file,{stopping||Transfers.account!=a}){n->
+                            val p=(n*100/apk.size).toInt();Transfers.percent=p
+                            if(p!=previous&&!stopping){previous=p;nm.notify(900,notification(t.id+" · "+p+"%",p))}
+                        }
+                        if(stopping||Transfers.account!=a)throw Paused()
+                        verifyArchive(this,file,apk)
+                        require(signedApk(this,a,t)==apk)
+                        if(stopping||Transfers.account!=a)throw Paused()
+                        Transfers.state(this,a,t,"ready")
+                    }catch(e:Exception){
+                        Transfers.state(this,a,t,if(stopping||e is Paused)"paused" else "error")
+                        if(stopping||e is ApiError&&e.status==401)break
+                    }
+                }
+            }finally{
+                Transfers.release()
+                android.os.Handler(mainLooper).post{stopSelf()}
+            }
+        }
+        return START_NOT_STICKY
+    }
+    override fun onTimeout(startId:Int,fgsType:Int){stopping=true;stopSelf()}
+    override fun onDestroy(){stopping=true;executor.shutdownNow();super.onDestroy()}
+}
+
 class MainActivity:Activity(){
     private val jobs=Executors.newSingleThreadExecutor()
     private lateinit var list:LinearLayout;private lateinit var status:TextView
     private lateinit var heading:TextView;private lateinit var nav:LinearLayout
     private lateinit var progress:ProgressBar
     private var screen="home";private var busy=false;private var request:String?=null;private var verifier:String?=null
-    @Volatile private var pauseRequested=false
-    private var pending:Pair<String,Long>?=null
+    @Volatile private var visible=false
+    private val handler=android.os.Handler(android.os.Looper.getMainLooper())
+    private var queueStamp=""
+    private val ticker=object:Runnable{override fun run(){
+        if(screen=="downloads"&&!busy){
+            val a=Transfers.account
+            val stamp=(a?.let{Transfers.rows(this@MainActivity,it).toString()}?:"guest")+Transfers.running+Transfers.current+Transfers.percent
+            if(stamp!=queueStamp){queueStamp=stamp;renderDownloads()}
+        }
+        if(visible)handler.postDelayed(this,1000)
+    }}
     private val ink=Color.rgb(234,237,242);private val muted=Color.rgb(160,169,183)
     private fun dp(n:Int)=(n*resources.displayMetrics.density+.5f).toInt()
     private fun text(value:String,size:Float=16f,color:Int=ink)=TextView(this).apply{this.text=value;textSize=size;setTextColor(color);setPadding(0,dp(6),0,dp(6))}
@@ -155,7 +291,8 @@ class MainActivity:Activity(){
         val scroll=ScrollView(this).apply{isFillViewport=true};list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};scroll.addView(list)
         root.addView(scroll,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,0,1f))
         nav=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL};root.addView(nav)
-        setContentView(root);root.requestApplyInsets();show("home")
+        setContentView(root);root.requestApplyInsets();show(if(intent.getBooleanExtra("downloads",false))"downloads" else "home")
+        work{val a=Api.call("me").optJSONObject("profile")?.optString("id");Transfers.account=a}
     }
     private fun show(which:String){
         if(busy&&which!="downloads")return
@@ -173,21 +310,44 @@ class MainActivity:Activity(){
             "profile"->renderProfile()
         }
     }
+    override fun onStart(){super.onStart();visible=true;handler.removeCallbacks(ticker);handler.post(ticker)}
+    override fun onStop(){visible=false;handler.removeCallbacks(ticker);super.onStop()}
+    override fun onNewIntent(intent:Intent){super.onNewIntent(intent);if(intent.getBooleanExtra("downloads",false))show("downloads")}
+    private fun beginQueue(){
+        if(Transfers.running)return
+        try{startForegroundService(Intent(this,TransferService::class.java).setAction("run"))}
+        catch(e:Exception){message("Android fon yuklamasini boshlashga ruxsat bermadi. Qayta urinib ko‘ring.")}
+    }
     private fun renderDownloads(){
         list.removeAllViews()
-        list.addView(text(if(pending==null)"Faol yuklama yo‘q." else "Mahsulot: "+pending!!.first,18f))
-        list.addView(button("Pauza",true){if(busy&&pending!=null){pauseRequested=true;message("Pauza so‘raldi…")}}.apply{isEnabled=busy&&pending!=null})
-        list.addView(button("Davom ettirish"){val p=pending?:return@button;startInstall(p.first,p.second)}.apply{isEnabled=!busy&&pending!=null})
-        list.addView(button("Qoldiqni o‘chirish"){if(!busy){cacheDir.listFiles()?.filter{it.name.matches(Regex("sysone-[a-f0-9]{64}\\.part"))}?.forEach{it.delete()};pending=null;progress.visibility=android.view.View.GONE;renderDownloads()}})
-        list.addView(text("Yuklamalar ilova ochiq bo‘lganda ishlaydi. Davom ettirishdan oldin egalik va imzo qayta tekshiriladi.",13f,muted))
+        val a=Transfers.account
+        if(a==null){list.addView(text("Yuklamalar uchun hisobga kiring."));return}
+        val rows=Transfers.rows(this,a)
+        list.addView(text("Yuklamalar · "+rows.size+"/32",20f))
+        if(rows.isEmpty())list.addView(text("Navbat bo‘sh.",16f,muted))
+        list.addView(button("Navbatni boshlash / davom ettirish"){Transfers.resume(this,a);beginQueue()}.apply{isEnabled=!Transfers.running&&rows.any{it.state in setOf("queued","paused","error")}})
+        list.addView(button("Barchasini pauza qilish",true){startService(Intent(this,TransferService::class.java).setAction("pause"))}.apply{isEnabled=Transfers.running})
+        for(t in rows){
+            val active=Transfers.running&&Transfers.current==t.id
+            list.addView(text(t.id,18f))
+            val state=if(active)"Yuklanmoqda · "+Transfers.percent+"%" else when(t.state){"ready"->"O‘rnatishga tayyor";"paused"->"Pauzada";"error"->"Xato · qayta urinib ko‘ring";"submitted"->"Android o‘rnatishiga yuborilgan";else->"Navbatda"}
+            list.addView(text(state,13f,muted))
+            if(t.state=="ready")list.addView(primary("O‘rnatish →"){
+                if(!packageManager.canRequestPackageInstalls()){startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")));message("Ruxsat bergach, qayta bosing.")}
+                else work{install(a,t)}
+            }.apply{isEnabled=!Transfers.running})
+            list.addView(button("Navbatdan olib tashlash"){Transfers.remove(this,a,t);renderDownloads()}.apply{isEnabled=!Transfers.running})
+        }
+        list.addView(button("Saqlangan APK qoldiqlarini tozalash"){Transfers.clearFiles(this,a);renderDownloads()}.apply{isEnabled=!Transfers.running})
+        list.addView(text("Fon yuklamasi Android bildirishnomasi orqali ishlaydi. O‘rnatish alohida tasdiqlanadi.",13f,muted))
     }
     private fun renderProfile(){
         list.addView(button("Google orqali kirish"){login("google")})
         list.addView(button("Epic orqali kirish"){login("epic")})
         list.addView(button("Kirishni tasdiqlash"){redeem()})
-        list.addView(button("Chiqish"){work{try{Api.call("auth/logout",JSONObject())}finally{Api.clear();request=null;verifier=null};runOnUiThread{pending=null;message("Hisobdan chiqildi.")}}})
+        list.addView(button("Chiqish"){if(Transfers.running){message("Avval yuklamalarni pauza qiling.");return@button};work{try{Api.call("auth/logout",JSONObject())}finally{Api.clear();Transfers.account=null;request=null;verifier=null};message("Hisobdan chiqildi.")}})
         list.addView(button("SysOne Bucks"){work{val r=Api.call("wallet");message("SB · "+r.getLong("paid")+" asosiy + "+r.getLong("bonus")+" bonus")}})
-        list.addView(button("Sozlamalar"){android.app.AlertDialog.Builder(this).setTitle("Sozlamalar").setMessage("Android QA · 0.2.0\nBepul mahsulotlar. O‘rnatish ruxsati Android orqali boshqariladi.").setPositiveButton("Yopish",null).setNeutralButton("O‘rnatish ruxsati"){_,_->startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")))}.show()})
+        list.addView(button("Sozlamalar"){android.app.AlertDialog.Builder(this).setTitle("Sozlamalar").setMessage("Android QA · 0.3.0\nBepul mahsulotlar. O‘rnatish ruxsati Android orqali boshqariladi.").setPositiveButton("Yopish",null).setNeutralButton("O‘rnatish ruxsati"){_,_->startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")))}.show()})
         work{val me=Api.call("me").optJSONObject("profile");message(me?.optString("name")?: "Mehmon · hisobga kiring")}
     }
     private fun work(block:()->Unit){if(busy)return;busy=true;jobs.execute{
@@ -198,6 +358,7 @@ class MainActivity:Activity(){
     }}
     private fun message(s:String){runOnUiThread{if(!isDestroyed)status.text=s}}
     private fun login(provider:String)=work{
+        require(!Transfers.running)
         val v=hex(ByteArray(32).also{SecureRandom().nextBytes(it)})
         val r=Api.call("auth/desktop/start",obj("provider" to provider,"challenge" to hex(digest(v.toByteArray(Charsets.UTF_8)))))
         val id=r.getString("request");require(id.matches(Regex("[A-Za-z0-9_-]{32}")))
@@ -205,14 +366,16 @@ class MainActivity:Activity(){
         runOnUiThread{status.text="Tasdiqlash kodi: $code";startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("$ORIGIN/api/auth/$provider?desktop=$id")))}
     }
     private fun redeem()=work{
+        require(!Transfers.running)
         val id=request?:error("Start login");val v=verifier?:error("Start login")
         val r=Api.call("auth/desktop/redeem",obj("request" to id,"verifier" to v,"platform" to "android"))
         if(r.optBoolean("pending")){message("Brauzerda kirishni tasdiqlang.");return@work}
-        require(r.getBoolean("authenticated"));request=null;verifier=null;message("Hisob ulandi.")
+        require(r.getBoolean("authenticated"));Transfers.account=liveAccount();request=null;verifier=null;message("Hisob ulandi.")
     }
     private fun refresh(offset:Int){
         val section=screen
         val me=Api.call("me").optJSONObject("profile")
+        Transfers.account=me?.optString("id")
         val r=Api.call("mobile/"+(if(section=="library")"library" else "catalog")+"?offset=$offset");val items=r.getJSONArray("items")
         runOnUiThread{
             if(isDestroyed||screen!=section)return@runOnUiThread
@@ -235,7 +398,7 @@ class MainActivity:Activity(){
                         require(a.pkg==pkg&&signers.size==1&&hex(digest(signers[0].toByteArray()))==a.cert&&actual.longVersionCode>=a.code)
                         runOnUiThread{if(!isDestroyed)startActivity(launch)}
                     }})
-                    if(installed==null||installed<code)list.addView(primary(if(installed==null)"O‘rnatish / tekshirish" else "Yangilash"){startInstall(id,code)})
+                    if(installed==null||installed<code)list.addView(primary(if(installed==null)"Yuklash" else "Yangilanishni yuklash"){startInstall(id,code)})
                     if(installed==null)list.addView(text("Android paket ko‘rinishi cheklangan bo‘lishi mumkin.",11f,muted))
                 }
                 list.addView(android.view.View(this),LinearLayout.LayoutParams(-1,dp(18)))
@@ -244,43 +407,40 @@ class MainActivity:Activity(){
         }
     }
     private fun startInstall(id:String,code:Long){
-        if(!packageManager.canRequestPackageInstalls()){startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")));message("Ruxsat bergach, o‘rnatishni qayta bosing.");return}
-        pending=id to code;pauseRequested=false;progress.progress=0;progress.visibility=android.view.View.VISIBLE
-        work{install(id,code)};show("downloads")
-    }
-    private fun install(id:String,code:Long){
-        require(packageManager.canRequestPackageInstalls())
-        val pin=JSONObject(assets.open("product-key.json").bufferedReader().use{it.readText()})
-        val apk=verifyEnvelope(Api.call("mobile/distribution/$id"),pin,id,code)
-        val file=File(cacheDir,"sysone-"+apk.hash+".part")
-        require(cacheDir.usableSpace>maxOf(0L,apk.size-file.length())+64L*1024*1024)
+        val a=Transfers.account?:run{message("Avval hisobingizga kiring.");return}
         try{
-            download(apk,file,{pauseRequested}){n->runOnUiThread{if(!isDestroyed){progress.progress=(n*100/apk.size).toInt();status.text="Yuklanmoqda: "+progress.progress+"%"}}}
-            if(pauseRequested)throw Paused()
-            val info=packageManager.getPackageArchiveInfo(file.absolutePath,PackageManager.GET_SIGNING_CERTIFICATES)?:error("APK invalid")
-            val signers=info.signingInfo?.apkContentsSigners?:error("APK unsigned")
-            require(info.packageName==apk.pkg&&info.longVersionCode==apk.code&&info.versionName==apk.version&&signers.size==1&&hex(digest(signers[0].toByteArray()))==apk.cert)
-            // Recheck live entitlement and same signed release before handing off to the OS.
-            val current=verifyEnvelope(Api.call("mobile/distribution/$id"),pin,id,code);require(current==apk)
-            if(pauseRequested||Thread.currentThread().isInterrupted)throw Paused()
-            val installer=packageManager.packageInstaller
-            val params=PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply{setAppPackageName(apk.pkg);setSize(apk.size);if(Build.VERSION.SDK_INT>=31)setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)}
-            val sid=installer.createSession(params)
-            try{
-                installer.openSession(sid).use{session->
-                    session.openWrite("base.apk",0,apk.size).use{out->file.inputStream().use{it.copyTo(out)};session.fsync(out)}
-                    val flags=PendingIntent.FLAG_UPDATE_CURRENT or (if(Build.VERSION.SDK_INT>=31)PendingIntent.FLAG_MUTABLE else 0)
-                    val callback=PendingIntent.getActivity(this,sid,Intent(this,InstallResultActivity::class.java).setAction("top.sysone.store.INSTALL_RESULT"),flags)
-                    if(pauseRequested||Thread.currentThread().isInterrupted)throw Paused()
-                    session.commit(callback.intentSender)
-                }
-                message("Android tasdiqlashi kutilmoqda.")
-            }catch(e:Exception){installer.abandonSession(sid);throw e}
-            file.delete();runOnUiThread{pending=null;progress.visibility=android.view.View.GONE}
-        }catch(e:Paused){throw e}
+            Transfers.enqueue(this,a,id,code)
+            show("downloads")
+            if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),22)
+                message("Yuklashni boshlash uchun navbat tugmasini bosing.")
+            }else beginQueue()
+        }catch(e:Exception){message("Navbat band yoki 32 ta yuklama limiti to‘lgan.")}
     }
-    override fun onDestroy(){pauseRequested=true;jobs.shutdownNow();super.onDestroy()}
+    private fun install(a:String,t:Transfer){
+        require(!Transfers.running&&visible&&packageManager.canRequestPackageInstalls())
+        val apk=signedApk(this,a,t)
+        val file=Transfers.file(this,a,apk)
+        verifyFile(file,apk);verifyArchive(this,file,apk)
+        require(signedApk(this,a,t)==apk&&visible&&!Thread.currentThread().isInterrupted)
+        val installer=packageManager.packageInstaller
+        val params=PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply{setAppPackageName(apk.pkg);setSize(apk.size);if(Build.VERSION.SDK_INT>=31)setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)}
+        val sid=installer.createSession(params)
+        try{
+            installer.openSession(sid).use{session->
+                session.openWrite("base.apk",0,apk.size).use{out->file.inputStream().use{it.copyTo(out)};session.fsync(out)}
+                val flags=PendingIntent.FLAG_UPDATE_CURRENT or (if(Build.VERSION.SDK_INT>=31)PendingIntent.FLAG_MUTABLE else 0)
+                val callback=PendingIntent.getActivity(this,sid,Intent(this,InstallResultActivity::class.java).setAction("top.sysone.store.INSTALL_RESULT"),flags)
+                require(visible&&!Thread.currentThread().isInterrupted&&signedApk(this,a,t)==apk&&visible)
+                session.commit(callback.intentSender)
+            }
+        }catch(e:Exception){installer.abandonSession(sid);throw e}
+        Transfers.state(this,a,t,"submitted");file.delete()
+        message("Android tasdiqlashi kutilmoqda.")
+    }
+    override fun onDestroy(){handler.removeCallbacks(ticker);jobs.shutdownNow();super.onDestroy()}
 }
+
 class InstallResultActivity:Activity(){
     override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
         when(intent.getIntExtra(PackageInstaller.EXTRA_STATUS,PackageInstaller.STATUS_FAILURE)){
