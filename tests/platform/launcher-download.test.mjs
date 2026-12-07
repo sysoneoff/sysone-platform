@@ -23,3 +23,16 @@ test('Download center keeps the action centered in a single screen and moves ext
  assert.match(layer,/downloadCentered .launcherReleaseActions\{display:flex;justify-content:center/);
  assert.match(page,/const r=await availableLauncher\(\)/);
 });
+
+test('Glass download CTA is scoped to the verified link and disabled in Eco mode',()=>{
+ const css=readFileSync(new URL('../../public/project-one/platform/platform.css',import.meta.url),'utf8');
+ const layer=css.slice(css.indexOf('/* Download CTA —'));
+ const selectors=[...layer.matchAll(/^\s*body[^\n{]+\{/gm)].map(m=>m[0]);
+ assert.ok(selectors.length>=5);
+ assert.ok(selectors.every(s=>s.includes('#page.windowsDownloadPage .downloadCentered .launcherReleaseActions>a.launcherDownloadLink')));
+ assert.match(layer,/border-radius:12px!important/);
+ assert.match(layer,/backdrop-filter:blur\(min\(var\(--glass-blur,8px\),12px\)\)/);
+ assert.match(layer,/data-quality=eco[^{}]*\{[^}]*backdrop-filter:none!important/);
+ assert.match(layer,/prefers-reduced-transparency:reduce/);
+ assert.doesNotMatch(layer,/@keyframes|text-decoration:underline/);
+});
