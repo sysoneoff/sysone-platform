@@ -230,18 +230,37 @@ export function sandboxClick(env) {
     },
   };
 }
+// Keep the current candidate response contract explicit and reject implicit JS coercion.
+const exactProviderId=v=>typeof v==='string'&&/^\d{1,18}$/.test(v)?v:Number.isSafeInteger(v)&&v>0?String(v):null;
+export function merchantStatusMatches(data,v,order){
+ if(!data||typeof data!=='object'||Array.isArray(data)||data.error_code!==0||
+    (data.payment_status!==2&&data.payment_status!=='2')||
+    typeof v.click_paydoc_id!=='string'||!/^\d{1,18}$/.test(v.click_paydoc_id)||
+    exactProviderId(data.payment_id)!==v.click_paydoc_id||
+    typeof data.merchant_trans_id!=='string'||data.merchant_trans_id!==order.id||
+    !Number.isSafeInteger(order.uzs)||order.uzs<1)return false;
+ const amount=data.amount;
+ return (typeof amount==='number'&&Number.isSafeInteger(amount)||typeof amount==='string'&&/^\d{1,12}(?:\.0{1,2})?$/.test(amount))&&Number(amount)===order.uzs;
+}
+async function boundedMerchantJSON(r){
+ if(!r.ok||!r.body||!/^application\/json(?:\s*;|$)/i.test(r.headers.get('content-type')||''))return null;
+ const reader=r.body.getReader(),chunks=[];let size=0;
+ try{
+  while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>32768){await reader.cancel();return null;}chunks.push(value);}
+ }finally{reader.releaseLock();}
+ const raw=new Uint8Array(size);let pos=0;for(const chunk of chunks){raw.set(chunk,pos);pos+=chunk.byteLength;}
+ return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));
+}
 // Candidate live adapter: exact production origin, independent merchant lookup,
 // explicit operator opt-in, and no fallback to sandbox. No merchant data logged.
 export function liveClick(env){
- if(env.SYSONE_CLICK_MODE!=='live'||env.SYSONE_CLICK_LIVE_ENABLED!=='1'||!/^\d{1,18}$/.test(env.SYSONE_CLICK_SERVICE||'')||!/^\d{1,18}$/.test(env.SYSONE_CLICK_MERCHANT||'')||!/^\d{1,18}$/.test(env.SYSONE_CLICK_USER||'')||typeof env.SYSONE_CLICK_SECRET!=='string'||env.SYSONE_CLICK_SECRET.length<16)return null;
+ if(env.SYSONE_CLICK_MODE!=='live'||env.SYSONE_CLICK_LIVE_ENABLED!=='1'||env.SYSONE_CLICK_CONTRACT_VERIFIED!=='1'||env.SYSONE_CLICK_ISOLATED_SANDBOX==='1'||!/^\d{1,18}$/.test(env.SYSONE_CLICK_SERVICE||'')||!/^\d{1,18}$/.test(env.SYSONE_CLICK_MERCHANT||'')||!/^\d{1,18}$/.test(env.SYSONE_CLICK_USER||'')||typeof env.SYSONE_CLICK_SECRET!=='string'||env.SYSONE_CLICK_SECRET.length<16)return null;
  const serviceId=env.SYSONE_CLICK_SERVICE,merchantId=env.SYSONE_CLICK_MERCHANT,secret=env.SYSONE_CLICK_SECRET;
  return {mode:'live',serviceId,merchantId,secret,confirm:async(v,order)=>{
   if(!/^\d{1,18}$/.test(v.click_paydoc_id)||!liveOrder(order.id))return false;
   const time=now().toString(),auth=env.SYSONE_CLICK_USER+':'+createHash('sha1').update(time+secret).digest('hex')+':'+time;
   const r=await fetch('https://api.click.uz/v2/merchant/payment/status/'+serviceId+'/'+v.click_paydoc_id,{headers:{Auth:auth,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(8000)});
-  if(!r.ok)return false;
-  const data=await r.json();
-  return data.error_code===0&&Number(data.payment_status)===2&&String(data.payment_id)===v.click_paydoc_id&&String(data.merchant_trans_id)===order.id&&Number(data.amount)===order.uzs;
+  try{return merchantStatusMatches(await boundedMerchantJSON(r),v,order);}catch{return false;}
  }};
 }
 const topupProjection = "id,offer,uzs,sb,CASE WHEN state IN ('pending','prepared') AND expires<=unixepoch() THEN 'expired' ELSE state END AS state,expires";
