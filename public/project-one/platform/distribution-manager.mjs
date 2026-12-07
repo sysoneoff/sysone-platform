@@ -1,21 +1,24 @@
 import {el,btn,api,form,sheet,close,fmt,fileDownload,notify} from './ui.mjs';
-const gib=1024**3,base='owner/distribution-targets';
+const gib=1024**3,mib=1024**2,base='owner/distribution-targets';
+function bytes(value,unit){const n=value*unit;if(!Number.isSafeInteger(n)||n<0)throw Error('Hajm butun baytlarda ifodalanishi kerak.');return n;}
 const size=n=>Number.isFinite(n)?fmt(Math.round(n/gib*100)/100)+' GiB':'—';
 export async function distributionManagerPage(go){
  const data=await api(base),root=el('section',{class:'distributionManager'}),rows=el('div',{class:'distributionTargets'}),packages=el('div',{class:'distributionPackages'}),status=el('p',{role:'status',class:'muted'}),plan=el('p',{role:'status',class:'muted'});
  const reload=()=>go('owner',{section:'distribution'});
  function edit(t){
-  sheet(t?'Server sozlamalari':'Server qo‘shish',form([
+  const editor=form([
    ['repository','GitHub owner/repository',t?'hidden':'text',t?.repository||''],
    ['label','Server nomi','text',t?.label||''],
-   ['capacity','Rejalashtirilgan sig‘im (GiB)','number',t?Math.ceil(t.capacity_bytes/gib):64],
-   ['used','Operator hisoblagan band joy (GiB)','number',t?Math.ceil(t.used_bytes/gib):0],
+   ['capacity','Rejalashtirilgan sig‘im (GiB)','number',t?t.capacity_bytes/gib:64],
+   ['used','Operator hisoblagan band joy (GiB)','number',t?t.used_bytes/gib:0],
    ['products','Joylashtirilgan mahsulotlar soni','number',t?.products||0],
    ['dedicated','Faqat bitta mahsulot uchun alohida server','checkbox',!!t?.dedicated],
    ['enabled','Yangi mahsulotlar uchun faol','checkbox',t?!!t.enabled:true]
   ],'Saqlash',async v=>{
-   await api(base,{repository:v.repository,label:v.label,capacityBytes:v.capacity*gib,usedBytes:v.used*gib,products:v.products,dedicated:v.dedicated,enabled:v.enabled,base:t?.revision||0});close();await reload();
-  }));
+   await api(base,{repository:v.repository,label:v.label,capacityBytes:bytes(v.capacity,gib),usedBytes:bytes(v.used,gib),products:v.products,dedicated:v.dedicated,enabled:v.enabled,base:t?.revision||0});close();await reload();
+  });
+  for(const name of ['capacity','used'])editor.elements.namedItem(name).step='any';
+  sheet(t?'Server sozlamalari':'Server qo‘shish',editor);
  }
  root.append(el('header',{class:'distributionHead'},el('div',{},el('span',{class:'eyebrow'},'SYSONE · STORAGE'),el('h1',{},'Distribution Server Manager')),btn('Owner Center',()=>go('owner'))),el('p',{class:'muted'},'GitHub Releases — mahsulot fayllari tashqi serverdan yuklanadi. Sig‘im va band joy operator kiritgan rejalashtirish qiymatlari, GitHub kvotasi emas.'),el('div',{class:'actions'},btn('Server qo‘shish',()=>edit(null)),btn('Yangilash',reload),btn('Policy JSON eksport',()=>fileDownload('distribution-policy.json',new Blob([JSON.stringify(data.policy,null,2)],{type:'application/json'})))),status,rows);
  for(const t of data.items){
@@ -23,7 +26,7 @@ export async function distributionManagerPage(go){
   rows.append(el('article',{class:'distributionTarget'},el('h3',{},t.label),el('p',{},t.repository),el('p',{class:'muted'},(t.dedicated?'Alohida':'Umumiy')+' · '+(t.enabled?'Faol':'Yangi mahsulotlar uchun yopiq')),el('progress',{max:t.capacity_bytes,value:t.used_bytes}),el('p',{},size(t.used_bytes)+' / '+size(t.capacity_bytes)+' · '+t.products+' mahsulot (operator ma’lumoti)'),result,el('div',{class:'actions'},btn('Tahrirlash',()=>edit(t)),btn('Repo aloqasini tekshirish',async()=>{result.textContent='Tekshirilmoqda…';try{const r=await api(base+'/probe',{repository:t.repository});result.textContent=r.reachable?'Ochiq repo javob berdi · aktiv fayllar tekshirilmagan':r.status?'HTTP '+r.status+' · repo mavjudligi tasdiqlanmadi':'Ulanish tasdiqlanmadi';}catch{result.textContent='Tekshirish bajarilmadi.';}}))));
  }
  if(!data.items.length)rows.append(el('p',{class:'muted'},'Hali server ro‘yxatdan o‘tmagan.'));
- root.append(el('section',{class:'distributionTarget'},el('h2',{},'Joylashtirish rejasi'),el('p',{class:'muted'},'8 GiB dan kichik — umumiy; 8 GiB va undan katta — bo‘sh alohida server. Tavsiya avtomatik joy ajratmaydi.'),form([['gib','Mahsulot hajmi (GiB, butun son)','number',1]],'Server tanlash',async v=>{const d=await api(base+'/plan',{bytes:v.gib*gib});plan.textContent=d.selection?d.selection.repository+' · qoladigan joy '+size(d.selection.remainingBytes):'Mos server topilmadi. Yangi server qo‘shing.';}),plan),el('h2',{},'Imzolangan Windows paketlari'),el('p',{class:'muted'},'Asosiy va zaxira manzillar manifestdan olinadi. O‘zgartirish uchun yangi versiya imzolanishi va nashr qilinishi kerak.'),packages);
+ root.append(el('section',{class:'distributionTarget'},el('h2',{},'Joylashtirish rejasi'),el('p',{class:'muted'},'8 GiB dan kichik — umumiy; 8 GiB va undan katta — bo‘sh alohida server. Tavsiya avtomatik joy ajratmaydi.'),form([['mib','Mahsulot hajmi (MiB, butun son)','number',1024]],'Server tanlash',async v=>{const d=await api(base+'/plan',{bytes:bytes(v.mib,mib)});plan.textContent=d.selection?d.selection.repository+' · qoladigan joy '+size(d.selection.remainingBytes):'Mos server topilmadi. Yangi server qo‘shing.';}),plan),el('h2',{},'Imzolangan Windows paketlari'),el('p',{class:'muted'},'Asosiy va zaxira manzillar manifestdan olinadi. O‘zgartirish uchun yangi versiya imzolanishi va nashr qilinishi kerak.'),packages);
  let offset=0;
  async function loadPackages(){
   const d=await api(base+'/packages?offset='+offset);

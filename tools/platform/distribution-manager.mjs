@@ -13,8 +13,8 @@ export function targetPolicy(rows){
  return {dedicatedAtBytes:DEDICATED_AT,targets:rows.filter(r=>r.enabled).map(r=>({repository:r.repository,capacityBytes:r.capacity_bytes,usedBytes:r.used_bytes,products:r.products,dedicated:!!r.dedicated}))};
 }
 export function packagePlacement(row,config){
- const {m,chunks}=validatePackage(JSON.parse(row.envelope),config);
- if(m.runtime!=='windows.exe/1'||m.product!==row.product||m.version!==row.version)throw Error('invalid_distribution');
+ const {m,digest}=validatePackage(JSON.parse(row.envelope),config);
+ if(m.runtime!=='windows.exe/1'||m.product!==row.product||m.version!==row.version||digest!==row.digest)throw Error('invalid_distribution');
  return {product:m.product,version:m.version,digest:row.digest,live:!!row.live,bytes:m.files.reduce((n,f)=>n+f.bytes,0),transferBytes:[...transportChunks(m).values()].reduce((n,v)=>n+v,0),encrypted:!!m.encryption,repositories:m.distribution.repositories};
 }
 export async function distributionManager(c){
@@ -30,7 +30,7 @@ export async function distributionManager(c){
   const rev=number(b.base,0,2147483646),next=rev+1;
   const values=[t.label,t.capacityBytes,t.usedBytes,t.products,+t.dedicated,+t.enabled,next];
   const statement=rev===0?sql('INSERT INTO so_distribution_targets(repository,label,capacity_bytes,used_bytes,products,dedicated,enabled,revision) VALUES(?,?,?,?,?,?,?,?)',t.repository,...values):sql('UPDATE so_distribution_targets SET label=?,capacity_bytes=?,used_bytes=?,products=?,dedicated=?,enabled=?,revision=?,updated=CURRENT_TIMESTAMP WHERE repository=? AND revision=?',...values,t.repository,rev);
-  await db.batch([access(c,'catalog.write'),rev===0?guard('(SELECT COUNT(*) FROM so_distribution_targets)<100'):guard('EXISTS(SELECT 1 FROM so_distribution_targets WHERE repository=? AND revision=?)',t.repository,rev),statement,audit(c.user.id,'distribution.target',t.repository)]);
+  await db.batch([access(c,'catalog.write'),rev===0?guard('(SELECT COUNT(*) FROM so_distribution_targets)<100 AND NOT EXISTS(SELECT 1 FROM so_distribution_targets WHERE repository=?)',t.repository):guard('EXISTS(SELECT 1 FROM so_distribution_targets WHERE repository=? AND revision=?)',t.repository,rev),statement,audit(c.user.id,'distribution.target',t.repository)]);
   return {repository:t.repository,revision:next};
  }
  if(path===base+'/plan'&&method==='POST'){
