@@ -10,13 +10,16 @@ test('download center keeps Android roadmap separate from verified Windows downl
  assert.match(page,/SysOne for Android/);assert.match(page,/APK hali mavjud emas/);assert.match(page,/EARLY ACCESS/);assert.match(page,/href:r.url/);assert.doesNotMatch(page,/previewTiles|launcherPreviewInterface/);assert.doesNotMatch(page,/href:[^,]*\.apk/);
 });
 
-test('Download center puts the verified action before release details and other platforms',()=>{
+test('Download center keeps the action centered in a single screen and moves extended information to a dialog',()=>{
  const page=readFileSync(new URL('../../public/project-one/platform/launcher-download.mjs',import.meta.url),'utf8');
  const css=readFileSync(new URL('../../public/project-one/platform/platform.css',import.meta.url),'utf8');
+ const layer=css.slice(css.indexOf('/* Download Center — single-screen'));
  assert.match(page,/downloadEditorial downloadCentered/);
- assert.match(page,/actions,meta,[\s\S]*?class:'downloadPrimary'/);
- assert.ok(page.indexOf("class:'downloadPrimary'")<page.indexOf("class:'downloadPlatforms'"));
- assert.match(css,/downloadCentered \.downloadHero\{[\s\S]*?align-items:center;justify-content:center;text-align:center/);
- assert.match(css,/downloadCentered \.launcherReleaseActions\{display:flex;justify-content:center/);
+ assert.match(page,/actions,meta,/);
+ assert.match(page,/sheet\('SysOne · Reliz ma’lumotlari'/);
+ assert.match(page,/btn\('Batafsil ma’lumot',details/);
+ assert.match(layer,/#page.windowsDownloadPage\{[^}]*place-items:center;[^}]*overflow:hidden/);
+ assert.match(layer,/downloadCentered .downloadHero\{[^}]*width:100%;[^}]*gap:0!important/);
+ assert.match(layer,/downloadCentered .launcherReleaseActions\{display:flex;justify-content:center/);
  assert.match(page,/const r=await availableLauncher\(\)/);
 });
