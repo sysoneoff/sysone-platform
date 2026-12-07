@@ -17,7 +17,10 @@ test('Home editorial stage stays connected to the real selection and existing ac
  assert.match(h,/prev.disabled=i===0;next.disabled=i===items.length-1/);
 });
 test('Home layout has bounded short-screen rules and no new animated effects',()=>{
- const layer=c.slice(c.indexOf('/* UI-002 — Home editorial composition.'));
+ const start=c.indexOf('/* UI-002 — Home editorial composition.');
+ const end=c.indexOf('/* UI-003 — Store:',start+1);
+ assert.ok(start>=0 && end>start,'Editorial CSS region must be bounded');
+ const layer=c.slice(start,end);
  assert.match(layer,/max-height:520px/);
  assert.match(layer,/max-height:360px/);
  assert.match(layer,/homeAction:focus-visible/);
