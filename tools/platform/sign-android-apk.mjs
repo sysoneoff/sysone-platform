@@ -1,10 +1,13 @@
 import {execFileSync} from 'node:child_process';
-import {createHash} from 'node:crypto';
+import {createHash,randomBytes} from 'node:crypto';
 import {createReadStream,lstatSync,readFileSync,writeFileSync} from 'node:fs';
 import path from 'node:path';
+import {encryptAndroidFile} from './android-file-crypto.mjs';
 import {signAndroid,verifyAndroid} from './android-distribution.mjs';
 const [product,repository,tag,apk,privateKey,publicKey,output,...rest]=process.argv.slice(2);
-if(rest.length||!output)throw Error('Usage: sign-android-apk.mjs PRODUCT OWNER/REPO TAG APK PRIVATE_PEM PINNED_PUBLIC_JSON OUTPUT_JSON');
+const paid=rest.length===3&&rest[0]==='--paid';
+if((rest.length&&!paid)||!output)throw Error('Usage: sign-android-apk.mjs PRODUCT OWNER/REPO TAG APK PRIVATE_PEM PINNED_PUBLIC_JSON OUTPUT_JSON [--paid OUTPUT.soapk REGISTRATION.sysone-private.json]');
+if(paid&&(!rest[1].endsWith('.soapk')||!rest[2].endsWith('.sysone-private.json')||new Set([apk,output,privateKey,publicKey,rest[1],rest[2]].map(x=>path.resolve(x))).size!==6))throw Error('Use distinct output paths and .soapk / .sysone-private.json extensions');
 const before=lstatSync(apk);if(!before.isFile()||before.size<1||before.size>1024**3)throw Error('APK size or type invalid');
 const run=(tool,args)=>execFileSync(tool,args,{encoding:'utf8',timeout:120000,maxBuffer:1024*1024}).trim();
 const cert=run(process.env.APKSIGNER||'apksigner',['verify','--print-certs',apk]);

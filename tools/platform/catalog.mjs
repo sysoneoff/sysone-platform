@@ -492,7 +492,7 @@ export async function catalog(c) {
       p,
     );
     if (!row) fail(404, 'package_missing');
-    if(row.runtime===DIRECT_RUNTIME)fail(409,'use_distribution_registry');
+    if(row.runtime===DIRECT_RUNTIME||row.runtime===ANDROID_RUNTIME)fail(409,'use_distribution_registry');
     if (!pkg[2]) return { ...JSON.parse(row.envelope), account: user };
     const manifest = JSON.parse(
       Buffer.from(JSON.parse(row.envelope).manifest, 'base64').toString('utf8'),

@@ -401,8 +401,26 @@ class MainActivity:Activity(){
         list.addView(button("Epic orqali kirish"){login("epic")})
         list.addView(button("Kirishni tasdiqlash"){redeem()})
         list.addView(button("Chiqish"){if(Transfers.running){message("Avval yuklamalarni pauza qiling.");return@button};work{try{Api.call("auth/logout",JSONObject())}finally{Api.clear();Transfers.account=null;request=null;verifier=null};message("Hisobdan chiqildi.")}})
-        list.addView(button("SysOne Bucks"){work{val r=Api.call("wallet");message("SB · "+r.getLong("paid")+" asosiy + "+r.getLong("bonus")+" bonus")}})
-        list.addView(button("Sozlamalar"){android.app.AlertDialog.Builder(this).setTitle("Sozlamalar").setMessage("Android QA · 0.4.0\nBepul va himoyalangan mahsulotlar. O‘rnatish ruxsati Android orqali boshqariladi.").setPositiveButton("Yopish",null).setNeutralButton("O‘rnatish ruxsati"){_,_->startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")))}.show()})
+        list.addView(button("SysOne Bucks"){work{
+            val wallet=Api.call("wallet");val history=Api.call("topups");val offers=wallet.optJSONArray("offers")
+            runOnUiThread{if(!isDestroyed&&screen=="profile"){
+                val balance="SB · "+wallet.getLong("paid")+" asosiy + "+wallet.getLong("bonus")+" bonus"
+                val choices=if(history.optString("mode")=="live"&&offers!=null)(0 until offers.length()).map{offers.getJSONObject(it)} else emptyList()
+                val dialog=android.app.AlertDialog.Builder(this).setTitle(balance)
+                if(choices.isEmpty())dialog.setMessage("Haqiqiy balans to‘ldirish hozircha mavjud emas.")
+                else dialog.setItems(choices.map{it.getLong("sb").toString()+" SB · "+it.getLong("uzs")+" UZS"}.toTypedArray()){_,i->
+                    val offer=choices[i]
+                    android.app.AlertDialog.Builder(this).setTitle("CLICK to‘lovi").setMessage(offer.getLong("uzs").toString()+" UZS").setNegativeButton("Bekor qilish",null).setPositiveButton("Davom etish"){_,_->work{
+                        val result=Api.call("topups",obj("offer" to offer.getString("id"),"key" to UUID.randomUUID().toString()))
+                        val url=Uri.parse(result.getString("checkout"))
+                        require(url.scheme=="https"&&url.host=="my.click.uz"&&url.port==-1&&url.userInfo==null&&url.path=="/services/pay")
+                        runOnUiThread{if(!isDestroyed)startActivity(Intent(Intent.ACTION_VIEW,url))}
+                    }}.show()
+                }
+                dialog.setNegativeButton("Yopish",null).show()
+            }}
+        }})
+        list.addView(button("Sozlamalar"){android.app.AlertDialog.Builder(this).setTitle("Sozlamalar").setMessage("Android QA · 0.4.1\nBepul va himoyalangan mahsulotlar. O‘rnatish ruxsati Android orqali boshqariladi.").setPositiveButton("Yopish",null).setNeutralButton("O‘rnatish ruxsati"){_,_->startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")))}.show()})
         work{val me=Api.call("me").optJSONObject("profile");message(me?.optString("name")?: "Mehmon · hisobga kiring")}
     }
     private fun work(block:()->Unit){if(busy)return;busy=true;jobs.execute{

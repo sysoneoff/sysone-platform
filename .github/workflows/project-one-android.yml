@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [development/product-integration-1.0.4]
-    paths: ['mobile/android/**', '.github/workflows/project-one-android.yml', 'tools/platform/android-distribution.mjs', 'tools/platform/sign-android-apk.mjs', 'release-trust/product-key.json']
+    paths: ['mobile/android/**', '.github/workflows/project-one-android.yml', 'tools/platform/**', 'tools/project-one/**', 'tests/platform/**', 'public/project-one/platform/**', 'release-trust/*.json']
 permissions:
   contents: read
 jobs:
@@ -30,9 +30,26 @@ jobs:
           command -v sdkmanager
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
           gradle -p mobile/android --no-daemon :app:assembleDebug :app:lintDebug
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - name: Record Android QA evidence
+        run: |
+          node --input-type=module <<'JS'
+          import {readFileSync,writeFileSync,statSync,createReadStream} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {publicTrust} from './tools/project-one/validate-public-key.mjs';
+          const dir='mobile/android/app/build/outputs/apk/debug',file=dir+'/app-debug.apk';
+          const version=readFileSync('mobile/android/app/build.gradle.kts','utf8').match(/versionName = "([0-9.]+)"/)?.[1];
+          if(!version)throw Error('Version missing');
+          const sha=createHash('sha256');for await(const b of createReadStream(file))sha.update(b);
+          writeFileSync(dir+'/release-evidence.json',JSON.stringify({commit:process.env.GITHUB_SHA,version,bytes:statSync(file).size,sha256:sha.digest('hex'),channel:'debug-qa',productFingerprint:publicTrust('release-trust/product-key.json').fingerprint},null,2));
+          JS
       - uses: actions/upload-artifact@v4
         with:
           name: SysOne-Android-QA-NOT-FOR-RELEASE
-          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            mobile/android/app/build/outputs/apk/debug/release-evidence.json
           if-no-files-found: error
           retention-days: 7

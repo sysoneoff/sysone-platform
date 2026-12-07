@@ -94,3 +94,14 @@ test('Android publisher accepts only a signed-descriptor envelope and free match
  assert.throws(()=>productPayload(v,2,'android',{...attachment,runtime:'windows.exe/1'},'live'));
  assert.throws(()=>productPayload(v,2,'android',null,'live'));
 });
+
+test('Android paid registration must be explicit and cannot publish encrypted APK for zero SB',()=>{
+ const e={manifest:Buffer.from(JSON.stringify({schema:1,runtime:'android.apk/1',product:'game',versionCode:2,encryption:{algorithm:'A256CBC-HS512'}})).toString('base64'),signature:'fixture'};
+ const registration={...e,contentKey:'a'.repeat(128)};
+ assert.throws(()=>parseAndroidEnvelope(JSON.stringify(registration)));
+ assert.throws(()=>parseAndroidEnvelope(JSON.stringify(e),true));
+ assert.equal(parseAndroidEnvelope(JSON.stringify(registration),true).encrypted,true);
+ const attachment={product:'game',runtime:'android.apk/1',digest:'a'.repeat(64),encrypted:true};
+ assert.equal(productPayload({...v,price:'5'},2,'android',attachment,'live').price,5);
+ assert.throws(()=>productPayload(v,2,'android',attachment,'live'));
+});
