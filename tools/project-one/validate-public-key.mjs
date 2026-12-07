@@ -18,9 +18,21 @@ export function trustPair(product,release){
  if(a.modulus===b.modulus)throw Error('Product and release keys must be independent');
  return {product:{bits:a.bits,fingerprint:a.fingerprint},release:{bits:b.bits,fingerprint:b.fingerprint}};
 }
+export function matchProductTrust(expected,live){
+ const a=publicTrust(expected),b=publicTrust(live);
+ if(a.fingerprint!==b.fingerprint)throw Error('BACKEND RSA: FAIL — public key does not match pinned product trust');
+ return {bits:b.bits,fingerprint:b.fingerprint,match:true};
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ if(process.argv[2]==='--match'){
+  const [, , ,expected,live,...rest]=process.argv;
+  if(!expected||!live||rest.length)throw Error('Usage: validate-public-key.mjs --match expected-product.json live-product.json');
+  console.log(JSON.stringify(matchProductTrust(expected,live),null,2));
+  console.log('BACKEND RSA: PASS');
+ }else{
  const [a,b,...rest]=process.argv.slice(2);
  if(!a||rest.length)throw Error('Usage: validate-public-key.mjs product-key.json [update-key.json]');
  if(b)console.log(JSON.stringify(trustPair(a,b),null,2));
  else{const k=publicTrust(a);console.log(JSON.stringify({bits:k.bits,fingerprint:k.fingerprint}));}
+ }
 }
