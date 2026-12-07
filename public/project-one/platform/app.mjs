@@ -209,12 +209,16 @@ function home(main, filter = 'home', previousKey = null) {
   const mask = el('div', { class:'rail-mask' }, rail);
   const title = el('h1', { class:'selectedTitle', 'aria-live':'polite' });
   const summary = el('div', { class:'selectionSummary' });
+  const category = el('span',{class:'homeCategory'});
+  const count = el('span',{class:'homePosition','aria-hidden':'true'});
+  const hero = el('div',{class:'homeFeature'},category,title,summary);
+  const railHeader=el('div',{class:'homeRailHeader'},el('span',{},filter==='games'?'O‘yinlar':filter==='apps'?'Dasturlar':'Sizning platformangiz'),count);
   // Use direct click listeners: async button wrappers would re-enable an endpoint arrow.
   const prev=el('button',{type:'button',class:'railArrow railPrev',ariaLabel:'Oldingi card',title:'Oldingi card'},glyph('left'));
   const next=el('button',{type:'button',class:'railArrow railNext',ariaLabel:'Keyingi card',title:'Keyingi card'},glyph('right'));
   prev.addEventListener('click',()=>state.move?.(-1));
   next.addEventListener('click',()=>state.move?.(1));
-  const consoleRow = el('section', { class:'consoleRow' }, title, el('div',{class:'railViewport'},mask,prev,next), summary);
+  const consoleRow = el('section', { class:'consoleRow homeEditorial' }, hero, railHeader, el('div',{class:'railViewport'},mask,prev,next));
   main.append(consoleRow);
   showWallpaper();
   const tiles = items.map((x,i) => {
@@ -238,8 +242,7 @@ function home(main, filter = 'home', previousKey = null) {
   function position() {
     const active = tiles[state.index];
     const {anchor,offset} = carouselOffset(mask.clientWidth, active.offsetWidth, active.offsetLeft);
-    title.style.left = anchor + 'px';
-    summary.style.paddingLeft = anchor + 'px';
+    consoleRow.style.setProperty('--home-anchor',anchor+'px');
     rail.style.transform = 'translate3d(' + offset + 'px,0,0)';
   }
   function select(i,focus=false) {
@@ -254,7 +257,9 @@ function home(main, filter = 'home', previousKey = null) {
     prev.disabled=i===0;next.disabled=i===items.length-1;
     title.textContent = x.title;
     showWallpaper(x.product ? (readMedia(x.product).wallpaper || readMedia(x.product).banner || '') : '');
-    summary.replaceChildren(el('span',{}, x.product ? (x.product.about || '') : (info[x.k] || '')),btn(tr('open'),activate,{class:'railOpen'}));
+    category.textContent=x.product?(x.product.kind==='GAME'?'O‘YIN':'DASTUR')+' / '+(x.product.runtime==='windows.exe/1'?'WINDOWS':x.product.runtime==='web/1'||x.product.runtime==='external/web'?'WEB':'SYSONE'):(meta[x.k]||'SYSONE');
+    count.textContent=String(i+1).padStart(2,'0')+' / '+String(items.length).padStart(2,'0');
+    summary.replaceChildren(el('span',{class:'homeDescription'},x.product?(x.product.about||''):(info[x.k]||'')),btn([x.product?'Batafsil':x.k==='store'?'Store’ni ochish':x.k==='support'?'Yordam markazi':tr('open'),glyph('right')],activate,{class:'railOpen homeAction'}));
     position();
     if(focus) tiles[i].focus({preventScroll:true});
   }
