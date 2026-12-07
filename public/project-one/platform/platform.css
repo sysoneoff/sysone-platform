@@ -1890,19 +1890,19 @@ body:not(.contrast) .storeObsidian .storeLibraryLink:hover{background:#ffffff18}
  background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;color:var(--ink)!important;
  }
  body:not(.contrast) :is(#page,#sheetBody,#commandDock,.workspace>header,#navigation,#sectionNav,#footer) :is(button,a.link):not(.tile):not(.continueOrb):not(.roundProfile):not(.profileChoice):not(.storeCard):not(.libraryCard):not(.productScreenshot):not(.authProvider):not(:disabled):hover{
- color:var(--ink)!important;text-decoration:underline;text-underline-offset:5px;
+ color:var(--focus)!important;text-decoration:none;
  }
  body:not(.contrast) :is(#page,#sheetBody,#commandDock) :is(button.primary,.homeAction,.primaryDockAction,.launcherDownloadLink,.storeFeatureAction,.storeRefresh){
- color:var(--ink)!important;font-weight:700;text-decoration:underline;text-underline-offset:5px;background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important
+ color:var(--ink)!important;font-weight:700;text-decoration:none;background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important
  }
  body:not(.contrast) :is(#page,#sheetBody,#commandDock) :is(button.primary,.homeAction,.primaryDockAction,.launcherDownloadLink):not(:disabled):hover{color:var(--focus)!important}
  body:not(.contrast) :is(#page,#sheetBody) .accountDanger{color:#ffc5c5!important}
  body:not(.contrast) :is(#page,#sheetBody) :is(button.authProvider,a.authProvider){
  background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;color:var(--ink)!important;transform:none;
  }
- body:not(.contrast) :is(#page,#sheetBody) :is(button.authProvider,a.authProvider):hover{text-decoration:underline;text-underline-offset:5px}
+ body:not(.contrast) :is(#page,#sheetBody) :is(button.authProvider,a.authProvider):hover{color:var(--focus)!important;text-decoration:none}
  body:not(.contrast) :is(#navigation,#page,#commandDock) :is(button[aria-pressed=true]:not(.tile),button[aria-current=page],button[aria-expanded=true]:not(.tile),#navigation button.active){
- text-decoration:underline;text-underline-offset:6px;font-weight:700;color:var(--ink)!important;
+ text-decoration:none;font-weight:700;color:var(--ink)!important;
  }
  body:not(.contrast) #page :is(.settingsNavItem,.ownerStudioTab,.publisherEntry)[aria-pressed=false],
  body:not(.contrast) #navigation button:not(.active){color:var(--muted)!important}
@@ -1946,5 +1946,20 @@ body:not(.contrast) .storeObsidian .storeLibraryLink:hover{background:#ffffff18}
   body:not(.contrast) :is(.settingsSidebar,.settingsContent,.ownerStudioRail,.ownerStudioBody,.publisherRail,.publisherMain){padding-inline:0}
   body:not(.contrast) #sectionNav{gap:14px}
   body:not(.contrast) .storeEmptyStage{padding:32px 0}
+ }
+}
+
+/* OPEN refinement: no underlined command labels, including inherited auth tabs. */
+@media(forced-colors:none){
+ body:not(.contrast) :is(.workspace,#sheet,#commandDock) :is(button,a.link,.authProvider,.launcherDownloadLink),
+ body:not(.contrast) :is(.workspace,#sheet,#commandDock) :is(button,a.link,.authProvider,.launcherDownloadLink):hover,
+ body:not(.contrast) :is(.workspace,#sheet,#commandDock) :is(button,a.link,.authProvider,.launcherDownloadLink):focus-visible{
+  text-decoration:none!important;
+ }
+ body:not(.contrast) :is(#navigation,#page,#commandDock) :is(button[aria-pressed=true]:not(.tile),button[aria-current=page],button[aria-expanded=true]:not(.tile),#navigation button.active){
+  font-weight:700;color:var(--ink)!important;
+ }
+ body:not(.contrast) :is(#navigation button.active,.storeCategories button[aria-pressed=true]){
+  border-bottom:0!important;
  }
 }

@@ -19,3 +19,11 @@ test('Open surfaces cover actual modules and modal isolation, with bounded Home 
  assert.match(o,/focus-visible\{outline:2px solid var\(--focus\)/);
  assert.doesNotMatch(o,/@keyframes|animation:.*infinite/);
 });
+
+test('Open commands and active navigation never add label underlines',()=>{
+ assert.doesNotMatch(o,/text-decoration:\s*underline/);
+ assert.match(o,/text-decoration:none!important/);
+ assert.match(o,/#navigation button.active,\.storeCategories button\[aria-pressed=true\]\)\{\s*border-bottom:0!important/);
+ assert.match(o,/font-weight:700;color:var\(--ink\)!important/);
+ assert.match(o,/focus-visible\{outline:2px solid var\(--focus\)/);
+});
