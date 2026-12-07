@@ -56,6 +56,7 @@ export function validatePackage(envelope, config) {
   } catch {
     fail(400, 'invalid_manifest');
   }
+  if(!m||typeof m!=='object'||Array.isArray(m))fail(400,'invalid_manifest');
   id(m.product);
   choice(m.runtime, ['web/1', 'native.canvas/1', DIRECT_RUNTIME]);
   const direct=m.runtime===DIRECT_RUNTIME;
@@ -63,7 +64,7 @@ export function validatePackage(envelope, config) {
   else if(m.distribution!==undefined)fail(400,'invalid_distribution');
   if (
     m.schema !== 1 ||
-    !/^[a-z0-9][\w.-]{0,63}$/i.test(m.version) ||
+    typeof m.version!=='string' || !/^[a-z0-9][\w.-]{0,63}$/i.test(m.version) ||
     !Array.isArray(m.files) ||
     m.files.length < 1 ||
     m.files.length > 4096
@@ -74,7 +75,7 @@ export function validatePackage(envelope, config) {
   let total = 0;
   for (const f of m.files) {
     if (
-      typeof f.path !== 'string' ||
+      !f || typeof f!=='object' || typeof f.path !== 'string' ||
       f.path.length > 180 ||
       f.path
         .split('/')
@@ -94,7 +95,7 @@ export function validatePackage(envelope, config) {
     number(f.bytes, 0, direct?DIRECT_FILE:2147483648);
     let length = 0;
     for (const ch of f.chunks) {
-      if (!digestPattern.test(ch.sha256)) fail(400, 'invalid_chunk');
+      if (!ch || typeof ch.sha256!=='string' || !digestPattern.test(ch.sha256)) fail(400, 'invalid_chunk');
       number(ch.bytes, 1, direct?DIRECT_CHUNK:1048576);
       if (chunks.has(ch.sha256) && chunks.get(ch.sha256) !== ch.bytes)
         fail(400, 'invalid_chunk');
@@ -106,21 +107,28 @@ export function validatePackage(envelope, config) {
   }
   if (
     total > (direct?DIRECT_TOTAL:8589934592) ||
-    !m.files.some((f) => f.path === m.entry) ||
+    typeof m.entry!=='string' || !m.files.some((f) => f.path === m.entry) ||
     !m.entry.endsWith(direct?'.exe':m.runtime === 'web/1' ? '.html' : '.json')
   )
     fail(400, 'invalid_entry');
   try{validateEncryption(m);const transport=transportChunks(m);if(direct)checkShards(transport);}catch{fail(400,'invalid_distribution_encryption');}
   return { m, chunks, digest: hash(raw) };
 }
+// Match the signed Windows identity to the immutable registry record.
+export function verifiedDistribution(row,config,product,digest){
+  if(!row||row.runtime!==DIRECT_RUNTIME)fail(409,'distribution_missing');
+  const verified=validatePackage(JSON.parse(row.envelope),config);
+  if(verified.digest!==digest||verified.m.product!==product||verified.m.version!==row.version||verified.m.runtime!==DIRECT_RUNTIME)fail(409,'invalid_distribution');
+  return verified;
+}
 // Verify the paid package and wrapped key before any new Bucks debit.
 export async function paidDistributionReady(db,config,product,digest,price){
   if(!config.encryptedDistribution)fail(503,'encrypted_distribution_disabled');
   if(!(price>0))fail(409,'encrypted_distribution_paid_only');
-  const row=await db.first("SELECT k.envelope,d.wrapped_key,d.commitment FROM so_packages k LEFT JOIN so_distribution_keys d ON d.digest=k.digest WHERE k.product=? AND k.digest=? AND k.runtime='windows.exe/1'",product,digest);
+  const row=await db.first("SELECT k.envelope,k.version,k.runtime,d.wrapped_key,d.commitment FROM so_packages k LEFT JOIN so_distribution_keys d ON d.digest=k.digest WHERE k.product=? AND k.digest=? AND k.runtime='windows.exe/1'",product,digest);
   if(!row)fail(409,'distribution_missing');
-  const verified=validatePackage(JSON.parse(row.envelope),config);
-  if(verified.digest!==digest||verified.m.product!==product||!verified.m.encryption)fail(409,'invalid_encryption');
+  const verified=verifiedDistribution(row,config,product,digest);
+  if(!verified.m.encryption)fail(409,'invalid_encryption');
   if(!row.wrapped_key||row.commitment!==verified.m.encryption.keyCommitment)fail(409,'distribution_key_missing');
   // Verify without returning key material to caller.
   try{unwrapContentKey(config,verified.m,digest,row.wrapped_key);}catch{fail(503,'distribution_key_unavailable');}
@@ -311,6 +319,7 @@ export async function catalog(c) {
           'SELECT e.*,x.launch_url AS external_url FROM so_editions e LEFT JOIN so_external_products x ON x.product=e.product AND x.revision=e.revision ORDER BY e.rowid DESC LIMIT 100',
         ),
       };
+    if(method!=='POST')fail(405,'method_not_allowed');
     const p = id(b.product),
       rev = number(b.base, 0, 2147483646) + 1,
       state = choice(b.state, ['draft', 'live', 'hidden']),
@@ -329,8 +338,9 @@ export async function catalog(c) {
     }
     if (digest && ext) fail(400, 'ambiguous_runtime');
     if(state==='live' && digest){
-      const pkg=await db.first('SELECT runtime,envelope FROM so_packages WHERE product=? AND digest=?',p,digest);
-      if(pkg?.runtime===DIRECT_RUNTIME){const {m}=validatePackage(JSON.parse(pkg.envelope),config);if(m.encryption){if(!config.encryptedDistribution)fail(503,'encrypted_distribution_disabled');if(price===0)fail(409,'encrypted_distribution_paid_only');const stored=await db.first('SELECT wrapped_key FROM so_distribution_keys WHERE digest=? AND commitment=?',digest,m.encryption.keyCommitment);if(!stored)fail(409,'distribution_key_missing');unwrapContentKey(config,m,digest,stored.wrapped_key);}else if(price!==0)fail(409,'public_distribution_free_only');}
+      const pkg=await db.first('SELECT runtime,version,envelope FROM so_packages WHERE product=? AND digest=?',p,digest);
+      if(!pkg)fail(409,'package_missing');
+      if(pkg.runtime===DIRECT_RUNTIME){const {m}=verifiedDistribution(pkg,config,p,digest);if(m.encryption){if(!config.encryptedDistribution)fail(503,'encrypted_distribution_disabled');if(price===0)fail(409,'encrypted_distribution_paid_only');const stored=await db.first('SELECT wrapped_key FROM so_distribution_keys WHERE digest=? AND commitment=?',digest,m.encryption.keyCommitment);if(!stored)fail(409,'distribution_key_missing');unwrapContentKey(config,m,digest,stored.wrapped_key);}else if(price!==0)fail(409,'public_distribution_free_only');}
       else if(config.zeroCost)fail(503,'package_storage_disabled');
     }
     if (state === 'live' && !digest && !ext) fail(409, 'signed_package_required');
@@ -407,7 +417,7 @@ export async function catalog(c) {
     const user=asUser(c),p=id(direct[1]);
     const row=await db.first("SELECT k.*,e.revision,e.price FROM so_catalog e JOIN so_packages k ON k.digest=e.package_digest WHERE e.product=? AND k.runtime='windows.exe/1'",p);
     if(!row)fail(404,'distribution_missing');
-    const envelope=JSON.parse(row.envelope),{m}=validatePackage(envelope,config);
+    const envelope=JSON.parse(row.envelope),{m}=verifiedDistribution(row,config,p,row.digest);
     if(m.encryption){if(!config.encryptedDistribution||!(row.price>0))fail(503,'encrypted_distribution_disabled');}else if(row.price>0)fail(403,'public_distribution_free_only');
     await db.batch([owned(user,p),family(user,p,'launch',0),guard("EXISTS(SELECT 1 FROM sessions WHERE id=? AND user_id=? AND datetime(expires_at)>datetime('now'))",c.user.session,user),guard('EXISTS(SELECT 1 FROM so_catalog WHERE product=? AND revision=? AND package_digest=? AND price=?)',p,row.revision,row.digest,row.price??0)]);
     return {...envelope,account:user};
@@ -420,8 +430,8 @@ export async function catalog(c) {
     await limit(db,'distribution-key:'+user,30,60);
     const row=await db.first("SELECT k.*,e.revision,d.wrapped_key FROM so_catalog e JOIN so_packages k ON k.digest=e.package_digest JOIN so_distribution_keys d ON d.digest=k.digest WHERE e.product=? AND e.price>0 AND k.digest=? AND k.runtime='windows.exe/1'",p,b.digest);
     if(!row)fail(404,'distribution_key_missing');
-    const {m,digest}=validatePackage(JSON.parse(row.envelope),config);
-    if(!m.encryption||digest!==b.digest||m.product!==p)fail(400,'invalid_encryption');
+    const {m,digest}=verifiedDistribution(row,config,p,b.digest);
+    if(!m.encryption)fail(400,'invalid_encryption');
     await db.batch([owned(user,p),family(user,p,'launch',0),guard("EXISTS(SELECT 1 FROM sessions WHERE id=? AND user_id=? AND datetime(expires_at)>datetime('now'))",c.user.session,user),guard("EXISTS(SELECT 1 FROM so_catalog WHERE product=? AND revision=? AND package_digest=? AND price>0)",p,row.revision,digest)]);
     return {account:user,digest,contentKey:unwrapContentKey(config,m,digest,row.wrapped_key)};
   }

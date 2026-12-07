@@ -5,7 +5,7 @@ import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {pack} from '../../tools/platform/sign-package.mjs';
-import {validatePackage,catalog} from '../../tools/platform/catalog.mjs';
+import {validatePackage,verifiedDistribution,catalog} from '../../tools/platform/catalog.mjs';
 import {assetTag,assetUrls,directSpec,checkShards,selectTarget} from '../../tools/platform/distribution.mjs';
 test('per-product GitHub release targets, signed manifest and no package upload to backend',async()=>{
  const dir=await mkdtemp(path.join(tmpdir(),'so-direct-'));
@@ -22,12 +22,24 @@ test('per-product GitHub release targets, signed manifest and no package upload 
  assert.throws(()=>directSpec({provider:'github-releases',repositories:['https://evil.test/abc']}));
  assert.throws(()=>validatePackage({...envelope,signature:Buffer.alloc(256).toString('base64')},config));
  assert.throws(()=>checkShards(new Map(Array.from({length:1001},(_,i)=>['a'+i.toString(16).padStart(63,'0'),1]))));
- const db={first:async()=>({id:'game-a',digest,revision:1,envelope:JSON.stringify(envelope)}),batch:async()=>[]};
+ const db={first:async()=>({id:'game-a',digest,revision:1,runtime:'windows.exe/1',version:'1.0',envelope:JSON.stringify(envelope)}),batch:async()=>[]};
  const base={db,config,user:{id:'owner',session:'session'},objects:new Proxy({},{get(){throw Error('binary storage used');}})};
  const registered=await catalog({...base,path:'owner/distribution',method:'POST',b:envelope});
  assert.equal(registered.digest,digest);
  const result=await catalog({...base,path:'distribution/game-a',method:'GET'});
  assert.equal(result.account,'owner');assert.equal(result.manifest,envelope.manifest);
+ const row=await db.first();
+ assert.equal(verifiedDistribution(row,config,'game-a',digest).digest,digest);
+ for(const changed of [{version:'2.0'},{runtime:'web/1'}])assert.throws(()=>verifiedDistribution({...row,...changed},config,'game-a',digest));
+ assert.throws(()=>verifiedDistribution(row,config,'another-game',digest),/invalid_distribution/);
+ assert.throws(()=>verifiedDistribution(row,config,'game-a','0'.repeat(64)),/invalid_distribution/);
+ const bad={...db,first:async()=>({...row,digest:'0'.repeat(64)})};
+ await assert.rejects(()=>catalog({...base,db:bad,path:'distribution/game-a',method:'GET'}),/invalid_distribution/);
+ let writes=0;
+ const mock={...db,batch:async()=>{writes++;return [];},first:async()=>({...row,version:'2.0'})};
+ await assert.rejects(()=>catalog({...base,db:mock,path:'owner/catalog',method:'POST',b:{product:'game-a',base:1,state:'live',kind:'GAME',price:0,name:'Game',about:'',package:digest}}),/invalid_distribution/);
+ assert.equal(writes,1); // Only read-only access guard ran; no edition mutation.
+ await assert.rejects(()=>catalog({...base,path:'owner/catalog',method:'PUT',b:{}}),/method_not_allowed/);
  await assert.rejects(catalog({...base,user:null,path:'distribution/game-a',method:'GET'}),/login_required/);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
