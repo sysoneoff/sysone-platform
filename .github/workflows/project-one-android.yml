@@ -1,0 +1,33 @@
+name: SysOne Android QA
+on:
+  workflow_dispatch:
+  push:
+    branches: [development/product-integration-1.0.4]
+    paths: ['mobile/android/**', '.github/workflows/project-one-android.yml', 'tools/platform/android-distribution.mjs', 'tools/platform/sign-android-apk.mjs', 'release-trust/product-key.json']
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Verify pinned product trust
+        run: cmp release-trust/product-key.json mobile/android/app/src/main/assets/product-key.json
+      - name: Compile debug APK (not for release)
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          gradle -p mobile/android --no-daemon :app:assembleDebug :app:lintDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SysOne-Android-QA-NOT-FOR-RELEASE
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

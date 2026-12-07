@@ -55,7 +55,7 @@ export async function desktopAuth(c){
  const raw=token(),sid=uuid(),ttl=3600*12;
  await db.batch([
   guard("EXISTS(SELECT 1 FROM so_desktop_auth a JOIN sessions s ON s.id=a.browser_session WHERE a.request=? AND a.challenge=? AND a.approved=1 AND a.expires>unixepoch() AND s.id=? AND s.user_id=? AND datetime(s.expires_at)>datetime('now'))",id,challenge,row.browser_session,browser.user_id),
-  sql('INSERT INTO sessions(id,user_id,token_hash,expires_at,device_label) VALUES(?,?,?,?,?)',sid,browser.user_id,hash(raw),new Date((now()+ttl)*1000).toISOString(),'Windows Launcher · '+row.provider),
+  sql('INSERT INTO sessions(id,user_id,token_hash,expires_at,device_label) VALUES(?,?,?,?,?)',sid,browser.user_id,hash(raw),new Date((now()+ttl)*1000).toISOString(),(b.platform==='android'?'Android Store':'Windows Launcher')+' · '+row.provider),
   sql('DELETE FROM so_desktop_auth WHERE request=?',id)
  ]);
  return json({authenticated:true},200,{'set-cookie':cookie(c.request,raw,ttl)});

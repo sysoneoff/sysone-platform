@@ -15,6 +15,7 @@ import { serve } from '../../tools/platform/local.mjs';
 import { pack } from '../../tools/platform/sign-package.mjs';
 import { hash, seal, totp, now, uuid } from '../../tools/platform/common.mjs';
 import { signature } from '../../tools/platform/billing.mjs';
+import {signAndroid} from '../../tools/platform/android-distribution.mjs';
 test('Isolated platform via HTTP and physical SQLite/object storage', async (t) => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'sysone-flow-')),
     src = path.join(dir, 'fixture'),
@@ -536,6 +537,30 @@ test('Isolated platform via HTTP and physical SQLite/object storage', async (t) 
       );
     },
   );
+  await t.test('Android free distribution: signed metadata, entitlement, publication and version continuity',async()=>{
+    assert.equal((await call('mobile/catalog')).status,503);
+    server.config.androidDistribution=true;
+    const product='qa-android',draft={product,name:'APK fixture',kind:'SOFTWARE',about:'Isolated metadata only',price:0};
+    const m={schema:1,runtime:'android.apk/1',product,packageName:'top.sysone.fixture',versionCode:1,versionName:'1.0',minSdk:28,bytes:100,sha256:'a'.repeat(64),certificateSha256:'b'.repeat(64),repository:'sysoneoff/fixture',tag:'apk-v1',asset:'Fixture.apk'};
+    const signed=signAndroid(m,keys.privateKey);
+    await ok('owner/catalog',owner.c,{...draft,base:0,state:'draft'});
+    assert.equal((await call('owner/android-package',alice.c,signed)).status,403);
+    assert.equal((await call('owner/android-package',bob.c,signed)).status,403);
+    const {digest}=await ok('owner/android-package',owner.c,signed);
+    assert.equal((await call('owner/catalog',owner.c,{...draft,base:1,state:'live',price:1,package:digest})).status,409);
+    const live=await ok('owner/catalog',owner.c,{...draft,base:1,state:'live',package:digest});
+    assert.equal((await ok('mobile/catalog')).items[0].product,product);
+    assert.ok(!(await ok('catalog')).items.some(x=>x.product===product));
+    assert.notEqual((await call('mobile/distribution/'+product,alice.c)).status,200);
+    await ok('purchases',alice.c,{product,revision:live.revision,key:uuid()});
+    assert.deepEqual(await ok('mobile/distribution/'+product,alice.c),signed);
+    const next=await ok('owner/android-package',owner.c,signAndroid({...m,versionCode:2,certificateSha256:'c'.repeat(64)},keys.privateKey));
+    assert.equal((await call('owner/catalog',owner.c,{...draft,base:2,state:'live',package:next.digest})).status,409);
+    await ok('owner/catalog',owner.c,{...draft,base:2,state:'hidden',package:digest});
+    assert.equal((await ok('mobile/catalog')).items.length,0);
+    assert.equal((await call('mobile/distribution/'+product,alice.c)).status,404);
+    server.config.androidDistribution=false;
+  });
   await t.test(
     'Session revoke, foreign keys and database integrity',
     async () => {

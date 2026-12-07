@@ -342,7 +342,11 @@ export async function catalog(c) {
       const pkg=await db.first('SELECT runtime,version,envelope FROM so_packages WHERE product=? AND digest=?',p,digest);
       if(!pkg)fail(409,'package_missing');
       if(pkg.runtime===DIRECT_RUNTIME){const {m}=verifiedDistribution(pkg,config,p,digest);if(m.encryption){if(!config.encryptedDistribution)fail(503,'encrypted_distribution_disabled');if(price===0)fail(409,'encrypted_distribution_paid_only');const stored=await db.first('SELECT wrapped_key FROM so_distribution_keys WHERE digest=? AND commitment=?',digest,m.encryption.keyCommitment);if(!stored)fail(409,'distribution_key_missing');unwrapContentKey(config,m,digest,stored.wrapped_key);}else if(price!==0)fail(409,'public_distribution_free_only');}
-      else if(pkg.runtime===ANDROID_RUNTIME){if(!config.androidDistribution)fail(503,'android_distribution_disabled');if(price!==0)fail(409,'android_free_only');androidRegistry(pkg,config,p,digest);}
+      else if(pkg.runtime===ANDROID_RUNTIME){if(!config.androidDistribution)fail(503,'android_distribution_disabled');if(price!==0)fail(409,'android_free_only');const {m}=androidRegistry(pkg,config,p,digest);
+        const previous=await db.first("SELECT k.* FROM so_editions e JOIN so_packages k ON k.digest=e.package_digest WHERE e.product=? AND e.state='live' AND k.runtime='android.apk/1' ORDER BY e.revision DESC LIMIT 1",p);
+        if(previous){const prior=androidRegistry(previous,config,p,previous.digest).m;
+          if(prior.packageName!==m.packageName||prior.certificateSha256!==m.certificateSha256||m.versionCode<prior.versionCode||(m.versionCode===prior.versionCode&&previous.digest!==digest))fail(409,'android_update_identity_changed');
+        }}
       else if(config.zeroCost)fail(503,'package_storage_disabled');
     }
     if (state === 'live' && !digest && !ext) fail(409, 'signed_package_required');
