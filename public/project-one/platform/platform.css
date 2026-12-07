@@ -1963,3 +1963,52 @@ body:not(.contrast) .storeObsidian .storeLibraryLink:hover{background:#ffffff18}
   border-bottom:0!important;
  }
 }
+
+/* Download Center — centered open composition; no new card surfaces. */
+.windowsDownloadPage .downloadEditorial.downloadCentered{
+ max-width:1040px;margin:0 auto;padding:0 0 32px;display:flex;flex-direction:column;gap:0;
+}
+.windowsDownloadPage .downloadCentered .downloadHero{
+ display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+ min-height:clamp(340px,47vh,500px);gap:0;padding:clamp(22px,5vh,52px) 0;
+}
+.windowsDownloadPage .downloadCentered .launcherReleaseBrand{
+ width:clamp(72px,8vw,116px);aspect-ratio:1;flex:none;margin:0 0 24px;
+}
+.windowsDownloadPage .downloadCentered .downloadEyebrow{margin:0 0 12px}
+.downloadCentered .downloadCenterTitle{
+ font-size:clamp(32px,4.6vw,66px);font-weight:600;line-height:1.08;letter-spacing:-.048em;
+ margin:0;overflow-wrap:anywhere;
+}
+.downloadCentered .downloadCenterSubtitle{color:var(--muted);font-size:clamp(14px,1.35vw,18px);margin:14px 0 0}
+.downloadCentered .launcherReleaseActions{display:flex;justify-content:center;align-items:center;min-height:54px;margin:28px 0 8px;width:100%}
+body:not(.contrast) .downloadCentered .launcherReleaseActions .launcherDownloadLink,
+body:not(.contrast) .downloadCentered .launcherReleaseActions button{
+ display:inline-flex;align-items:center;justify-content:center;gap:13px;width:fit-content;
+ max-width:100%;min-height:54px;padding:12px 16px;font-size:clamp(16px,1.65vw,23px);
+ font-weight:700;white-space:normal;text-align:center;background:transparent!important;border:0!important;box-shadow:none!important;
+}
+.downloadCentered .launcherDownloadLink .glyph{width:23px;height:23px;flex:none}
+body:not(.contrast) .downloadCentered .launcherReleaseActions .launcherDownloadLink:hover{color:var(--focus)!important}
+.downloadCentered .downloadReleaseLine{font-size:13px;color:var(--muted);margin:0 0 10px}
+.downloadCentered .downloadAccess{margin:0;padding:0;font-size:10px;letter-spacing:.12em}
+.windowsDownloadPage .downloadCentered .downloadPrimary{
+ width:100%;max-width:690px;margin:0 auto;padding:clamp(18px,4vh,40px) 0 0;text-align:center;
+}
+.downloadCentered .downloadPrimary h3{font-weight:600;font-size:18px;margin:0 0 12px}
+.downloadCentered .launcherReleaseStatus{max-width:68ch;margin-inline:auto!important;font-size:13px}
+.downloadCentered :is(.launcherInstallGuide,.launcherChecksum){text-align:center;margin-top:15px;font-size:13px;padding:0}
+.downloadCentered .launcherChecksum code{font-size:12px;overflow-wrap:anywhere}
+.windowsDownloadPage .downloadCentered .downloadPlatforms{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,6vw,80px);
+ padding:clamp(40px,7vh,76px) 0 0;max-width:850px;width:100%;margin:0 auto;
+}
+.downloadCentered .downloadPlatforms .downloadEyebrow{margin-bottom:9px}
+body:not(.contrast) :is(#sectionBack,#shellBack){display:inline-flex;align-items:center;gap:9px}
+body:not(.contrast) :is(#sectionBack,#shellBack) .glyph{width:20px;height:20px;flex:none}
+body:not(.contrast) #shellBack[hidden]{display:none!important}
+@media(max-width:600px){
+ .windowsDownloadPage .downloadCentered .downloadHero{min-height:0;padding:26px 0 32px}
+ .windowsDownloadPage .downloadCentered .downloadPlatforms{grid-template-columns:1fr;gap:26px;padding-top:34px}
+ .windowsDownloadPage .downloadCentered .downloadPrimary{padding-top:8px}
+}

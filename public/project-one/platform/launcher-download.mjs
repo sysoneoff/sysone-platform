@@ -32,24 +32,26 @@ export function launcherDownloadPanel(){
  const info=el('p',{role:'status',class:'launcherReleaseStatus'},'Reliz tekshirilmoqda…');
  const actions=el('div',{class:'launcherReleaseActions'}),meta=el('p',{class:'downloadReleaseLine'});
  const checksum=el('div',{class:'downloadChecksumSlot'});
- const root=el('section',{class:'launcherDownloadPanel downloadEditorial'},
-  el('div',{class:'downloadMasthead'},el('div',{class:'launcherReleaseBrand'},el('img',{src:'../assets/brand/symbol.svg',alt:'',decoding:'async'})),el('span',{},'SYSONE / PROJECT ONE'),el('span',{class:'downloadMastheadEnd'},'YUKLAB OLISH')),
-  el('div',{class:'downloadHero'},
-   el('div',{class:'downloadHeadline'},el('span',{class:'downloadEyebrow'},'WINDOWS · DESKTOP'),el('h2',{},'O‘yinlar va dasturlar.',el('br'),'Bitta platformada.'),el('p',{},'SysOne hisobingiz, kutubxonangiz va mahsulotlaringiz — barchasi bir joyda.')),
-   el('section',{class:'downloadPrimary','aria-label':'Windows Launcher'},
-    el('div',{class:'downloadPlatformLabel'},glyph('pc'),el('span',{},'SysOne for Windows'),el('span',{class:'downloadAccess'},'EARLY ACCESS')),
-    meta,actions,info,
-    el('details',{class:'launcherInstallGuide'},el('summary',{},'Tizim talablari va o‘rnatish'),el('p',{},'Windows 10 yoki 11 (x64), Microsoft Edge WebView2 Runtime. Installerni ishga tushiring va SysOne hisobingizga kiring.')),checksum)),
+ const root=el('section',{class:'launcherDownloadPanel downloadEditorial downloadCentered'},
+  el('section',{class:'downloadHero','aria-label':'Windows Launcher'},
+   el('div',{class:'launcherReleaseBrand'},el('img',{src:'../assets/brand/symbol.svg',alt:'',decoding:'async'})),
+   el('span',{class:'downloadEyebrow'},'SYSONE / PROJECT ONE'),
+   el('h2',{class:'downloadCenterTitle'},'SysOne for Windows'),
+   el('p',{class:'downloadCenterSubtitle'},'O‘yinlar va dasturlar. Bitta platformada.'),
+   actions,meta,
+   el('span',{class:'downloadAccess'},'EARLY ACCESS')),
+  el('section',{class:'downloadPrimary','aria-label':'Reliz ma’lumotlari'},
+   el('h3',{},'Reliz ma’lumotlari'),info,
+   el('details',{class:'launcherInstallGuide'},el('summary',{},'Tizim talablari va o‘rnatish'),el('p',{},'Windows 10 yoki 11 (x64), Microsoft Edge WebView2 Runtime. Installerni ishga tushiring va SysOne hisobingizga kiring.')),checksum),
   el('div',{class:'downloadPlatforms'},
     el('section',{class:'downloadAndroid'},el('span',{class:'downloadEyebrow'},'MOBILE / ANDROID'),el('h3',{},'SysOne for Android'),el('p',{},'Mobil ilovalar va o‘yinlar do‘koni. Xarid qiling, yuklab oling va Android orqali o‘rnating.'),el('span',{class:'downloadComing'},'Ishlab chiqish rejasida · APK hali mavjud emas')),
-    el('section',{class:'downloadWeb'},el('span',{class:'downloadEyebrow'},'WEB / BROWSER'),el('h3',{},'SysOne Web'),el('p',{},'Brauzerda ishlashga mos mahsulotlardan shu platformaning o‘zida foydalaning.'),el('span',{class:'downloadWebStatus'},'Hozir foydalanish mumkin'))),
-  el('footer',{class:'downloadFootnote'},'Bitta SysOne hisobi. Har bir mahsulot uchun mos qurilma va tizim talablari alohida.'));
+    el('section',{class:'downloadWeb'},el('span',{class:'downloadEyebrow'},'WEB / BROWSER'),el('h3',{},'SysOne Web'),el('p',{},'Brauzerda ishlashga mos mahsulotlardan shu platformaning o‘zida foydalaning.'),el('span',{class:'downloadWebStatus'},'Hozir foydalanish mumkin'))));
  async function load(){
   info.textContent='Reliz tekshirilmoqda…';info.dataset.status='checking';meta.textContent='';actions.replaceChildren();checksum.replaceChildren();
   const r=await availableLauncher();
   if(!r){info.dataset.status='unavailable';info.textContent='Tasdiqlangan installer mavjud emas yoki relizni tekshirib bo‘lmadi.';actions.append(btn('Qayta tekshirish',()=>{until=0;return load();}));return;}
   meta.textContent='Versiya '+r.version+' · '+(r.bytes/1048576).toFixed(1)+' MiB · Windows x64';
-  actions.append(el('a',{class:'launcherDownloadLink',href:r.url,rel:'noopener noreferrer'},glyph('pc'),'Windows uchun yuklab olish'));
+  actions.append(el('a',{class:'launcherDownloadLink',href:r.url,rel:'noopener noreferrer'},glyph('pc'),'Windows uchun yuklab olish',glyph('right')));
   info.dataset.status='available';info.textContent='Sinov relizi. Manifest imzosi tasdiqlangan; Windows qurilmalaridagi yakuniy sinovlar va Authenticode imzosi hali mavjud emas.';
   checksum.append(el('details',{class:'launcherChecksum'},el('summary',{},'Fayl yaxlitligi · SHA-256'),el('code',{},r.sha256)));
  }

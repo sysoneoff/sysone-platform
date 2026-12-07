@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=n=>readFileSync(new URL('../../public/project-one/platform/'+n,import.meta.url),'utf8');
 const a=read('app.mjs'),c=read('platform.css'),o=c.slice(c.indexOf('/* UI-004 — OPEN:'));
-test('Back uses text only and Home uses labelled icon in both navigation surfaces',()=>{
- assert.match(a,/btn\(tr\('back'\),back,\{id:'sectionBack'/);
+test('Back uses left arrow and text; Home uses labelled icon in both navigation surfaces',()=>{
+ assert.match(a,/btn\(\[glyph\('left'\),tr\('back'\)\],back,\{id:'sectionBack'/);
  assert.match(a,/btn\(glyph\('home'\),\(\)=>go\('home'\),\{id:'sectionHome'[^}]*ariaLabel:tr\('home'\)/);
- assert.match(a,/btn\(tr\('back'\),back,\{id:'shellBack'/);
+ assert.match(a,/btn\(\[glyph\('left'\),tr\('back'\)\],back,\{id:'shellBack'/);
  assert.match(a,/btn\(glyph\('home'\),\(\)=>go\('home'\),\{id:'shellHome'[^}]*ariaLabel:tr\('home'\)/);
  assert.match(o,/sectionHome,#shellHome\)\[hidden\]\{display:none!important/);
 });
