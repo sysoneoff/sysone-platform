@@ -1,4 +1,4 @@
-import {api,el,btn,empty,state,fmt} from './ui.mjs';
+import {api,el,btn,empty,state,fmt,glyph} from './ui.mjs';
 import {readMedia} from './product-media.mjs';
 import {mediaImage} from './product-media-ui.mjs';
 export const productKinds={GAME:'O‘yin',SOFTWARE:'Dastur',THEME:'Mavzu'};
@@ -31,20 +31,25 @@ let remembered={...defaults};
 export async function storePage(go){
  const data=await api('catalog'),items=data.items||[],owned=new Set(data.offline?[]:state.lib.map(p=>p.product)),filters={...remembered};
  if((data.offline||!state.me?.profile)&&filters.cost==='owned')filters.cost='all';
- const root=el('section',{class:'storeShell'}),top=el('div',{class:'storeTop'},el('div',{},el('span',{class:'eyebrow'},'SYSONE'),el('h1',{},'Store'),el('p',{class:'muted'},'O‘yinlar, dasturlar va yangi tajribalar.')),btn('Kutubxona →',()=>go('library')));
+ const root=el('section',{class:'storeShell storeObsidian'}),top=el('div',{class:'storeTop'},el('div',{class:'storeIdentity'},el('span',{class:'storeKicker'},'SYSONE / STORE'),el('h1',{},'Do‘kon')),btn(['Kutubxonam',glyph('right')],()=>go('library'),{class:'storeLibraryLink'}));
  root.append(top);
  if(data.offline)root.append(offlineNotice(data,()=>go('store')));
- if(!items.length){root.append(empty('Do‘kon hozircha bo‘sh','Owner mahsulotlarni nashr qilganda ular shu yerda paydo bo‘ladi.'));return root;}
+ if(!items.length){
+   root.append(el('section',{class:'storeEmptyStage','aria-labelledby':'storeEmptyTitle'},
+     el('div',{class:'storeEmptyIdentity'},el('img',{src:'../assets/brand/white.svg',alt:''}),el('span',{},'PROJECT ONE')),
+     el('div',{class:'storeEmptyCopy'},el('span',{class:'storeKicker'},'KATALOG'),el('h2',{id:'storeEmptyTitle'},'Yangi nashrlar uchun joy.'),el('p',{},data.offline?'Saqlangan katalogda mahsulotlar mavjud emas.':'Hozircha nashr qilingan mahsulotlar yo‘q. Yangi o‘yin va dasturlar shu yerda ko‘rinadi.'),btn(['Katalogni yangilash',glyph('right')],()=>go('store'),{class:'primary storeRefresh'}))));
+   return root;
+ }
  const recent=items.slice().sort(sortRecent),spotlights=recent.filter(p=>{const m=readMedia(p);return m.banner||m.wallpaper||m.cover;}).slice(0,5);
  if(!spotlights.length)spotlights.push(...recent.slice(0,5));
  let selected=0;
  const showcase=el('section',{class:'storeShowcase',ariaLabel:'Tanlangan mahsulotlar'});
- const heroBody=el('div',{class:'storeHeroBody'}),dots=el('div',{class:'storeHeroDots',role:'group',ariaLabel:'Banner tanlash'});
+ const heroBody=el('div',{class:'storeHeroBody'}),dots=el('div',{class:'storeHeroDots storeSpotlightNav',role:'group',ariaLabel:'Tanlangan mahsulotlar'});
  const drawHero=()=>{const p=spotlights[selected],m=readMedia(p);
-   heroBody.replaceChildren(artwork(p,'hero'),el('div',{class:'storeHeroText'},el('span',{class:'eyebrow'},'KATALOGDAN TANLOV'),m.logo?mediaImage(m.logo,p.name+' logosi',{class:'storeHeroLogo'}):null,el('h2',{},p.name),el('p',{},p.about||productKinds[p.kind]||''),el('div',{class:'storeHeroMeta'},el('span',{},compatibility(p.runtime)),el('span',{},owned.has(p.product)?'Kutubxonada':priceLabel(p))),btn('Batafsil →',()=>go('product',{product:p.product}),{class:'primary'})));
+   heroBody.replaceChildren(artwork(p,'hero'),el('div',{class:'storeHeroText'},el('span',{class:'storeKicker'},'TANLANGAN NASHR'),m.logo?mediaImage(m.logo,p.name+' logosi',{class:'storeHeroLogo'}):null,el('h2',{},p.name),el('p',{},p.about||productKinds[p.kind]||''),el('div',{class:'storeHeroMeta'},el('span',{},compatibility(p.runtime)),el('span',{},owned.has(p.product)?'Kutubxonada':priceLabel(p))),btn(['Mahsulotni ko‘rish',glyph('right')],()=>go('product',{product:p.product}),{class:'primary storeFeatureAction'})));
    [...dots.children].forEach((n,i)=>n.setAttribute('aria-pressed',String(i===selected)));
  };
- spotlights.forEach((p,i)=>dots.append(btn(String(i+1),()=>{selected=i;drawHero();},{ariaLabel:p.name,'aria-pressed':'false'})));
+ spotlights.forEach((p,i)=>dots.append(btn([el('span',{class:'spotlightIndex'},String(i+1).padStart(2,'0')),el('span',{class:'spotlightName'},p.name)],()=>{selected=i;drawHero();},{ariaLabel:p.name,'aria-pressed':'false'})));
  showcase.append(heroBody,spotlights.length>1?dots:null);drawHero();
  const categories=el('div',{class:'storeCategories',role:'group',ariaLabel:'Mahsulot kategoriyalari'});
  const search=el('input',{type:'search',placeholder:'Do‘kondan qidirish',ariaLabel:'Do‘kondan qidirish',value:filters.q});
@@ -60,7 +65,10 @@ export async function storePage(go){
  search.addEventListener('input',()=>{filters.q=search.value;render();});
  const reset=btn('Filtrlarni tozalash',()=>{Object.assign(filters,defaults);search.value='';cost.value='all';platform.value='all';sort.value='new';render();});
  grid.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;const cards=[...grid.querySelectorAll('.storeCard')],i=cards.indexOf(document.activeElement);if(i<0)return;const firstY=cards[0].offsetTop,cols=cards.filter(n=>n.offsetTop===firstY).length||1;const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-cols,ArrowDown:cols}[e.key];e.preventDefault();e.stopPropagation();cards[Math.max(0,Math.min(cards.length-1,i+step))]?.focus();});
- root.append(showcase,categories,el('div',{class:'storeFilters'},search,cost,platform,sort,reset),el('div',{class:'storeSectionHead'},heading,count),grid,more);render();return root;
+ const searchBox=el('div',{class:'storeSearchBox'},glyph('search'),search);
+ const filterBar=el('div',{class:'storeFilters'},cost,platform,sort,reset);
+ more.classList.add('storeMore');
+ root.append(el('div',{class:'storeBrowseBar'},categories,searchBox),showcase,el('section',{class:'storeCatalogRegion','aria-label':'Mahsulotlar katalogi'},el('div',{class:'storeSectionHead'},heading,count),filterBar,grid,more));render();return root;
 }
 export function offlineNotice(data,retry){return el('div',{class:'offlineCatalogNotice',role:'status'},el('div',{},el('strong',{},'Offline katalog'),el('p',{},'Saqlangan nusxa: '+new Date(data.savedAt).toLocaleString()+'. Narxlar va mavjudlik o‘zgarishi mumkin. Xarid va ishga tushirish uchun internet kerak.')),btn('Qayta ulanish',retry));}
 export function productHero(p,actions,go,owned){
