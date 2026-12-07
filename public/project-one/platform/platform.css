@@ -1557,3 +1557,140 @@ body.reduced .storeCard:hover,body.reduced .storeCard:focus-visible{transform:no
 .downloadEditorial .downloadFootnote{padding-top:22px;font-size:12px;color:var(--muted)}
 @media(max-width:800px){.downloadEditorial .downloadHero{grid-template-columns:1fr;gap:28px;padding:32px 0}.downloadEditorial .downloadHeadline h2{font-size:clamp(34px,7vw,54px)}.downloadEditorial .downloadPlatforms{gap:24px}}
 @media(max-width:520px){.downloadEditorial .downloadPlatforms{grid-template-columns:1fr}.downloadEditorial .downloadPlatforms>section+section{border-top:1px solid #ffffff22;padding-top:24px}.downloadEditorial .downloadMasthead{letter-spacing:.06em;gap:8px}.downloadEditorial .downloadMastheadEnd{font-size:9px}.downloadEditorial .downloadPrimary{padding:18px}.downloadEditorial .downloadAccess{margin-left:0}}
+
+/* SYSONE UI 2.0 — OBSIDIAN. Shared visual system; geometry, routes and runtime remain intact. */
+html {
+ --obsidian-base:#0b0d11; --obsidian-surface:#171a20; --obsidian-raised:#22262e;
+ --obsidian-line:#ffffff16; --obsidian-edge:#ffffff34;
+ --obsidian-silver:#eef0f3; --obsidian-muted:#abb2bd;
+ --obsidian-glass:rgba(23,26,32,.84); --obsidian-blur:min(var(--glass-blur,12px),16px);
+ --obsidian-radius:16px; --obsidian-action-radius:11px;
+}
+@media (forced-colors: none) {
+ /* Controls: separate navigation, command, primary and destructive states. */
+ body:not(.contrast) :is(#page,#sheetBody) :is(.actions,.toolbar,.toolsGrid,.publisherActions,.downloadActions,.storeProductActions) > :is(button,a.link),
+ body:not(.contrast) :is(#page,#sheetBody) .controls>button[type="submit"],
+ body:not(.contrast) #sectionNav .sectionNavButton {
+  min-height:42px; padding-block:10px; border-radius:var(--obsidian-action-radius);
+  background:linear-gradient(180deg,#ffffff0b,#ffffff03),var(--obsidian-surface);
+  border:1px solid var(--obsidian-edge);color:var(--ink);font-weight:550;
+  box-shadow:inset 0 1px 0 #ffffff0e;
+  transition:background-color 140ms,color 140ms,border-color 140ms;
+ }
+ body:not(.contrast) :is(#page,#sheetBody) :is(.actions,.toolbar,.toolsGrid,.publisherActions,.downloadActions,.storeProductActions) > :is(button,a.link):not(:disabled):hover,
+ body:not(.contrast) #sectionNav .sectionNavButton:hover {
+  background:var(--obsidian-raised);border-color:#ffffff60;
+ }
+ body:not(.contrast) :is(#page,#sheetBody) :is(.actions,.toolbar,.toolsGrid,.publisherActions,.downloadActions,.storeProductActions) > button:active:not(:disabled) {
+  box-shadow:inset 0 2px 4px #0004;
+ }
+ body:not(.contrast) :is(#page,#sheetBody) button.primary:not(.tile),
+ body:not(.contrast) :is(#page,#sheetBody) .controls>button[type="submit"].primary,
+ body:not(.contrast) .downloadEditorial .launcherDownloadLink {
+  background:linear-gradient(180deg,#fafbfc,#d9dfe7);color:#121820!important;
+  border:1px solid #ffffff70;border-radius:var(--obsidian-action-radius);
+  font-weight:650;box-shadow:inset 0 1px 0 #fff;
+ }
+ body:not(.contrast) :is(#page,#sheetBody) button.primary:not(.tile):hover,
+ body:not(.contrast) .downloadEditorial .launcherDownloadLink:hover {background:#fff;color:#101318!important}
+ body:not(.contrast) :is(#page,#sheetBody) button.accountDanger {color:#ffc5c5;background:#38252b;border-color:#e58e8e55}
+ body:not(.contrast) :is(#page,#sheetBody) :is(input:not([type=checkbox]):not([type=range]):not([type=color]),select,textarea) {
+  background:#101318;border-color:#ffffff24;border-radius:10px;
+ }
+ body:not(.contrast) :is(#page,#sheetBody) :is(input,select,textarea):focus-visible {outline-width:2px;outline-offset:2px}
+ body:not(.contrast) .glyph{stroke-linecap:round;stroke-linejoin:round}
+ /* Shell: quiet navigation, a strong selected state and artwork-first carousel. */
+ body:not(.contrast) .workspace>header .identity{letter-spacing:.12em;font-weight:700}
+ body:not(.contrast) .workspace>header .headerTools button{border-radius:50%;border-color:transparent;background:transparent}
+ body:not(.contrast) .workspace>header .headerTools button:hover{background:#ffffff12;border-color:#ffffff22}
+ body:not(.contrast) #navigation button{border-radius:9px;font-weight:550;color:var(--muted);border:1px solid transparent}
+ body:not(.contrast) #navigation .active{background:#ffffff13;border-color:#ffffff26;color:var(--ink)}
+ body:not(.contrast) #sectionNav .sectionNavButton{background:#ffffff09;min-height:42px;padding-inline:13px}
+ body:not(.contrast) #sectionNav .sectionNavButton:first-child{border-color:transparent;background:transparent}
+ body:not(.contrast) #sectionNav .sectionNavButton:first-child:hover{background:#ffffff12}
+ body:not(.contrast) .consoleRow .tile,
+ body:not(.contrast) .consoleRow .tile.active{border-radius:10px;box-shadow:0 5px 18px #0004}
+ body:not(.contrast) .consoleRow .tile.systemTile{background:linear-gradient(145deg,#303641,#161a21);border-color:#ffffff23;backdrop-filter:none;-webkit-backdrop-filter:none}
+ body:not(.contrast) .consoleRow .tile.systemTile.active{background:linear-gradient(145deg,#424a57,#222830);border-color:#e6eaf1;box-shadow:0 0 0 2px #d6e6ff35,0 8px 22px #0006}
+ body:not(.contrast) .consoleRow .tile.active{border-color:#e6eaf1;box-shadow:0 0 0 2px #d6e6ff35,0 8px 22px #0006}
+ body:not(.contrast) .consoleRow .selectedTitle{font-weight:600;letter-spacing:-.035em}
+ body:not(.contrast) .consoleRow .railArrow{border-radius:50%;background:#20252ded;border-color:#ffffff28;box-shadow:none}
+ /* Full-page surfaces: editorial hierarchy, not an equal-weight grid of boxes. */
+ body:not(.contrast)[data-section-screen="true"] .workspace{background:linear-gradient(125deg,#1a1d24 0%,#101217 40%,#0b0d11 100%)}
+ body:not(.contrast)[data-section-screen="true"] #page>.pageHead h1,
+ body:not(.contrast) :is(.storeTop,.downloadHead,.ownerDashboardHead) h1{font-weight:600;letter-spacing:-.045em}
+ body:not(.contrast) #page .list>.item{border:0;border-bottom:1px solid var(--obsidian-line);border-radius:0;background:transparent;box-shadow:none}
+ body:not(.contrast) #page .list>.item:hover{background:#ffffff04}
+ body:not(.contrast) #page .empty{background:transparent;border:0;border-left:2px solid #ffffff38;border-radius:0;box-shadow:none}
+ body:not(.contrast) #page .empty h2{font-weight:600}
+ body:not(.contrast) #page .tabs{gap:6px;border-bottom:1px solid var(--obsidian-line);padding-bottom:8px}
+ body:not(.contrast) #page .tabs button{border-radius:8px;border-color:transparent;background:transparent}
+ body:not(.contrast) #page .tabs [aria-pressed=true]{background:#ffffff16;border-color:#ffffff29;color:var(--ink)}
+ /* Store / product: cover art is the surface; price and identity remain readable. */
+ body:not(.contrast) :is(.storeShowcase,.storeProductHero){border-radius:var(--obsidian-radius);border-color:#ffffff16}
+ body:not(.contrast) .storeHeroText h2,body:not(.contrast) .storeProductHeroText h1{font-weight:600;letter-spacing:-.05em}
+ body:not(.contrast) .storeCategories{border-bottom:1px solid var(--obsidian-line);padding-bottom:10px}
+ body:not(.contrast) .storeCategories button{border-radius:8px;border-color:transparent;background:transparent;padding:9px 16px}
+ body:not(.contrast) .storeCategories button[aria-pressed=true]{background:#ffffff17;border-color:#ffffff30;color:var(--ink)}
+ body:not(.contrast) .storeCard{border:0;border-radius:10px;background:transparent;box-shadow:none}
+ body:not(.contrast) .storeArt-card{border-radius:10px;border:1px solid #ffffff20}
+ body:not(.contrast) .storeCardInfo{padding:12px 2px 8px;min-height:92px}
+ body:not(.contrast) .storeCardPrice{color:var(--obsidian-silver);font-weight:650}
+ body:not(.contrast) .storeCard:focus-visible{outline:2px solid var(--focus);outline-offset:5px}
+ body:not(.contrast) .storeDescription{background:transparent;border:0;border-top:1px solid var(--obsidian-line);border-radius:0;padding:20px 0}
+ body:not(.contrast) .productRequirements>section{background:#ffffff04;border-color:var(--obsidian-line);border-radius:12px}
+ /* Settings, profile, owner tools: structured, quieter rows and explicit selection. */
+ body:not(.contrast) :is(.settingsSidebar,.settingsContent,.ownerStudioRail,.ownerStudioBody,.publisherRail,.publisherMain){
+  background:var(--obsidian-surface);border:1px solid var(--obsidian-line);border-radius:var(--obsidian-radius);box-shadow:none;
+ }
+ body:not(.contrast)[data-route="settings"] :is(.settingsSidebar,.settingsContent){background:var(--obsidian-surface)}
+ body:not(.contrast) .settingsGroup{border:0;border-radius:0;background:transparent;padding:0 4px}
+ body:not(.contrast) .settingsGroup h3{color:var(--obsidian-muted);font-size:12px;letter-spacing:.09em}
+ body:not(.contrast) .settingsRow{border-color:var(--obsidian-line);padding-block:13px}
+ body:not(.contrast) :is(.settingsNavItem,.ownerStudioTab,.publisherEntry){border-radius:9px;border-color:transparent;background:transparent}
+ body:not(.contrast) :is(.settingsNavItem[aria-current=page],.ownerStudioTab[aria-pressed=true],.publisherEntry[aria-pressed=true]){
+  background:#ffffff12;border-color:#ffffff23;box-shadow:inset 2px 0 0 var(--obsidian-silver);color:var(--ink)
+ }
+ body:not(.contrast) .profileOrb{border:2px solid #c6d3e042;background:linear-gradient(145deg,#333a45,#191d24);box-shadow:inset 0 1px 0 #ffffff1a}
+ body:not(.contrast) .roundProfile:focus-visible .profileOrb,body:not(.contrast) .roundProfile:hover .profileOrb{border-color:#f0f3f7}
+ body:not(.contrast) .accountAction{background:#ffffff04;border-color:var(--obsidian-line);border-radius:12px}
+ body:not(.contrast) .accountActionIcon{background:var(--obsidian-raised);border-radius:50%}
+ body:not(.contrast) :is(.ownerMetricGroup,.ownerModule,.storageMetric,.storagePool,.downloadDisk,.downloadCard,.downloadOverview>div,.accountMetric){
+  background:var(--obsidian-surface);border:1px solid var(--obsidian-line);border-radius:12px;box-shadow:none
+ }
+ body:not(.contrast) .ownerMetric{background:transparent;border-bottom:1px solid var(--obsidian-line);border-radius:0}
+ body:not(.contrast) :is(.ownerStudioHead,.ownerStudioFoot,.publisherAttachment,.publisherPreview,.publisherChecks){
+  background:#ffffff04;border:1px solid var(--obsidian-line);border-radius:12px
+ }
+ body:not(.contrast) .balance{font-weight:550;letter-spacing:-.055em}
+ body:not(.contrast) .downloadCard progress{accent-color:#b9cce8;height:6px}
+ /* Glass is limited to isolated overlays. Moving carousel surfaces stay opaque. */
+ body:not(.contrast) :is(.authPanel,#commandDock,#sheet,.ownerVerification){background:var(--obsidian-surface);border:1px solid var(--obsidian-edge);box-shadow:0 14px 38px #0006,inset 0 1px 0 #ffffff12;backdrop-filter:none;-webkit-backdrop-filter:none}
+ @supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)) {
+  body:not(.contrast):not([data-quality=eco]) :is(.authPanel,#commandDock,#sheet,.ownerVerification){background:var(--obsidian-glass);backdrop-filter:blur(var(--obsidian-blur));-webkit-backdrop-filter:blur(var(--obsidian-blur))}
+ }
+ body:not(.contrast) #commandDock{border-radius:24px}
+ body:not(.contrast) #commandDock .dockPanel{background:transparent;border:0;border-bottom:1px solid var(--obsidian-line);border-radius:0;box-shadow:none}
+ body:not(.contrast) #commandDock .dockItem{border-radius:12px}
+ body:not(.contrast) #commandDock .dockItem[aria-pressed=true]{background:#ffffff17;border-color:#ffffff38;transform:none}
+ body:not(.contrast) #commandDock .dockAction{border-radius:10px;background:#ffffff0d;border-color:#ffffff2a}
+ body:not(.contrast) #commandDock .primaryDockAction{background:var(--obsidian-silver);color:#11151b}
+ body:not(.contrast) #commandDock .dockPanelIcon{border-radius:50%;background:#ffffff0d}
+ body:not(.contrast) .authPanel a.authProvider{border-radius:10px}
+ body:not(.contrast) .authPanel a.authProvider:hover{transform:none;box-shadow:none}
+ body:not(.contrast) .authPanel .authTabs button[aria-pressed=true]{color:var(--ink);font-weight:650}
+ body:not(.contrast) #notice{background:#232831f5;border:1px solid var(--obsidian-edge);border-radius:14px}
+ /* Download center: single high-priority action, supporting platform strip. */
+ body:not(.contrast) .downloadEditorial .downloadPrimary{background:linear-gradient(145deg,#252b35,#15191f);border-color:#ffffff28;border-radius:20px;box-shadow:inset 0 1px 0 #ffffff12}
+ body:not(.contrast) .downloadEditorial .downloadHero{gap:clamp(24px,5vw,72px);align-items:center}
+ body:not(.contrast) .downloadEditorial .downloadHeadline h2{font-weight:600;letter-spacing:-.06em}
+ body:not(.contrast) .downloadEditorial .downloadPlatforms{background:transparent;border-bottom:1px solid var(--obsidian-line)}
+ body:not(.contrast) .downloadEditorial .downloadPlatforms>section{padding-block:8px}
+ body:not(.contrast) .downloadEditorial .downloadAccess{border-radius:5px;border-color:#ffffff38;color:#d7dce3}
+ body:not(.contrast) .downloadEditorial .launcherDownloadLink{width:auto;max-width:100%;padding-inline:22px;white-space:normal;text-align:center}
+ @media(max-width:560px){body:not(.contrast) .downloadEditorial .launcherDownloadLink{width:100%}body:not(.contrast) #sectionNav .sectionNavButton{min-height:44px}}
+ @media(prefers-reduced-transparency:reduce){
+  body:not(.contrast) :is(.authPanel,#commandDock,#sheet,.ownerVerification){background:var(--obsidian-surface);backdrop-filter:none;-webkit-backdrop-filter:none}
+ }
+ body[data-quality="eco"]:not(.contrast) :is(.authPanel,#commandDock,#sheet,.ownerVerification){background:var(--obsidian-surface);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
+}

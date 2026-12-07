@@ -1,0 +1,7 @@
+# SYSONE UI 2.0 / Obsidian — shared visual pass
+A restrained console design system over the existing launcher, not a new application. Preserve navigation, portrait carousel geometry, wallpaper and boot assets, product data, role checks, control layout and release verification.
+- Neutral charcoal surfaces, silver primary actions, compact secondary controls, circular utility controls and quiet row separators. Artwork-first Store cards. Distinct selection, hover, press and focus.
+- Sections: Home/Library, Store/Product, profiles/authentication, Settings, Control Center, Owner Center/Publisher/storage, wallet, downloads, notifications, cloud, support and other shared list/form pages, Windows download.
+- Keep current theme and account motion policy; high contrast and forced colors retain prior rendering. Existing controls and actual content are unchanged; no invented mobile app.
+- Real blur only on authentication, command dock, modal sheet and Owner MFA surfaces. Cap it at 16px, do not blur carousel cards, use opaque fallback in Eco and reduced transparency. No new continuous animation, assets or dependencies.
+- Visual/device validation outstanding: desktop and narrow viewports, owner forms, keyboard focus, provider logos, scroll, touch targets, glass performance on UHD 630, Windows WebView2. This pass changes web shell CSS, not the published EXE. A new Windows release is required to distribute bundled changes.
