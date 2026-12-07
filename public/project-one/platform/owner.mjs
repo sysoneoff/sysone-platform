@@ -361,7 +361,7 @@ export async function owner(go, params = {}) {
     const money=n=>new Intl.NumberFormat('uz').format(n);
     const labels={pending:'Kutilmoqda',prepared:'Tasdiq kutilmoqda',paid:'Tasdiqlangan',cancelled:'Bekor qilingan',expired:'Muddati tugagan'};
     return el('section',{class:'sectionArticle'},el('h2',{},'Payment Center'),
-      el('p',{class:'muted'},data.mode==='sandbox'?'CLICK sandbox · sinov summalari, haqiqiy tushum emas':'Real to‘lovlar o‘chiq'),
+      el('p',{class:'muted'},data.mode==='sandbox'?'CLICK sandbox · sinov summalari, haqiqiy tushum emas':data.mode==='live'?'CLICK · Haqiqiy merchant rejimi':'Real to‘lovlar o‘chiq'),
       btn('Yangilash',()=>go('owner',{section:'billing'})),
       el('h3',{},'To‘lovlar holati'),list(data.totals.length?data.totals.map(t=>item(labels[t.state]||t.state,money(t.count)+' ta · '+money(t.uzs)+' UZS · '+money(t.sb)+' SB')):empty('To‘lovlar yo‘q')),
       el('h3',{},'Bucks paketlari'),list(data.offers.length?data.offers.map(o=>item(o.id,money(o.sb)+' SB · '+money(o.uzs)+' UZS',[btn(o.enabled?'O‘chirish':'Yoqish',async()=>{await api('owner/offer-status',{id:o.id,enabled:!o.enabled});await go('owner',{section:'billing'});})])):empty('Paketlar yo‘q')),

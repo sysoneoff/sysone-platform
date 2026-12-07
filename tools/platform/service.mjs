@@ -11,7 +11,7 @@ import { external } from './external.mjs';
 import { epicConfig } from './epic-oauth.mjs';
 import { multiplayer } from './multiplayer.mjs';
 import { commerce } from './commerce.mjs';
-import { billing, sandboxClick } from './billing.mjs';
+import { billing, sandboxClick, liveClick } from './billing.mjs';
 import { community } from './community.mjs';
 import {gameAchievements} from './game-achievements.mjs';
 import { storage } from './storage.mjs';
@@ -59,7 +59,7 @@ export function configuration(env) {
     encryptedDistribution: env.SYSONE_ENCRYPTED_DISTRIBUTION_ENABLED === '1',
     androidDistribution: env.SYSONE_ANDROID_DISTRIBUTION_ENABLED === '1',
     androidPaidDistribution: env.SYSONE_ANDROID_PAID_DISTRIBUTION_ENABLED === '1',
-    click: sandboxClick(env),
+    click: liveClick(env)||sandboxClick(env),
     packageKey: env.SYSONE_PACKAGE_KEY
       ? JSON.parse(env.SYSONE_PACKAGE_KEY)
       : null,

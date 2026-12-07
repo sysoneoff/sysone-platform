@@ -388,7 +388,9 @@ export async function screen(name, go, params = {}) {
     const paymentText=p=>fmt(p.sb)+' SB · '+fmt(p.uzs)+' UZS · '+(labels[p.state]||p.state);
     async function showPayment(p){
       if(state.me?.profile?.id!==account)return;
-      sheet('To‘lov buyurtmasi',item(p.id,paymentText(p)),el('p',{class:'muted'},'Sandbox buyurtmasi. Haqiqiy pul to‘lamang.'),btn('Holatni tekshirish',async()=>{const fresh=await api('topups/'+p.id);if(state.me?.profile?.id===account)await showPayment(fresh);}));
+      const checkout=p.checkout?new URL(p.checkout):null;
+      const link=checkout?.origin==='https://my.click.uz'&&checkout.pathname==='/services/pay'?el('a',{href:checkout.href,target:'_blank',rel:'noopener noreferrer',class:'link'},'CLICK orqali to‘lash'):null;
+      sheet('To‘lov buyurtmasi',item(p.id,paymentText(p)),el('p',{class:'muted'},payments.mode==='sandbox'?'Sandbox buyurtmasi. Haqiqiy pul to‘lamang.':'Balans faqat server tasdiqlaganidan keyin to‘ldiriladi.'),link,btn('Holatni tekshirish',async()=>{const fresh=await api('topups/'+p.id);if(state.me?.profile?.id===account)await showPayment(fresh);}));
     }
     const nodes = [
       el('div', { class: 'balance' }, fmt(w.paid + w.bonus) + ' SB'),
@@ -407,7 +409,7 @@ export async function screen(name, go, params = {}) {
         ),
       ),
     ];
-    nodes.push(el('p',{class:'muted'},payments.mode==='sandbox'?'CLICK · Sinov rejimi. Haqiqiy to‘lovlar qabul qilinmaydi.':'Balansni pul orqali to‘ldirish hozircha yopiq.'));
+    nodes.push(el('p',{class:'muted'},payments.mode==='sandbox'?'CLICK · Sinov rejimi. Haqiqiy to‘lovlar qabul qilinmaydi.':payments.mode==='live'?'CLICK · Haqiqiy to‘lov':'Balansni pul orqali to‘ldirish hozircha yopiq.'));
     const requests=new Map(),busy=new Set();
     for (const o of w.offers || [])
       nodes.push(

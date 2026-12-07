@@ -32,11 +32,22 @@ export function signature(v, secret) {
     )
     .digest('hex');
 }
+export const clickMode=config=>['sandbox','live'].includes(config.click?.mode)?config.click.mode:'disabled';
+const liveOrder=id=>typeof id==='string'&&/^live-[a-f0-9-]{36}$/.test(id);
+const modeMatches=(id,mode)=>mode==='live'?liveOrder(id):mode==='sandbox'&&!liveOrder(id);
+export function clickCheckout(provider,order){
+ if(provider?.mode!=='live'||!liveOrder(order.id)||!['pending','prepared'].includes(order.state))return null;
+ if(!/^\d{1,18}$/.test(provider.serviceId)||!/^\d{1,18}$/.test(provider.merchantId)||!Number.isSafeInteger(order.uzs)||order.uzs<1)throw Error('invalid_checkout');
+ const u=new URL('https://my.click.uz/services/pay');
+ u.search=new URLSearchParams({service_id:provider.serviceId,merchant_id:provider.merchantId,amount:order.uzs.toFixed(2),transaction_param:order.id,return_url:'https://sysone.top/'});
+ return u.href;
+}
+const withCheckout=(config,row)=>({...row,checkout:clickCheckout(config.click,row)});
 export async function clickEvent(c) {
   const { config, db, b: v } = c,
     provider = config.click;
-  if (!provider || provider.mode !== 'sandbox')
-    fail(503, 'merchant_sandbox_unavailable');
+  if (clickMode(config)==='disabled')
+    fail(503, 'merchant_unavailable');
   const res = (error, note, fields = {}) => ({
     click_trans_id: v.click_trans_id,
     merchant_trans_id: v.merchant_trans_id,
@@ -58,7 +69,7 @@ export async function clickEvent(c) {
     'SELECT * FROM so_topups WHERE id=?',
     v.merchant_trans_id,
   );
-  if (!order) return res(-5, 'Order missing');
+  if (!order||!modeMatches(order.id,provider.mode)) return res(-5, 'Order missing');
   if (order.uzs !== Number(v.amount)) return res(-2, 'Incorrect amount');
   if (order.provider_tx && order.provider_tx !== v.click_trans_id)
     return res(-4, 'Other transaction');
@@ -162,7 +173,7 @@ export async function clickEvent(c) {
 }
 export function sandboxClick(env) {
   if (
-    env.SYSONE_CLICK_MODE !== 'sandbox' ||
+    env.SYSONE_CLICK_MODE !== 'sandbox' || env.SYSONE_CLICK_ISOLATED_SANDBOX !== '1' ||
     !env.SYSONE_CLICK_SERVICE ||
     !env.SYSONE_CLICK_SECRET ||
     !env.SYSONE_CLICK_USER ||
@@ -219,25 +230,39 @@ export function sandboxClick(env) {
     },
   };
 }
+// Candidate live adapter: exact production origin, independent merchant lookup,
+// explicit operator opt-in, and no fallback to sandbox. No merchant data logged.
+export function liveClick(env){
+ if(env.SYSONE_CLICK_MODE!=='live'||env.SYSONE_CLICK_LIVE_ENABLED!=='1'||!/^\d{1,18}$/.test(env.SYSONE_CLICK_SERVICE||'')||!/^\d{1,18}$/.test(env.SYSONE_CLICK_MERCHANT||'')||!/^\d{1,18}$/.test(env.SYSONE_CLICK_USER||'')||typeof env.SYSONE_CLICK_SECRET!=='string'||env.SYSONE_CLICK_SECRET.length<16)return null;
+ const serviceId=env.SYSONE_CLICK_SERVICE,merchantId=env.SYSONE_CLICK_MERCHANT,secret=env.SYSONE_CLICK_SECRET;
+ return {mode:'live',serviceId,merchantId,secret,confirm:async(v,order)=>{
+  if(!/^\d{1,18}$/.test(v.click_paydoc_id)||!liveOrder(order.id))return false;
+  const time=now().toString(),auth=env.SYSONE_CLICK_USER+':'+createHash('sha1').update(time+secret).digest('hex')+':'+time;
+  const r=await fetch('https://api.click.uz/v2/merchant/payment/status/'+serviceId+'/'+v.click_paydoc_id,{headers:{Auth:auth,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(8000)});
+  if(!r.ok)return false;
+  const data=await r.json();
+  return data.error_code===0&&Number(data.payment_status)===2&&String(data.payment_id)===v.click_paydoc_id&&String(data.merchant_trans_id)===order.id&&Number(data.amount)===order.uzs;
+ }};
+}
 const topupProjection = "id,offer,uzs,sb,CASE WHEN state IN ('pending','prepared') AND expires<=unixepoch() THEN 'expired' ELSE state END AS state,expires";
 export async function billing(c) {
   const { path, method, b, db, config } = c;
   if (path === 'billing/click' && method === 'POST') return clickEvent(c);
   if(path==='topups' && method==='GET'){
     const u=asUser(c);
-    return {mode:config.click?.mode==='sandbox'?'sandbox':'disabled',items:await db.all('SELECT '+topupProjection+' FROM so_topups WHERE user_id=? ORDER BY rowid DESC LIMIT 100',u)};
+    return {mode:clickMode(config),items:await db.all('SELECT '+topupProjection+' FROM so_topups WHERE user_id=? ORDER BY rowid DESC LIMIT 100',u)};
   }
   if(path.startsWith('topups/')&&method==='GET'){
     const u=asUser(c),order=id(path.slice('topups/'.length));
     const result=await db.first('SELECT '+topupProjection+' FROM so_topups WHERE user_id=? AND id=?',u,order);
     if(!result)fail(404,'topup_missing');
-    return result;
+    return withCheckout(config,result);
   }
   if(path==='owner/billing'&&method==='GET'){
     await checkAccess(c,'finance.manage');
     const offset=number(Number(c.url.searchParams.get('offset')||0),0,1000000);
     return {
-      mode:config.click?.mode==='sandbox'?'sandbox':'disabled',
+      mode:clickMode(config),
       offers:await db.all('SELECT id,uzs,sb,enabled FROM so_topup_offers ORDER BY uzs LIMIT 100'),
       totals:await db.all("SELECT state,COUNT(*) AS count,COALESCE(SUM(uzs),0) AS uzs,COALESCE(SUM(sb),0) AS sb FROM (SELECT "+topupProjection+" FROM so_topups) GROUP BY state"),
       items:await db.all('SELECT '+topupProjection+' FROM so_topups ORDER BY rowid DESC LIMIT 50 OFFSET ?',offset),
@@ -268,12 +293,15 @@ export async function billing(c) {
   }
   if (path === 'topups' && method === 'POST') {
     const u = asUser(c);
-    if (config.click?.mode !== 'sandbox') fail(503, 'merchant_sandbox_unavailable');
+    const mode=clickMode(config);
+    if (mode==='disabled') fail(503, 'merchant_unavailable');
+    // Do not mix test and real credits in one database, including legacy sandbox orders.
+    if(await db.first(mode==='live'?"SELECT id FROM so_topups WHERE id NOT LIKE 'live-%' LIMIT 1":"SELECT id FROM so_topups WHERE id LIKE 'live-%' LIMIT 1"))fail(503,'payment_database_isolation_required');
     const offer = id(b.offer),
       request = key(b.key),
-      order = uuid();
+      order = (mode==='live'?'live-':'')+uuid();
     await limit(db,'topup:'+u,20,60);
-    return idempotent(
+    const result=await idempotent(
       () =>
         db.first(
           'SELECT '+topupProjection+' FROM so_topups WHERE user_id=? AND request=?',
@@ -283,6 +311,7 @@ export async function billing(c) {
       () =>
         db.batch([
           adult(u),
+          guard(mode==='live'?"NOT EXISTS(SELECT 1 FROM so_topups WHERE id NOT LIKE 'live-%')":"NOT EXISTS(SELECT 1 FROM so_topups WHERE id LIKE 'live-%')"),
           guard(
             'EXISTS(SELECT 1 FROM so_topup_offers WHERE id=? AND enabled=1)',
             offer,
@@ -296,7 +325,8 @@ export async function billing(c) {
             offer,
           ),
         ]),
-      (row) => row.offer === offer,
+      (row) => row.offer === offer&&modeMatches(row.id,mode),
     );
+    return withCheckout(config,result);
   }
 }

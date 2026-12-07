@@ -10,7 +10,8 @@ export function productPayload(input,base,mode,attachment,stage){
  const record={product,name,about,kind:input.kind,price,base,state:stage};
  if(stage==='hidden')return record;
  if(mode==='android'){
-   if(price!==0)throw Error('Android QA mahsulotlari 0 SB bo‘lishi shart.');
+   if(attachment?.digest&&!attachment.encrypted&&price!==0)throw Error('Ochiq Android paketlari 0 SB bo‘lishi shart.');
+   if(attachment?.encrypted&&price===0&&stage==='live')throw Error('Shifrlangan Android paketi pullik bo‘lishi kerak.');
    if(attachment?.digest){if(attachment.runtime!=='android.apk/1'||attachment.product!==product||! /^[a-f0-9]{64}$/.test(attachment.digest))throw Error('Android manifesti mahsulotga mos emas.');record.package=attachment.digest;}
    else if(stage==='live')throw Error('Nashrdan oldin imzolangan Android manifestini biriktiring.');
  }else if(mode==='windows'||mode==='package'){
@@ -41,16 +42,19 @@ export function parsePublicEnvelope(text){
  if(m?.runtime!=='windows.exe/1'||m.encryption!==undefined||! /^[A-Za-z0-9][\w-]{0,95}$/.test(m.product)||typeof m.version!=='string'||! /^[A-Za-z0-9][\w.-]{0,63}$/.test(m.version)||m.distribution?.provider!=='github-releases')throw Error('Faqat bepul Windows manifesti qabul qilinadi.');
  return {envelope:e,product:m.product,version:m.version};
 }
-export function parseAndroidEnvelope(text){
+export function parseAndroidEnvelope(text,privateRegistration=false){
  if(typeof text!=='string'||text.length>12000)throw Error('Android manifest hajmi yaroqsiz.');
  let envelope,m;
  try{
    envelope=JSON.parse(text);
-   if(!envelope||Object.keys(envelope).sort().join(',')!=='manifest,signature'||typeof envelope.manifest!=='string'||envelope.manifest.length>8192||typeof envelope.signature!=='string'||envelope.signature.length>2048)throw Error();
+   if(!envelope||!['manifest,signature',...(privateRegistration?['contentKey,manifest,signature']:[])].includes(Object.keys(envelope).sort().join(','))||typeof envelope.manifest!=='string'||envelope.manifest.length>8192||typeof envelope.signature!=='string'||envelope.signature.length>2048)throw Error();
    m=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(envelope.manifest),ch=>ch.charCodeAt(0))));
  }catch{throw Error('Imzolangan Android manifesti yaroqsiz.');}
  if(m?.runtime!=='android.apk/1'||m.schema!==1||! /^[A-Za-z0-9][\w-]{0,95}$/.test(m.product)||!Number.isInteger(m.versionCode)||m.versionCode<1||m.versionCode>2100000000)throw Error('Android Runtime yoki versiya mos emas.');
- return {envelope,product:m.product,versionCode:m.versionCode};
+ const encrypted=!!m.encryption;
+ if(envelope.contentKey!==undefined&&(!encrypted||! /^[a-f0-9]{128}$/.test(envelope.contentKey)))throw Error('Android maxfiy kalit formati yaroqsiz.');
+ if(privateRegistration&&encrypted&&envelope.contentKey===undefined)throw Error('Pullik APK uchun maxfiy registration JSON tanlang.');
+ return {envelope,product:m.product,versionCode:m.versionCode,encrypted};
 }
 export async function saveImportedDraft(request, imported, previous, metadata, check=()=>{}){
  const p=imported.product;
@@ -222,7 +226,7 @@ export async function publisher(go){
    field(panels[0],'kind','Mahsulot turi','select',record?.kind||'GAME',{},Object.entries(kinds));
    field(panels[0],'about','Tavsif','textarea',record?.about||'',{maxLength:4000,rows:5});
    field(panels[0],'price','Narx (SB)','number',record?.price??0,{min:0,max:100000000,step:1});
-   const modeSelect=el('select',{ariaLabel:'Tarqatish turi'},[['none','Keyin tanlash'],['windows','Windows · GitHub Releases'],['android','Android · APK (QA, bepul)'],['external','Tashqi Web'],['package','Imzolangan ichki paket']].map(([value,label])=>el('option',{value},label)));modeSelect.value=mode;
+   const modeSelect=el('select',{ariaLabel:'Tarqatish turi'},[['none','Keyin tanlash'],['windows','Windows · GitHub Releases'],['android','Android · APK (QA)'],['external','Tashqi Web'],['package','Imzolangan ichki paket']].map(([value,label])=>el('option',{value},label)));modeSelect.value=mode;
    const attachArea=el('div',{class:'publisherAttachment'}),externalArea=el('div',{class:'publisherPanel'}),attachmentInfo=el('p',{class:'muted'}),file=el('input',{type:'file',accept:'.json,application/json',ariaLabel:'Imzolangan envelope.json'});
    field(externalArea,'url','HTTPS launch endpoint','url',record?.external_url||'',{placeholder:'https://product.example.com/sysone/launch'});
    field(externalArea,'keyHash','Server kaliti SHA-256 hashi','text','',{maxLength:64,placeholder:'Kalitning o‘zi emas'});
@@ -231,9 +235,9 @@ export async function publisher(go){
      attachArea.hidden=!['windows','android','package'].includes(mode);externalArea.hidden=mode!=='external';
      file.hidden=!['windows','android'].includes(mode)||!latest;
      attachmentInfo.textContent=attachment?.digest?'Biriktirilgan: '+(attachment.version||'versiya')+' · '+(attachment.runtime||'paket')+' · '+attachment.digest.slice(0,16)+'…':!latest?'Avval qoralamani saqlang, keyin manifest biriktiring.':'Hali imzolangan paket biriktirilmagan.';
-     input.price.readOnly=mode==='android';
-     if(mode==='android')input.price.value='0';
-     if(mode==='windows'&&attachment?.digest)attachmentInfo.textContent+=' · '+(attachment.encrypted?'Shifrlangan':'Ochiq / bepul');
+     input.price.readOnly=mode==='android'&&!!attachment?.digest&&!attachment.encrypted;
+     if(input.price.readOnly)input.price.value='0';
+     if(['windows','android'].includes(mode)&&attachment?.digest)attachmentInfo.textContent+=' · '+(attachment.encrypted?'Shifrlangan':'Ochiq / bepul');
    }
    modeSelect.addEventListener('change',()=>{mode=modeSelect.value;attachment=mode===modeOf(record)?attachmentOf(record):null;dirty=true;renderAttachment();review();});
    file.addEventListener('change',async()=>{const f=file.files[0];if(!f||busy)return;locked(true);file.disabled=true;modeSelect.disabled=true;try{
@@ -241,11 +245,11 @@ export async function publisher(go){
      if(!['windows','android'].includes(mode)||!latest)throw Error('Avval mahsulot qoralamasini yarating.');
      if(mode==='android'){
        if(f.size>12000)throw Error('Android manifest hajmi yaroqsiz.');
-       const parsed=parseAndroidEnvelope(await f.text());checkImport();
+       const parsed=parseAndroidEnvelope(await f.text(),true);checkImport();
        if(parsed.product!==latest.product)throw Error('Android manifest ID mos emas.');
        const result=await api('owner/android-package',parsed.envelope);checkImport();
        if(result.product!==parsed.product||result.versionCode!==parsed.versionCode||! /^[a-f0-9]{64}$/.test(result.digest))throw Error('Server manifestni mos deb tasdiqlamadi.');
-       attachment={product:result.product,digest:result.digest,version:String(result.versionCode),runtime:'android.apk/1'};
+       attachment={product:result.product,digest:result.digest,version:String(result.versionCode),runtime:'android.apk/1',encrypted:parsed.encrypted};
        dirty=true;status.textContent='Android manifest tekshirildi. Qoralamani saqlang.';renderAttachment();return;
      }
      if(f.size>1500000)throw Error('Manifest hajmi limitdan oshdi.');
@@ -253,7 +257,7 @@ export async function publisher(go){
      if(manifest.product!==latest.product||manifest.runtime!=='windows.exe/1')throw Error('Manifest ID yoki Runtime mos emas.');
      const result=await api('owner/distribution',envelope);attachment={product:result.product,digest:result.digest,version:result.version,runtime:'windows.exe/1',encrypted:!!result.encrypted};dirty=true;status.textContent='Imzo serverda tekshirildi. Qoralamani saqlang.';renderAttachment();
    }catch(e){status.textContent=e.message;}finally{file.value='';file.disabled=false;modeSelect.disabled=false;locked(false);}});
-   attachArea.append(attachmentInfo,file,el('p',{class:'muted'},'Android: sign-android-apk.mjs orqali yaratilgan imzolangan JSON; APK alohida GitHub Releases’da. Windows bepul paket: envelope.json. Pullik paket: maxfiy registration JSON (faqat Owner Center orqali, GitHub’ga emas). Pullik nashr serverda faollashtirilishi kerak.'));
+   attachArea.append(attachmentInfo,file,el('p',{class:'muted'},'Android: bepul envelope.json yoki pullik maxfiy registration JSON. GitHub’da pullik APK emas, faqat .soapk joylanadi. Windows bepul paket: envelope.json. Pullik paket: maxfiy registration JSON (faqat Owner Center orqali, GitHub’ga emas). Pullik nashr serverda faollashtirilishi kerak.'));
    panels[1].append(el('label',{},'Tarqatish turi',modeSelect),attachArea,externalArea,el('p',{class:'muted'},zeroCost?'Zero-cost faol: ichki paket saqlash xizmati bloklangan.':'Ichki imzolangan paketlar uchun avvalgi katalog vositasi mavjud.'));
    const media=mediaEditor(readMedia(record),()=>{dirty=true;if(stage===3)review();});panels[2].append(media.root);
    const preview=el('div',{class:'publisherPreview'}),checks=el('div',{class:'publisherChecks'});

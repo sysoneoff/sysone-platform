@@ -20,7 +20,7 @@ try{
   m.asset=path.basename(rest[1]);m.encryption=encryptAndroidFile(apk,rest[1],m.sha256,m.bytes,key);
  }
  const envelope=signAndroid(m,readFileSync(privateKey));const verified=verifyAndroid(envelope,{packageKey:JSON.parse(readFileSync(publicKey,'utf8'))});
- if(key)writeFileSync(rest[2],JSON.stringify({digest:verified.digest,contentKey:key.toString('hex')})+'\n',{flag:'wx',mode:0o600});
+ if(key)writeFileSync(rest[2],JSON.stringify({...envelope,contentKey:key.toString('hex')})+'\n',{flag:'wx',mode:0o600});
  writeFileSync(output,JSON.stringify(envelope,null,2)+'\n',{flag:'wx',mode:0o600});
  console.log(JSON.stringify({product,versionCode:m.versionCode,digest:verified.digest,bytes:m.bytes,encrypted:paid},null,2));
 }finally{key?.fill(0);}
