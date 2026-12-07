@@ -223,7 +223,10 @@ class TransferService:android.app.Service(){
                     Transfers.current=t.id;Transfers.percent=0
                     try{
                         val apk=signedApk(this,a,t);val file=Transfers.file(this,a,apk)
-                        require(file.usableSpace>maxOf(0L,apk.size-file.length())+64L*1024*1024 || file.parentFile!!.usableSpace>maxOf(0L,apk.size-file.length())+64L*1024*1024)
+                        val remaining=maxOf(0L,apk.size-file.length())
+                        val directory=file.parentFile!!
+                        val retained=directory.listFiles()?.sumOf{it.length()}?:0L
+                        require(retained+remaining<=4L*1024*1024*1024&&directory.usableSpace>remaining+64L*1024*1024)
                         var previous=-1
                         download(apk,file,{stopping||Transfers.account!=a}){n->
                             val p=(n*100/apk.size).toInt();Transfers.percent=p
@@ -310,8 +313,8 @@ class MainActivity:Activity(){
             "profile"->renderProfile()
         }
     }
-    override fun onStart(){super.onStart();visible=true;handler.removeCallbacks(ticker);handler.post(ticker)}
-    override fun onStop(){visible=false;handler.removeCallbacks(ticker);super.onStop()}
+    override fun onResume(){super.onResume();visible=true;handler.removeCallbacks(ticker);handler.post(ticker)}
+    override fun onPause(){visible=false;handler.removeCallbacks(ticker);super.onPause()}
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent);if(intent.getBooleanExtra("downloads",false))show("downloads")}
     private fun beginQueue(){
         if(Transfers.running)return
@@ -325,7 +328,7 @@ class MainActivity:Activity(){
         val rows=Transfers.rows(this,a)
         list.addView(text("Yuklamalar · "+rows.size+"/32",20f))
         if(rows.isEmpty())list.addView(text("Navbat bo‘sh.",16f,muted))
-        list.addView(button("Navbatni boshlash / davom ettirish"){Transfers.resume(this,a);beginQueue()}.apply{isEnabled=!Transfers.running&&rows.any{it.state in setOf("queued","paused","error")}})
+        list.addView(button("Navbatni boshlash / davom ettirish"){try{Transfers.resume(this,a);beginQueue()}catch(e:Exception){message("Navbatni saqlashda xato.")}}.apply{isEnabled=!Transfers.running&&rows.any{it.state in setOf("queued","paused","error")}})
         list.addView(button("Barchasini pauza qilish",true){startService(Intent(this,TransferService::class.java).setAction("pause"))}.apply{isEnabled=Transfers.running})
         for(t in rows){
             val active=Transfers.running&&Transfers.current==t.id
@@ -336,10 +339,10 @@ class MainActivity:Activity(){
                 if(!packageManager.canRequestPackageInstalls()){startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")));message("Ruxsat bergach, qayta bosing.")}
                 else work{install(a,t)}
             }.apply{isEnabled=!Transfers.running})
-            list.addView(button("Navbatdan olib tashlash"){Transfers.remove(this,a,t);renderDownloads()}.apply{isEnabled=!Transfers.running})
+            list.addView(button("Navbatdan olib tashlash"){try{Transfers.remove(this,a,t);renderDownloads()}catch(e:Exception){message("Navbatni saqlashda xato.")}}.apply{isEnabled=!Transfers.running})
         }
-        list.addView(button("Saqlangan APK qoldiqlarini tozalash"){Transfers.clearFiles(this,a);renderDownloads()}.apply{isEnabled=!Transfers.running})
-        list.addView(text("Fon yuklamasi Android bildirishnomasi orqali ishlaydi. O‘rnatish alohida tasdiqlanadi.",13f,muted))
+        list.addView(button("Saqlangan APK qoldiqlarini tozalash"){try{Transfers.clearFiles(this,a);renderDownloads()}catch(e:Exception){message("Qoldiqlarni tozalashda xato.")}}.apply{isEnabled=!Transfers.running})
+        list.addView(text("Fon yuklamasi Android bildirishnomasi orqali ishlaydi. Har bir hisob uchun saqlash limiti 4 GiB. O‘rnatish alohida tasdiqlanadi.",13f,muted))
     }
     private fun renderProfile(){
         list.addView(button("Google orqali kirish"){login("google")})
@@ -421,7 +424,7 @@ class MainActivity:Activity(){
         require(!Transfers.running&&visible&&packageManager.canRequestPackageInstalls())
         val apk=signedApk(this,a,t)
         val file=Transfers.file(this,a,apk)
-        verifyFile(file,apk);verifyArchive(this,file,apk)
+        try{verifyFile(file,apk);verifyArchive(this,file,apk)}catch(e:Exception){if(e !is Paused){file.delete();Transfers.state(this,a,t,"error")};throw e}
         require(signedApk(this,a,t)==apk&&visible&&!Thread.currentThread().isInterrupted)
         val installer=packageManager.packageInstaller
         val params=PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply{setAppPackageName(apk.pkg);setSize(apk.size);if(Build.VERSION.SDK_INT>=31)setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)}
