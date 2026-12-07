@@ -170,6 +170,7 @@ test('Isolated platform via HTTP and physical SQLite/object storage', async (t) 
       assert.equal(delegated.elevated,false);
       assert.ok(delegated.scopes.includes('catalog.write'));
       await ok('owner/catalog',bob.c);
+      assert.equal((await call('owner/distribution-readiness',bob.c)).status,403);
       assert.equal((await call('owner/grants',bob.c)).status,403);
       assert.equal((await call('owner/promo',bob.c,{amount:1,cap:1,hours:1})).status,403);
       const k = randomBytes(20);
@@ -199,6 +200,9 @@ test('Isolated platform via HTTP and physical SQLite/object storage', async (t) 
         grant: false,
       });
       assert.equal((await call('owner/catalog', bob.c)).status, 403);
+      assert.equal((await call('owner/catalog',bob.c,{...draft,base:0,state:'draft'})).status,403);
+      assert.equal((await call('owner/distribution',bob.c,{})).status,403);
+      assert.equal((await call('owner/distribution-targets',bob.c)).status,403);
       assert.ok(!(await ok('me',bob.c)).scopes.includes('catalog.write'));
       assert.equal(
         (

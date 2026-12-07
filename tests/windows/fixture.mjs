@@ -144,5 +144,7 @@ try {
   }
 } finally {
   await s.close();
-  await rm(dir, { recursive: true, force: true });
+  // WebView2 browser subprocesses may release the profile lock after the host exits.
+  // Retry only temporary cleanup; do not suppress a failed conformance assertion.
+  await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 150 });
 }

@@ -65,14 +65,14 @@ export async function commerce(c) {
   if (path === 'catalog' && method === 'GET')
     return {
       items: await db.all(
-        `SELECT product,revision,name,about,kind,price,created,(SELECT media_json FROM so_product_media m WHERE m.product=so_catalog.product AND m.revision=so_catalog.revision) AS media_json,package_digest IS NOT NULL AS installable,CASE WHEN EXISTS(SELECT 1 FROM so_external_products x WHERE x.product=so_catalog.product AND x.revision=so_catalog.revision) THEN 'external/web' ELSE (SELECT k.runtime FROM so_packages k WHERE k.digest=so_catalog.package_digest) END AS runtime FROM so_catalog ORDER BY name COLLATE NOCASE`,
+        `SELECT product,revision,name,about,kind,price,created,(SELECT media_json FROM so_product_media m WHERE m.product=so_catalog.product AND m.revision=so_catalog.revision) AS media_json,package_digest IS NOT NULL AS installable,CASE WHEN EXISTS(SELECT 1 FROM so_external_products x WHERE x.product=so_catalog.product AND x.revision=so_catalog.revision) THEN 'external/web' ELSE (SELECT k.runtime FROM so_packages k WHERE k.digest=so_catalog.package_digest) END AS runtime FROM so_catalog WHERE NOT EXISTS(SELECT 1 FROM so_packages a WHERE a.digest=so_catalog.package_digest AND a.runtime='android.apk/1') ORDER BY name COLLATE NOCASE`,
       ),
     };
   if (path === 'library' && method === 'GET') {
     asUser(c);
     return {
       items: await db.all(
-        `SELECT e.product_id AS product,COALESCE(c.name,p.name) AS name,e.starts_at,c.revision,c.price,c.about,COALESCE(c.kind,p.kind) AS kind,(SELECT media_json FROM so_product_media m WHERE m.product=c.product AND m.revision=c.revision) AS media_json,c.package_digest IS NOT NULL AS installable,c.package_digest AS packageDigest,(SELECT k.version FROM so_packages k WHERE k.digest=c.package_digest) AS packageVersion,CASE WHEN EXISTS(SELECT 1 FROM so_external_products x WHERE x.product=c.product AND x.revision=c.revision) THEN 'external/web' ELSE (SELECT k.runtime FROM so_packages k WHERE k.digest=c.package_digest) END AS runtime FROM entitlements e JOIN products p ON p.id=e.product_id LEFT JOIN so_catalog c ON c.product=p.id WHERE e.user_id=? AND ${active} ORDER BY e.starts_at DESC`,
+        `SELECT e.product_id AS product,COALESCE(c.name,p.name) AS name,e.starts_at,c.revision,c.price,c.about,COALESCE(c.kind,p.kind) AS kind,(SELECT media_json FROM so_product_media m WHERE m.product=c.product AND m.revision=c.revision) AS media_json,c.package_digest IS NOT NULL AS installable,c.package_digest AS packageDigest,(SELECT k.version FROM so_packages k WHERE k.digest=c.package_digest) AS packageVersion,CASE WHEN EXISTS(SELECT 1 FROM so_external_products x WHERE x.product=c.product AND x.revision=c.revision) THEN 'external/web' ELSE (SELECT k.runtime FROM so_packages k WHERE k.digest=c.package_digest) END AS runtime FROM entitlements e JOIN products p ON p.id=e.product_id LEFT JOIN so_catalog c ON c.product=p.id WHERE e.user_id=? AND ${active} AND NOT EXISTS(SELECT 1 FROM so_packages a WHERE a.digest=c.package_digest AND a.runtime='android.apk/1') ORDER BY e.starts_at DESC`,
         u,
       ),
     };
@@ -150,6 +150,7 @@ export async function commerce(c) {
         );
         if (!quote) fail(409, 'quote_changed');
         const price = quote.price;
+        if(quote.runtime==='android.apk/1'&&(!c.config.androidDistribution||price!==0))fail(409,'android_free_only');
         if(price>0&&quote.runtime==='windows.exe/1')await paidDistributionReady(db,c.config,p,quote.package_digest,price);
         await db.batch([
           guard(

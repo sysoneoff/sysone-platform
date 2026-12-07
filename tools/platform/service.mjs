@@ -4,6 +4,7 @@ import { consent } from './renewals.mjs';
 import { identity } from './identity.mjs';
 import {desktopAuth} from './desktop-auth.mjs';
 import { catalog } from './catalog.mjs';
+import { androidDistribution } from './android-distribution.mjs';
 import {distributionManager} from './distribution-manager.mjs';
 import {ownerOverview} from './owner-overview.mjs';
 import { external } from './external.mjs';
@@ -25,6 +26,7 @@ const routes = [
   storageManager,
   cloudSaves,
   distributionManager,
+  androidDistribution,
   catalog,
   external,
   multiplayer,
@@ -55,6 +57,7 @@ export function configuration(env) {
     storageReadToken: env.SYSONE_STORAGE_READ_TOKEN,
     distributionKey: env.SYSONE_DISTRIBUTION_KEY,
     encryptedDistribution: env.SYSONE_ENCRYPTED_DISTRIBUTION_ENABLED === '1',
+    androidDistribution: env.SYSONE_ANDROID_DISTRIBUTION_ENABLED === '1',
     click: sandboxClick(env),
     packageKey: env.SYSONE_PACKAGE_KEY
       ? JSON.parse(env.SYSONE_PACKAGE_KEY)
