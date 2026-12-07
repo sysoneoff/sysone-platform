@@ -439,14 +439,8 @@ namespace SysOne.ProjectOne
                                 foreach (var part in file.chunks)
                                 {
                                     cancellation.ThrowIfCancellationRequested();
-                                    var cached = Path.Combine(chunks, part.sha256);
-                                    byte[] bytes = null;
-                                    if (
-                                        File.Exists(cached)
-                                        && new FileInfo(cached).Length == part.bytes
-                                    )
-                                        bytes = File.ReadAllBytes(cached);
-                                    if (bytes == null || PackageFormat.Digest(bytes) != part.sha256)
+                                    byte[] bytes = CachedPart(chunks,part);
+                                    if (bytes == null)
                                     {
                                         if(direct)throw new InvalidDataException("Tekshirilgan bo‘lak o‘zgargan. Repair bajaring.");
                                         bytes = await download(part.sha256);
@@ -458,7 +452,7 @@ namespace SysOne.ProjectOne
                                             throw new InvalidDataException(
                                                 "Yuklangan bo‘lak buzilgan."
                                             );
-                                        File.WriteAllBytes(cached, bytes);
+                                        StorePart(chunks,part,bytes);
                                     }
                                     output.Write(bytes, 0, bytes.Length);
                                     done+=bytes.Length; if(!direct)progress?.Invoke(done,total);
@@ -615,9 +609,33 @@ namespace SysOne.ProjectOne
                         var envelope = PackageFormat.Parse<Envelope>(
                             File.ReadAllBytes(Path.Combine(version, "envelope.json"))
                         );
-                        await target.Install(product, envelope, h =>
-                            Task.FromResult(File.ReadAllBytes(Path.Combine(folder, "chunks", h)))
-                        );
+                        // The cache is disposable. Copy from the verified installed payload,
+                        // not from cache files that may be absent or damaged.
+                        var parts = new Dictionary<string,Tuple<string,long,Chunk>>(StringComparer.Ordinal);
+                        foreach(var file in m.files){
+                            var source=Path.Combine(version,"payload",file.path.Replace('/',Path.DirectorySeparatorChar));
+                            long offset=0;
+                            foreach(var part in file.chunks){
+                                if(!parts.ContainsKey(part.sha256))parts.Add(part.sha256,Tuple.Create(source,offset,part));
+                                offset+=part.bytes;
+                            }
+                        }
+                        await target.Install(product,envelope,h=>{
+                            if(!parts.TryGetValue(h,out var part))throw new InvalidDataException("Manifest bo‘lagi topilmadi.");
+                            NoReparse(Path.GetDirectoryName(part.Item1));
+                            if((File.GetAttributes(part.Item1)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Paket yo‘li xavfsiz emas.");
+                            var bytes=new byte[part.Item3.bytes];
+                            using(var input=new FileStream(part.Item1,FileMode.Open,FileAccess.Read,FileShare.Read)){
+                                input.Position=part.Item2;int read=0;
+                                while(read<bytes.Length){
+                                    int n=input.Read(bytes,read,bytes.Length-read);
+                                    if(n==0)throw new InvalidDataException("Paket fayli to‘liq emas.");
+                                    read+=n;
+                                }
+                            }
+                            if(PackageFormat.Digest(bytes)!=h)throw new InvalidDataException("Ko‘chirishda bo‘lak SHA-256 mos emas.");
+                            return Task.FromResult(bytes);
+                        });
                     }
                 }
             }

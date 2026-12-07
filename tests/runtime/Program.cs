@@ -293,6 +293,20 @@ class Suite
             Check(store.InstalledPackages(null).Single().version=="direct2");
             store.Rollback(p);Check(store.Open(p,out _).version=="direct1");
             Pass("Direct delta recovers old signed chunks after cache deletion and preserves rollback");
+            // A storage move must work without the disposable source cache, for both versions.
+            Directory.Delete(Path.Combine(root,p,"chunks"),true);
+            var relocated=Path.Combine(Path.GetTempPath(),"sysone-cacheless-"+Guid.NewGuid().ToString("N"));
+            try{
+                var moved=new PackageStore(relocated,key);
+                await store.CopyInstalledTo(moved);
+                Check(moved.Open(p,out files).version=="direct1");
+                Check(File.ReadAllText(Path.Combine(files,"game.exe"))=="abcdef");
+                moved.Rollback(p);
+                Check(moved.Open(p,out files).version=="direct2");
+                Check(File.ReadAllText(Path.Combine(files,"game.exe"))=="abother");
+                Check(store.Open(p,out _).version=="direct1");
+                Pass("Cacheless storage migration preserves active and rollback payloads");
+            }finally{if(Directory.Exists(relocated))Directory.Delete(relocated,true);}
         }
         finally
         {
