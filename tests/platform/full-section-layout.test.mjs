@@ -16,8 +16,13 @@ test('Windows download is browser Home only and full pages replace old modals',(
  assert.match(read('app.mjs'),/surface.animate\(plan.exit/);
  assert.doesNotMatch(read('app.mjs'),/welcomeDownloadOffer/);
  assert.doesNotMatch(read('profile-menu.mjs'),/sheet\('Hisob va profil'/);
- assert.doesNotMatch(read('launcher-download.mjs'),/sheet\(/);
- assert.match(read('launcher-download.mjs'),/options.go\('windows-download'\)/);
+ const download=read('launcher-download.mjs');
+ const entry=download.slice(download.indexOf('export function launcherDownloadButton'));
+ assert.match(entry,/options.go\('windows-download'\)/);
+ assert.doesNotMatch(entry,/sheet\(/);
+ assert.equal((download.match(/\bsheet\(/g)||[]).length,1);
+ assert.match(download,/function details\(\)\{\s*sheet\('SysOne · Reliz ma’lumotlari'/);
+ assert.match(download,/btn\('Batafsil ma’lumot',details/);
 });
 
 test('Windows download presents one transparent original brand mark, not a stretched raster banner',()=>{
