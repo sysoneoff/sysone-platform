@@ -1,4 +1,4 @@
-param([string]$Output = "$PSScriptRoot/../dist", [ValidateSet("Online","Staging")][string]$Mode = "Online", [ValidatePattern("^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$")][string]$Version = "1.0.4", [switch]$RequireInstaller, [switch]$RequireTrust)
+param([string]$Output = "$PSScriptRoot/../dist", [ValidateSet("Online","Staging")][string]$Mode = "Online", [ValidatePattern("^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$")][string]$Version = "1.0.5", [switch]$RequireInstaller, [switch]$RequireTrust)
 $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path "$PSScriptRoot/../..").Path
 $Node = (Get-Command node -ErrorAction Stop).Source
