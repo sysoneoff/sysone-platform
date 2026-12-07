@@ -16,6 +16,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -23,6 +24,7 @@ jobs:
         run: cmp release-trust/product-key.json mobile/android/app/src/main/assets/product-key.json
       - name: Compile debug APK (not for release)
         run: |
+          command -v sdkmanager
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
           gradle -p mobile/android --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
