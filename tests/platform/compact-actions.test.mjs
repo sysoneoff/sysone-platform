@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const css=readFileSync(new URL('../../public/project-one/platform/platform.css',import.meta.url),'utf8');
 test('standalone grid actions are compact without changing navigation card sizes',()=>{
- const rules=css.slice(css.indexOf('/* Compact standalone actions:'));
+ const start=css.indexOf('/* Compact standalone actions:');
+ const end=css.indexOf('/* Focused Owner MFA challenge;',start+1);
+ assert.ok(start>=0 && end>start,'Compact action rule block must be bounded');
+ const rules=css.slice(start,end);
  assert.ok(rules.startsWith('/* Compact standalone actions:'));
  assert.match(rules,/\.list,\.sectionArticle,\.storageMetric,\.storagePool/);
  assert.match(rules,/\.controls > button\[type="submit"\]/);
