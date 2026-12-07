@@ -1,5 +1,5 @@
 import {createPublicKey,createPrivateKey,sign,verify} from 'node:crypto';
-import {asUser,checkAccess,access,guard,sql,audit,id,number,owned,family,fail,hash} from './common.mjs';
+import {asUser,checkAccess,access,guard,sql,audit,id,number,owned,family,fail,hash,active} from './common.mjs';
 export const ANDROID_RUNTIME='android.apk/1';
 const fields='asset,bytes,certificateSha256,minSdk,packageName,product,repository,runtime,schema,sha256,tag,versionCode,versionName';
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
@@ -37,7 +37,7 @@ export function androidRegistry(row,config,product,digest){
 }
 export async function androidDistribution(c){
  const {path,method,db,config,b}=c;
- if(path!=='owner/android-package'&&path!=='mobile/catalog'&&!/^mobile\/distribution\/[\w-]+$/.test(path))return;
+ if(path!=='owner/android-package'&&path!=='mobile/catalog'&&path!=='mobile/library'&&!/^mobile\/distribution\/[\w-]+$/.test(path))return;
  if(!config.androidDistribution)fail(503,'android_distribution_disabled');
  if(path==='owner/android-package'&&method==='POST'){
   await checkAccess(c,'catalog.write');
@@ -48,9 +48,10 @@ export async function androidDistribution(c){
    audit(asUser(c),'android.register',digest)]);
   return {product:m.product,digest,versionCode:m.versionCode};
  }
- if(path==='mobile/catalog'&&method==='GET'){
+ if((path==='mobile/catalog'||path==='mobile/library')&&method==='GET'){
+  const library=path==='mobile/library',u=library?asUser(c):null;
   const offset=number(Number(c.url.searchParams.get('offset')||0),0,1000000);
-  const rows=await db.all("SELECT e.product,e.revision,e.name,e.about,e.kind,e.price,k.version,k.digest,k.envelope,k.runtime FROM so_catalog e JOIN so_packages k ON k.digest=e.package_digest AND k.product=e.product WHERE k.runtime='android.apk/1' AND e.price=0 ORDER BY e.name COLLATE NOCASE,e.product LIMIT 51 OFFSET ?",offset);
+  const rows=await db.all("SELECT c.product,c.revision,c.name,c.about,c.kind,c.price,k.version,k.digest,k.envelope,k.runtime FROM so_catalog c JOIN so_packages k ON k.digest=c.package_digest AND k.product=c.product WHERE k.runtime='android.apk/1' AND c.price=0"+(library?" AND EXISTS(SELECT 1 FROM entitlements e WHERE e.user_id=? AND e.product_id=c.product AND "+active+")":"")+" ORDER BY c.name COLLATE NOCASE,c.product LIMIT 51 OFFSET ?",...(library?[u,offset]:[offset]));
   return {items:rows.slice(0,50).map(row=>{const {m}=androidRegistry(row,config,row.product,row.digest);return {product:row.product,revision:row.revision,name:row.name,about:row.about,kind:row.kind,price:0,packageName:m.packageName,versionName:m.versionName,versionCode:m.versionCode,minSdk:m.minSdk,bytes:m.bytes};}),next:rows.length>50?offset+50:null};
  }
  const match=/^mobile\/distribution\/([\w-]+)$/.exec(path);

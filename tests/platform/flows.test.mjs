@@ -552,12 +552,17 @@ test('Isolated platform via HTTP and physical SQLite/object storage', async (t) 
     assert.equal((await ok('mobile/catalog')).items[0].product,product);
     assert.ok(!(await ok('catalog')).items.some(x=>x.product===product));
     assert.notEqual((await call('mobile/distribution/'+product,alice.c)).status,200);
+    assert.equal((await call('mobile/library')).status,401);
+    assert.equal((await ok('mobile/library',alice.c)).items.length,0);
     await ok('purchases',alice.c,{product,revision:live.revision,key:uuid()});
+    assert.equal((await ok('mobile/library',alice.c)).items[0].product,product);
+    assert.equal((await ok('mobile/library',bob.c)).items.length,0);
     assert.deepEqual(await ok('mobile/distribution/'+product,alice.c),signed);
     const next=await ok('owner/android-package',owner.c,signAndroid({...m,versionCode:2,certificateSha256:'c'.repeat(64)},keys.privateKey));
     assert.equal((await call('owner/catalog',owner.c,{...draft,base:2,state:'live',package:next.digest})).status,409);
     await ok('owner/catalog',owner.c,{...draft,base:2,state:'hidden',package:digest});
     assert.equal((await ok('mobile/catalog')).items.length,0);
+    assert.equal((await ok('mobile/library',alice.c)).items.length,0);
     assert.equal((await call('mobile/distribution/'+product,alice.c)).status,404);
     server.config.androidDistribution=false;
   });

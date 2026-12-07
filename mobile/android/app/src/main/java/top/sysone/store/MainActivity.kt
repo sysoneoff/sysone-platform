@@ -78,24 +78,47 @@ private fun verifyEnvelope(envelope:JSONObject,pin:JSONObject,product:String,cod
     require(apk.pkg.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+"))&&apk.code in 1L..2100000000L&&apk.min in 28..Build.VERSION.SDK_INT&&apk.size in 1L..1073741824L&&apk.hash.matches(Regex("[a-f0-9]{64}"))&&apk.cert.matches(Regex("[a-f0-9]{64}")))
     return apk
 }
-private fun download(apk:Apk,file:File,progress:(Long)->Unit){
+private class Paused:Exception()
+private fun download(apk:Apk,file:File,paused:()->Boolean,progress:(Long)->Unit){
+    if(file.exists()&&file.length()>apk.size)file.delete()
+    fun checkPause(){if(paused()||Thread.currentThread().isInterrupted)throw Paused()}
+    fun hashPrefix(sha:MessageDigest){if(file.exists())file.inputStream().use{input->
+        val b=ByteArray(65536);while(true){checkPause();val n=input.read(b);if(n<0)break;sha.update(b,0,n)}
+    }}
+    if(file.exists()&&file.length()==apk.size){
+        val sha=MessageDigest.getInstance("SHA-256");hashPrefix(sha)
+        if(hex(sha.digest())==apk.hash){progress(apk.size);return}
+        file.delete()
+    }
     var url=URL(apk.url)
     repeat(6){
+        checkPause()
         require(url.protocol=="https"&&url.userInfo==null&&(url.port==-1||url.port==443)&&url.host in setOf("github.com","release-assets.githubusercontent.com","objects.githubusercontent.com"))
         val c=url.openConnection() as HttpsURLConnection
-        c.instanceFollowRedirects=false;c.connectTimeout=15000;c.readTimeout=30000
+        c.instanceFollowRedirects=false;c.connectTimeout=15000;c.readTimeout=15000
+        c.setRequestProperty("Accept-Encoding","identity")
+        var total=if(file.exists())file.length() else 0L
+        if(total>0)c.setRequestProperty("Range","bytes=$total-")
         try{
             val status=c.responseCode
             if(status in listOf(301,302,303,307,308)){url=URL(url,c.getHeaderField("Location")?:error("Redirect"));return@repeat}
-            require(status==200)
-            val sha=MessageDigest.getInstance("SHA-256");var total=0L;var last=0L
-            c.inputStream.use { input->FileOutputStream(file).use { output->
+            val sha=MessageDigest.getInstance("SHA-256")
+            if(status==206){
+                require(total>0&&c.getHeaderField("Content-Range")=="bytes $total-"+(apk.size-1)+"/"+apk.size)
+                hashPrefix(sha)
+            }else{require(status==200);total=0}
+            require(c.getHeaderField("Content-Encoding")?.let{it.equals("identity",true)}!=false)
+            var last=total
+            progress(total)
+            c.inputStream.use { input->FileOutputStream(file,total>0).use { output->
                 val b=ByteArray(65536)
-                while(true){if(Thread.currentThread().isInterrupted)throw InterruptedException();val n=input.read(b);if(n<0)break;total+=n;require(total<=apk.size);sha.update(b,0,n);output.write(b,0,n)
+                while(true){checkPause();val n=input.read(b);if(n<0)break;require(total+n<=apk.size);sha.update(b,0,n);output.write(b,0,n);total+=n
                     if(total-last>=1024*1024||total==apk.size){progress(total);last=total}}
                 output.fd.sync()
             }}
-            require(total==apk.size&&hex(sha.digest())==apk.hash);return
+            require(total==apk.size)
+            if(hex(sha.digest())!=apk.hash){file.delete();error("SHA-256 mismatch")}
+            checkPause();return
         }finally{c.disconnect()}
     }
     error("Too many redirects")
@@ -103,20 +126,76 @@ private fun download(apk:Apk,file:File,progress:(Long)->Unit){
 class MainActivity:Activity(){
     private val jobs=Executors.newSingleThreadExecutor()
     private lateinit var list:LinearLayout;private lateinit var status:TextView
-    private var busy=false;private var request:String?=null;private var verifier:String?=null
-    private fun text(value:String,size:Float=16f)=TextView(this).apply{this.text=value;textSize=size;setTextColor(Color.rgb(234,237,242));setPadding(0,12,0,12)}
-    private fun button(title:String,action:()->Unit)=Button(this).apply{text=title;isAllCaps=false;setOnClickListener{if(!busy)action()}}
-    override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
-        val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(32,40,32,24);setBackgroundColor(Color.rgb(12,14,18))}
-        root.addView(text("SYSONE / STORE",26f));status=text("Android QA · bepul mahsulotlar",14f);root.addView(status)
-        root.addView(button("Google orqali kirish"){login("google")});root.addView(button("Epic orqali kirish"){login("epic")})
-        root.addView(button("Kirishni tasdiqlash"){redeem()});root.addView(button("Chiqish"){work{try{Api.call("auth/logout",JSONObject())}finally{Api.clear();request=null;verifier=null};refresh(0)}})
-        root.addView(button("Katalogni yangilash"){work{refresh(0)}})
-        val scroll=ScrollView(this);list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};scroll.addView(list)
-        root.addView(scroll,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,0,1f));setContentView(root)
-        work{refresh(0)}
+    private lateinit var heading:TextView;private lateinit var nav:LinearLayout
+    private lateinit var progress:ProgressBar
+    private var screen="home";private var busy=false;private var request:String?=null;private var verifier:String?=null
+    @Volatile private var pauseRequested=false
+    private var pending:Pair<String,Long>?=null
+    private val ink=Color.rgb(234,237,242);private val muted=Color.rgb(160,169,183)
+    private fun dp(n:Int)=(n*resources.displayMetrics.density+.5f).toInt()
+    private fun text(value:String,size:Float=16f,color:Int=ink)=TextView(this).apply{this.text=value;textSize=size;setTextColor(color);setPadding(0,dp(6),0,dp(6))}
+    private fun button(title:String,always:Boolean=false,action:()->Unit)=Button(this).apply{
+        text=title;isAllCaps=false;setTextColor(ink);textSize=14f;minHeight=dp(48);minimumHeight=dp(48)
+        val v=android.util.TypedValue();theme.resolveAttribute(android.R.attr.selectableItemBackground,v,true);setBackgroundResource(v.resourceId)
+        setOnClickListener{if(always||!busy)action()}
     }
-    private fun work(block:()->Unit){if(busy)return;busy=true;jobs.execute{try{block()}catch(e:ApiError){message(if(e.status==503)"Xizmat hozircha yoqilmagan." else if(e.status==401)"Avval hisobingizga kiring." else "Amal bajarilmadi (HTTP "+e.status+").")}catch(e:Exception){message("Amal bajarilmadi. Fayl, ulanish yoki ruxsatni tekshiring.")}finally{runOnUiThread{busy=false}}}}
+    private fun primary(title:String,action:()->Unit)=button(title,action=action).apply{
+        background=android.graphics.drawable.GradientDrawable().apply{setColor(Color.rgb(41,47,57));cornerRadius=dp(12).toFloat();setStroke(dp(1),Color.rgb(85,94,110))}
+    }
+    override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
+        val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(12),dp(20),dp(8));setBackgroundColor(Color.rgb(12,14,18))}
+        root.setOnApplyWindowInsetsListener{v,i->
+            if(Build.VERSION.SDK_INT>=30){val s=i.getInsets(android.view.WindowInsets.Type.systemBars());v.setPadding(dp(20)+s.left,dp(12)+s.top,dp(20)+s.right,dp(8)+s.bottom)}
+            else {@Suppress("DEPRECATION") v.setPadding(dp(20)+i.systemWindowInsetLeft,dp(12)+i.systemWindowInsetTop,dp(20)+i.systemWindowInsetRight,dp(8)+i.systemWindowInsetBottom)}
+            i
+        }
+        root.addView(text("S Y S O N E",12f,muted));heading=text("Home",32f);root.addView(heading)
+        status=text("Android QA",12f,muted);status.accessibilityLiveRegion=android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE;root.addView(status)
+        progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100;visibility=android.view.View.GONE};root.addView(progress)
+        val scroll=ScrollView(this).apply{isFillViewport=true};list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};scroll.addView(list)
+        root.addView(scroll,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,0,1f))
+        nav=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL};root.addView(nav)
+        setContentView(root);root.requestApplyInsets();show("home")
+    }
+    private fun show(which:String){
+        if(busy&&which!="downloads")return
+        screen=which;heading.text=mapOf("home" to "Home","store" to "Store","library" to "Library","downloads" to "Downloads","profile" to "Profile")[which]
+        nav.removeAllViews()
+        for((id,label) in listOf("home" to "Home","store" to "Store","library" to "Library","downloads" to "Files","profile" to "Profile")){
+            val b=button(label,true){show(id)};b.textSize=12f;b.setTextColor(if(id==which)ink else muted);b.setTypeface(null,if(id==which)android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL);b.contentDescription=label
+            nav.addView(b,LinearLayout.LayoutParams(0,dp(52),1f))
+        }
+        list.removeAllViews()
+        when(which){
+            "home"->{list.addView(text("O‘yinlar va dasturlar.",28f));list.addView(text("SysOne · Android Store",16f,muted));list.addView(primary("Store’ni ochish →"){show("store")});list.addView(button("Kutubxonam"){show("library")})}
+            "store","library"->work{refresh(0)}
+            "downloads"->renderDownloads()
+            "profile"->renderProfile()
+        }
+    }
+    private fun renderDownloads(){
+        list.removeAllViews()
+        list.addView(text(if(pending==null)"Faol yuklama yo‘q." else "Mahsulot: "+pending!!.first,18f))
+        list.addView(button("Pauza",true){if(busy&&pending!=null){pauseRequested=true;message("Pauza so‘raldi…")}}.apply{isEnabled=busy&&pending!=null})
+        list.addView(button("Davom ettirish"){val p=pending?:return@button;startInstall(p.first,p.second)}.apply{isEnabled=!busy&&pending!=null})
+        list.addView(button("Qoldiqni o‘chirish"){if(!busy){cacheDir.listFiles()?.filter{it.name.matches(Regex("sysone-[a-f0-9]{64}\\.part"))}?.forEach{it.delete()};pending=null;progress.visibility=android.view.View.GONE;renderDownloads()}})
+        list.addView(text("Yuklamalar ilova ochiq bo‘lganda ishlaydi. Davom ettirishdan oldin egalik va imzo qayta tekshiriladi.",13f,muted))
+    }
+    private fun renderProfile(){
+        list.addView(button("Google orqali kirish"){login("google")})
+        list.addView(button("Epic orqali kirish"){login("epic")})
+        list.addView(button("Kirishni tasdiqlash"){redeem()})
+        list.addView(button("Chiqish"){work{try{Api.call("auth/logout",JSONObject())}finally{Api.clear();request=null;verifier=null};runOnUiThread{pending=null;message("Hisobdan chiqildi.")}}})
+        list.addView(button("SysOne Bucks"){work{val r=Api.call("wallet");message("SB · "+r.getLong("paid")+" asosiy + "+r.getLong("bonus")+" bonus")}})
+        list.addView(button("Sozlamalar"){android.app.AlertDialog.Builder(this).setTitle("Sozlamalar").setMessage("Android QA · 0.2.0\nBepul mahsulotlar. O‘rnatish ruxsati Android orqali boshqariladi.").setPositiveButton("Yopish",null).setNeutralButton("O‘rnatish ruxsati"){_,_->startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")))}.show()})
+        work{val me=Api.call("me").optJSONObject("profile");message(me?.optString("name")?: "Mehmon · hisobga kiring")}
+    }
+    private fun work(block:()->Unit){if(busy)return;busy=true;jobs.execute{
+        try{block()}catch(e:Paused){message("Yuklama to‘xtatildi. Davom ettirishingiz mumkin.")}
+        catch(e:ApiError){message(if(e.status==503)"Xizmat hozircha yoqilmagan." else if(e.status==401)"Avval hisobingizga kiring." else "Amal bajarilmadi (HTTP "+e.status+").")}
+        catch(e:Exception){message("Amal bajarilmadi. Fayl, ulanish yoki ruxsatni tekshiring.")}
+        finally{runOnUiThread{busy=false;if(!isDestroyed&&screen=="downloads")renderDownloads()}}
+    }}
     private fun message(s:String){runOnUiThread{if(!isDestroyed)status.text=s}}
     private fun login(provider:String)=work{
         val v=hex(ByteArray(32).also{SecureRandom().nextBytes(it)})
@@ -129,32 +208,48 @@ class MainActivity:Activity(){
         val id=request?:error("Start login");val v=verifier?:error("Start login")
         val r=Api.call("auth/desktop/redeem",obj("request" to id,"verifier" to v,"platform" to "android"))
         if(r.optBoolean("pending")){message("Brauzerda kirishni tasdiqlang.");return@work}
-        require(r.getBoolean("authenticated"));request=null;verifier=null;refresh(0)
+        require(r.getBoolean("authenticated"));request=null;verifier=null;message("Hisob ulandi.")
     }
     private fun refresh(offset:Int){
+        val section=screen
         val me=Api.call("me").optJSONObject("profile")
-        val r=Api.call("mobile/catalog?offset=$offset");val items=r.getJSONArray("items")
+        val r=Api.call("mobile/"+(if(section=="library")"library" else "catalog")+"?offset=$offset");val items=r.getJSONArray("items")
         runOnUiThread{
-            if(isDestroyed)return@runOnUiThread
-            status.text=if(me==null)"Mehmon · Android QA" else "Hisob ulangan · Android QA"
-            list.removeAllViews();if(items.length()==0)list.addView(text("Hozircha mobil mahsulotlar yo‘q."))
+            if(isDestroyed||screen!=section)return@runOnUiThread
+            status.text=if(me==null)"Mehmon · Android QA" else me.optString("name")+" · Android QA"
+            list.removeAllViews();if(items.length()==0)list.addView(text(if(section=="library")"Kutubxonangiz hozircha bo‘sh." else "Hozircha mobil mahsulotlar yo‘q.",20f))
+            list.addView(button("Yangilash"){work{refresh(0)}})
             for(i in 0 until items.length()){
                 val p=items.getJSONObject(i);val id=p.getString("product");val rev=p.getInt("revision");val code=p.getLong("versionCode")
-                list.addView(text(p.getString("name"),21f));list.addView(text(p.getString("about"),14f));list.addView(text("Bepul · "+p.getString("versionName")+" · "+(p.getLong("bytes")/1048576.0).let{String.format(java.util.Locale.US,"%.1f MiB",it)},13f))
-                list.addView(button("Bepul olish"){work{Api.call("purchases",obj("product" to id,"revision" to rev,"key" to UUID.randomUUID().toString()));message("Kutubxonaga qo‘shildi.")}})
-                list.addView(button("O‘rnatish / yangilash"){if(!packageManager.canRequestPackageInstalls()){startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")));message("Ruxsat bergach, o‘rnatishni qayta bosing.")}else work{install(id,code)}})
+                list.addView(text(p.getString("name"),23f));list.addView(text(p.getString("about"),14f,muted));list.addView(text("Bepul · "+p.getString("versionName")+" · "+String.format(java.util.Locale.US,"%.1f MiB",p.getLong("bytes")/1048576.0),13f,muted))
+                if(section=="store")list.addView(button("Bepul olish →"){work{Api.call("purchases",obj("product" to id,"revision" to rev,"key" to UUID.randomUUID().toString()));message("Kutubxonaga qo‘shildi.")}})
+                else{
+                    val pkg=p.getString("packageName")
+                    val installed=try{packageManager.getPackageInfo(pkg,0).longVersionCode}catch(e:PackageManager.NameNotFoundException){null}
+                    val launch=packageManager.getLaunchIntentForPackage(pkg)
+                    if(installed!=null&&installed>=code&&launch!=null)list.addView(button("Ochish →"){startActivity(launch)})
+                    if(installed==null||installed<code)list.addView(primary(if(installed==null)"O‘rnatish / tekshirish" else "Yangilash"){startInstall(id,code)})
+                    if(installed==null)list.addView(text("Android paket ko‘rinishi cheklangan bo‘lishi mumkin.",11f,muted))
+                }
+                list.addView(android.view.View(this),LinearLayout.LayoutParams(-1,dp(18)))
             }
             val next=r.optInt("next",-1);if(next>=0)list.addView(button("Keyingi mahsulotlar"){work{refresh(next)}})
         }
+    }
+    private fun startInstall(id:String,code:Long){
+        if(!packageManager.canRequestPackageInstalls()){startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")));message("Ruxsat bergach, o‘rnatishni qayta bosing.");return}
+        pending=id to code;pauseRequested=false;progress.progress=0;progress.visibility=android.view.View.VISIBLE
+        work{install(id,code)};show("downloads")
     }
     private fun install(id:String,code:Long){
         require(packageManager.canRequestPackageInstalls())
         val pin=JSONObject(assets.open("product-key.json").bufferedReader().use{it.readText()})
         val apk=verifyEnvelope(Api.call("mobile/distribution/$id"),pin,id,code)
-        require(cacheDir.usableSpace>apk.size+64L*1024*1024)
-        val file=File.createTempFile("sysone-apk-", ".apk",cacheDir)
+        val file=File(cacheDir,"sysone-"+apk.hash+".part")
+        require(cacheDir.usableSpace>maxOf(0L,apk.size-file.length())+64L*1024*1024)
         try{
-            download(apk,file){n->message("Yuklanmoqda: "+(n*100/apk.size)+"%")}
+            download(apk,file,{pauseRequested}){n->runOnUiThread{if(!isDestroyed){progress.progress=(n*100/apk.size).toInt();status.text="Yuklanmoqda: "+progress.progress+"%"}}}
+            if(pauseRequested)throw Paused()
             val info=packageManager.getPackageArchiveInfo(file.absolutePath,PackageManager.GET_SIGNING_CERTIFICATES)?:error("APK invalid")
             val signers=info.signingInfo?.apkContentsSigners?:error("APK unsigned")
             require(info.packageName==apk.pkg&&info.longVersionCode==apk.code&&info.versionName==apk.version&&signers.size==1&&hex(digest(signers[0].toByteArray()))==apk.cert)
@@ -172,9 +267,10 @@ class MainActivity:Activity(){
                 }
                 message("Android tasdiqlashi kutilmoqda.")
             }catch(e:Exception){installer.abandonSession(sid);throw e}
-        }finally{file.delete()}
+            file.delete();runOnUiThread{pending=null;progress.visibility=android.view.View.GONE}
+        }catch(e:Paused){throw e}
     }
-    override fun onDestroy(){jobs.shutdownNow();super.onDestroy()}
+    override fun onDestroy(){pauseRequested=true;jobs.shutdownNow();super.onDestroy()}
 }
 class InstallResultActivity:Activity(){
     override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
