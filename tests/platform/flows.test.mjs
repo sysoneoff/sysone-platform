@@ -566,6 +566,48 @@ test('Isolated platform via HTTP and physical SQLite/object storage', async (t) 
     assert.equal((await call('mobile/distribution/'+product,alice.c)).status,404);
     server.config.androidDistribution=false;
   });
+  await t.test('Paid Android encrypted release: purchase gate, key ACL and refund',async()=>{
+    const {encryptPart,keyCommitment}=await import('../../tools/platform/encrypted-distribution.mjs');
+    const key=randomBytes(64),contentKey=key.toString('hex'),ch=encryptPart(Buffer.alloc(100,9),key).chunk;
+    const product='qa-android-paid',draft={product,name:'Paid fixture',kind:'SOFTWARE',about:'Isolated test metadata',price:5};
+    const m={schema:1,runtime:'android.apk/1',product,packageName:'top.sysone.paidfixture',versionCode:1,versionName:'1.0',minSdk:28,bytes:ch.bytes,sha256:ch.sha256,certificateSha256:'d'.repeat(64),repository:'sysoneoff/fixture',tag:'paid-v1',asset:'Paid.soapk',encryption:{algorithm:'A256CBC-HS512',cipherBytes:ch.cipherBytes,cipherSha256:ch.cipherSha256,keyCommitment:keyCommitment(key)}};
+    const envelope=signAndroid(m,keys.privateKey),body={...envelope,contentKey};
+    server.config.androidDistribution=true;
+    server.config.distributionKey=randomBytes(32).toString('hex');
+    try{
+      await ok('owner/catalog',owner.c,{...draft,base:0,state:'draft'});
+      assert.equal((await call('owner/android-package',owner.c,body)).status,503);
+      server.config.androidPaidDistribution=true;
+      assert.equal((await call('owner/android-package',alice.c,body)).status,403);
+      assert.notEqual((await call('owner/android-package',owner.c,{...body,contentKey:'0'.repeat(128)})).status,200);
+      const {digest}=await ok('owner/android-package',owner.c,body);
+      const stored=await db.first('SELECT envelope FROM so_packages WHERE digest=?',digest);
+      assert.deepEqual(JSON.parse(stored.envelope),envelope);
+      assert.equal((await call('owner/catalog',owner.c,{...draft,price:0,base:1,state:'live',package:digest})).status,409);
+      const live=await ok('owner/catalog',owner.c,{...draft,base:1,state:'live',package:digest});
+      const endpoint='mobile/distribution-key/'+product;
+      assert.notEqual((await call(endpoint,'',{digest})).status,200);
+      assert.notEqual((await call(endpoint,alice.c,{digest})).status,200);
+      const before=await ok('wallet',alice.c);
+      server.config.androidPaidDistribution=false;
+      assert.equal((await ok('mobile/catalog')).items.length,0);
+      assert.equal((await call('purchases',alice.c,{product,revision:live.revision,key:uuid()})).status,503);
+      assert.deepEqual(await ok('wallet',alice.c),before);
+      server.config.androidPaidDistribution=true;
+      await ok('purchases',alice.c,{product,revision:live.revision,key:uuid()});
+      const after=await ok('wallet',alice.c);
+      assert.equal(after.bonus+after.paid,before.bonus+before.paid-5);
+      assert.deepEqual(await ok('mobile/distribution/'+product,alice.c),envelope);
+      assert.deepEqual(await ok(endpoint,alice.c,{digest}),{account:alice.id,digest,contentKey});
+      assert.notEqual((await call(endpoint,bob.c,{digest})).status,200);
+      const receipt=await db.first('SELECT order_id FROM so_receipts WHERE product=? AND user_id=?',product,alice.id);
+      await ok('owner/refund',owner.c,{order:receipt.order_id,reason:'QA encrypted APK refund'});
+      assert.notEqual((await call(endpoint,alice.c,{digest})).status,200);
+      await ok('owner/catalog',owner.c,{...draft,base:2,state:'hidden',package:digest});
+    }finally{
+      server.config.androidPaidDistribution=false;server.config.androidDistribution=false;delete server.config.distributionKey;
+    }
+  });
   await t.test(
     'Session revoke, foreign keys and database integrity',
     async () => {
