@@ -1,10 +1,26 @@
-import {readFileSync,statSync} from 'node:fs';
-import {createPublicKey} from 'node:crypto';
-const file=process.argv[2];
-if(!file||statSync(file).size>8192)throw Error('Public key file invalid');
-const k=JSON.parse(readFileSync(file,'utf8'));
-if(Object.keys(k).sort().join(',')!=='exponent,modulus')throw Error('Only public modulus and exponent allowed');
-function base64(v){if(typeof v!=='string'||!v||!/^[-A-Za-z0-9+/]+={0,2}$/.test(v)||Buffer.from(v,'base64').toString('base64')!==v)throw Error('Invalid base64 public key');return Buffer.from(v,'base64').toString('base64url');}
-const rsa=createPublicKey({key:{kty:'RSA',n:base64(k.modulus),e:base64(k.exponent)},format:'jwk'});
-if(rsa.asymmetricKeyType!=='rsa'||rsa.asymmetricKeyDetails.modulusLength<2048)throw Error('RSA public key must be at least 2048 bits');
-console.log('Public RSA trust key verified.');
+import {readFileSync,lstatSync} from 'node:fs';
+import {createPublicKey,createHash} from 'node:crypto';
+import {pathToFileURL} from 'node:url';
+export function publicTrust(file,minBits=2048){
+ if(!file)throw Error('Public key file required');
+ const st=lstatSync(file);
+ if(!st.isFile()||st.size<1||st.size>8192)throw Error('Public key file invalid');
+ const k=JSON.parse(readFileSync(file,'utf8'));
+ if(!k||Object.keys(k).sort().join(',')!=='exponent,modulus')throw Error('Only public modulus and exponent allowed');
+ function base64(v){if(typeof v!=='string'||!v||!/^[A-Za-z0-9+/]+={0,2}$/.test(v)||Buffer.from(v,'base64').toString('base64')!==v||Buffer.from(v,'base64')[0]===0)throw Error('Invalid canonical base64 public key');return Buffer.from(v,'base64').toString('base64url');}
+ const rsa=createPublicKey({key:{kty:'RSA',n:base64(k.modulus),e:base64(k.exponent)},format:'jwk'});
+ const bits=rsa.asymmetricKeyDetails.modulusLength;
+ if(rsa.asymmetricKeyType!=='rsa'||bits<minBits||bits>8192||rsa.asymmetricKeyDetails.publicExponent!==65537n)throw Error('Invalid RSA trust policy');
+ return {key:k,bits,fingerprint:createHash('sha256').update(rsa.export({type:'spki',format:'der'})).digest('hex'),modulus:rsa.export({format:'jwk'}).n};
+}
+export function trustPair(product,release){
+ const a=publicTrust(product,2048),b=publicTrust(release,3072);
+ if(a.modulus===b.modulus)throw Error('Product and release keys must be independent');
+ return {product:{bits:a.bits,fingerprint:a.fingerprint},release:{bits:b.bits,fingerprint:b.fingerprint}};
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ const [a,b,...rest]=process.argv.slice(2);
+ if(!a||rest.length)throw Error('Usage: validate-public-key.mjs product-key.json [update-key.json]');
+ if(b)console.log(JSON.stringify(trustPair(a,b),null,2));
+ else{const k=publicTrust(a);console.log(JSON.stringify({bits:k.bits,fingerprint:k.fingerprint}));}
+}

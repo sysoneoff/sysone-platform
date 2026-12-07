@@ -25,3 +25,10 @@ password.txt
 
 # DPAPI-protected operator recovery key (never commit)
 *.sysone-key
+
+# Private signing keys and certificate bundles
+*.pem
+*.key
+*.pfx
+*.p12
+*.snk

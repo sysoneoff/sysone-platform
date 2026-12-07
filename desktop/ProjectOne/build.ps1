@@ -9,9 +9,9 @@ if ($RequireTrust) {
     if ($Mode -ne "Online") { throw "Release trust is for Online builds only." }
     foreach ($keyPath in @($env:SYSONE_PACKAGE_PUBLIC_KEY_FILE, $env:SYSONE_UPDATE_PUBLIC_KEY_FILE)) {
         if (!$keyPath -or !(Test-Path -LiteralPath $keyPath -PathType Leaf)) { throw "Both public trust keys are required." }
-        & $Node "$Root/tools/project-one/validate-public-key.mjs" $keyPath
-        if ($LASTEXITCODE -ne 0) { throw "Public trust key validation failed" }
     }
+    & $Node "$Root/tools/project-one/validate-public-key.mjs" $env:SYSONE_PACKAGE_PUBLIC_KEY_FILE $env:SYSONE_UPDATE_PUBLIC_KEY_FILE
+    if ($LASTEXITCODE -ne 0) { throw "Independent public trust key validation failed" }
 }
 $Build = Join-Path $Output "build"
 $Pack = Join-Path $Output "package"
