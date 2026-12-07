@@ -13,13 +13,14 @@ test('Owner MFA remains mandatory and resumes the requested subsection',()=>{
  assert.match(s,/code.maxLength=6/);
  assert.match(s,/code.pattern='\[0-9\]\{6\}'/);
 });
-test('Only the verification challenge uses the centered compact glass panel',()=>{
+test('Verification stays centered and compact in the open layout',()=>{
  const app=read('app.mjs'),css=read('platform.css');
  assert.match(app,/name==='owner'&&node\?\.classList.contains\('ownerVerification'\)/);
  assert.match(app,/main.classList.add\('ownerVerificationPage'\);\s*head.remove\(\)/);
  assert.match(css,/ownerVerificationPage>\.pane\{[^}]*place-items:center/);
  assert.match(css,/\.ownerVerification\{[^}]*width:min\(100%,390px\)/);
- assert.match(css,/\.ownerVerification\{[^}]*backdrop-filter:blur/);
+ const open=css.slice(css.indexOf('/* UI-004 — OPEN:'));
+ assert.match(open,/\.ownerVerification,\.ownerVerificationIcon,[\s\S]*?backdrop-filter:none!important/);
  assert.match(css,/input\[name="code"\]\{[^}]*width:min\(100%,240px\)/);
  assert.match(css,/\.ownerVerification \.controls>button\[type="submit"\]\{[^}]*justify-self:center/);
 });

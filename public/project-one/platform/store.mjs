@@ -37,7 +37,7 @@ export async function storePage(go){
  if(!items.length){
    root.append(el('section',{class:'storeEmptyStage','aria-labelledby':'storeEmptyTitle'},
      el('div',{class:'storeEmptyIdentity'},el('img',{src:'../assets/brand/white.svg',alt:''}),el('span',{},'PROJECT ONE')),
-     el('div',{class:'storeEmptyCopy'},el('span',{class:'storeKicker'},'KATALOG'),el('h2',{id:'storeEmptyTitle'},'Yangi nashrlar uchun joy.'),el('p',{},data.offline?'Saqlangan katalogda mahsulotlar mavjud emas.':'Hozircha nashr qilingan mahsulotlar yo‘q. Yangi o‘yin va dasturlar shu yerda ko‘rinadi.'),btn(['Katalogni yangilash',glyph('right')],()=>go('store'),{class:'primary storeRefresh'}))));
+     el('div',{class:'storeEmptyCopy'},el('span',{class:'storeKicker'},'KATALOG'),el('h2',{id:'storeEmptyTitle'},'Do‘kon hozircha bo‘sh'),el('p',{},data.offline?'Saqlangan katalogda mahsulotlar mavjud emas.':'Hozircha nashr qilingan mahsulotlar yo‘q. Yangi o‘yin va dasturlar shu yerda ko‘rinadi.'),btn(['Katalogni yangilash',glyph('right')],()=>go('store'),{class:'primary storeRefresh'}))));
    return root;
  }
  const recent=items.slice().sort(sortRecent),spotlights=recent.filter(p=>{const m=readMedia(p);return m.banner||m.wallpaper||m.cover;}).slice(0,5);

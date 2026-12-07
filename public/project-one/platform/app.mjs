@@ -125,7 +125,7 @@ function shell(name) {
     $('#homeDownload')?.remove();
     const download=launcherDownloadButton({go,compact:true,attrs:{id:'homeDownload','data-shell-key':'windows-download'}});
     if(download)left.after(download);
-    sectionNav.replaceChildren(btn([glyph('left'),tr('back')],back,{id:'sectionBack',class:'sectionNavButton',title:tr('back')+' · Esc'}),btn([glyph('home'),tr('home')],()=>go('home'),{id:'sectionHome',class:'sectionNavButton'}));
+    sectionNav.replaceChildren(btn(tr('back'),back,{id:'sectionBack',class:'sectionNavButton',ariaLabel:tr('back'),title:tr('back')+' · Esc'}),btn(glyph('home'),()=>go('home'),{id:'sectionHome',class:'sectionNavButton',ariaLabel:tr('home'),title:tr('home')}));
     t.replaceChildren(
       ...(state.me?.localStaging ? [el('span',{class:'stageName'},'Mahalliy sinov')] : []),
       btn(glyph('search'),()=>go('search'),{ariaLabel:tr('search'),title:tr('search'),'data-shell-key':'search'}),
@@ -137,7 +137,7 @@ function shell(name) {
     nav.replaceChildren(...navItems.map(n=>btn([glyph(n.icon || routeIcon[n.key]),n.label || label(n.key)],()=>go(n.key),
       {'data-route-key':n.key,'data-shell-key':'nav:'+n.key})));
     footer.replaceChildren(
-      el('div',{class:'footerNav'},btn([glyph('left'),el('span',{},tr('back'))],back,{id:'shellBack',class:'mouseNav',ariaLabel:tr('back'),title:tr('back')+' · Esc','data-shell-key':'footer-back'}),btn([glyph('home'),el('span',{},tr('home'))],()=>go('home'),{id:'shellHome',class:'mouseNav',ariaLabel:tr('home'),title:tr('home'),'data-shell-key':'footer-home'})),
+      el('div',{class:'footerNav'},btn(tr('back'),back,{id:'shellBack',class:'mouseNav',ariaLabel:tr('back'),title:tr('back')+' · Esc','data-shell-key':'footer-back'}),btn(glyph('home'),()=>go('home'),{id:'shellHome',class:'mouseNav',ariaLabel:tr('home'),title:tr('home'),'data-shell-key':'footer-home'})),
       el('span',{class:'hint','data-shell-key':'footer-hint'},el('kbd',{},'← →'),' Tanlash · Mouse scroll　',el('kbd',{},'Enter'),' Ochish'),
       btn([glyph('studio'),el('span',{},tr('center')),el('kbd',{'data-dock-shortcut':''},devicePrefs().shortcut)],center,{class:'mouseNav',title:tr('center'),'data-shell-key':'footer-center'})
     );

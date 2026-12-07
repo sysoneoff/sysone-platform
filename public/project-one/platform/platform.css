@@ -1846,3 +1846,105 @@ body:not(.contrast) .storeObsidian .storeLibraryLink:hover{background:#ffffff18}
  .storeObsidian .storeFilters select{flex:1 1 130px;min-width:0}
 }
 @media(forced-colors:active){.storeObsidian .storeEmptyStage,.storeObsidian .storeSearchBox,.storeObsidian .storeSpotlightNav button{border:1px solid CanvasText}.storeObsidian .storeSpotlightNav button[aria-pressed=true]{outline:2px solid Highlight}}
+
+/* UI-004 — OPEN: final shared surface policy. Only Home carousel is a glass card surface. */
+@media (forced-colors: none) {
+ /* Explicit surface reset, not a global reset of input, image, progress or semantic state. */
+ body:not(.contrast) :is(
+ .pane,.item,.empty,.list,.sectionArticle,.settingsSidebar,.settingsContent,.settingsGroup,
+ .settingsHeadingIcon,.settingsUnavailable,.ownerStudioHead,.ownerStudioFoot,.ownerStudioRail,.ownerStudioBody,
+ .ownerMetricGroup,.ownerModule,.ownerMetric,.ownerAsset,.publisherRail,.publisherMain,.publisherAttachment,
+ .publisherPreview,.publisherChecks,.publisherHistoryRow,.productMediaField,.productRequirements>section,
+ .downloadDisk,.downloadCard,.downloadOverview>div,.distributionTarget,.accountHero,.accountSection,
+ .accountMetric,.accountConnection,.accountAction,.accountActionIcon,.achievementMetric,.achievementCard,
+ .achievementIcon,.storageMetric,.storagePool,.launcherReleaseHero,.launcherReleaseCard,.launcherReleaseMeta>div,
+ .launcherFeature,.launcherFeatureIcon,.launcherReleaseChips span,.downloadPrimary,.downloadPlatforms,
+ .storeEmptyStage,.storeShowcase,.storeProductHero,.storeDescription,.storeSpotlightNav,.storeCard,.libraryCard,
+ .storeBrowseBar,.storeFilters,.storeSearchBox,.offlineCatalogNotice,.authPanel,.ownerVerification,.ownerVerificationIcon,
+ .dockPanel,.dockPanelIcon,.dockQuickToggle,.dockQuickVolume,.profileChoice
+ ){
+ background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+ }
+ body:not(.contrast) :is(.downloadMasthead,.downloadHero,.downloadPlatforms,.downloadFootnote,.storeCategories,.libraryPanel,.tabs,.accountDetails,.accountFooter,.launcherInstallGuide,.launcherChecksum){border:0!important}
+ body:not(.contrast) :is(.storeArt-card,.libraryArt,.productMediaHero,.productMediaThumb,.productTrailer,.storeMediaThumb){border:0!important;border-radius:0!important;box-shadow:none!important}
+ /* Keep actual artwork; the image itself is not a framed UI panel. */
+ body:not(.contrast) :is(.storeArt-card,.libraryArt):not(:has(img)):not(.hasCover){background-color:transparent}
+ body:not(.contrast) .storeEmptyStage{grid-template-columns:1fr;justify-items:center;text-align:center;min-height:0;padding:clamp(26px,6vh,66px) 0;gap:24px}
+ body:not(.contrast) .storeEmptyIdentity img{width:clamp(68px,8vw,108px)}
+ body:not(.contrast) .storeEmptyCopy{max-width:56ch}
+ body:not(.contrast) .storeEmptyCopy h2{font-size:clamp(26px,3vw,42px)}
+ body:not(.contrast) .storeEmptyIdentity span{display:none}
+ body:not(.contrast) .storeObsidian .storeHeroBody{min-height:clamp(250px,38vh,420px)}
+ body:not(.contrast) .storeObsidian .storeSpotlightNav{padding-inline:clamp(12px,2vw,28px)}
+ body:not(.contrast) .storeObsidian .storeHeroMeta span+span{border:0;padding-left:0}
+ body:not(.contrast) :is(.ownerMetricGroup,.ownerModule,.ownerStudioHead,.ownerStudioFoot,.publisherAttachment,.publisherPreview,.publisherChecks,.storageMetric,.storagePool,.downloadDisk,.downloadCard,.downloadOverview>div,.distributionTarget,.accountMetric,.accountSection,.achievementMetric,.achievementCard,.productMediaField,.productRequirements>section){padding:12px 0}
+ body:not(.contrast) :is(.settingsSidebar,.settingsContent,.ownerStudioRail,.ownerStudioBody,.publisherRail,.publisherMain){padding-inline:clamp(8px,2vw,26px)}
+ body:not(.contrast) :is(.settingsRow,.publisherHistoryRow,.ownerAsset,.item){border:0!important;padding-block:12px}
+ body:not(.contrast) :is(.settingsGroup,.ownerModuleGrid,.ownerMetricSections,.accountActionGrid,.achievementGrid,.storageGrid,.distributionTargets,.distributionPackages){gap:clamp(14px,2vw,28px)}
+ body:not(.contrast) :is(.accountAction,.ownerStudioTab,.publisherEntry,.settingsNavItem){text-align:left}
+ body:not(.contrast) :is(.downloadPrimary,.storeDescription){padding-inline:0}
+ body:not(.contrast) :is(.publisherBadge,.downloadAccess,.storeHeroMeta span,.accountConnection,.settingsUnavailable){padding-inline:0;background:transparent!important;border:0!important;box-shadow:none!important}
+ /* Open controls. Real inputs, select, checkbox, toggles and range retain affordances. */
+ body:not(.contrast) :is(#page,#sheetBody,#commandDock,.workspace>header,#navigation,#sectionNav,#footer) :is(button,a.link):not(.tile):not(.continueOrb):not(.roundProfile):not(.profileChoice):not(.storeCard):not(.libraryCard):not(.productScreenshot):not(.authProvider){
+ background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;color:var(--ink)!important;
+ }
+ body:not(.contrast) :is(#page,#sheetBody,#commandDock,.workspace>header,#navigation,#sectionNav,#footer) :is(button,a.link):not(.tile):not(.continueOrb):not(.roundProfile):not(.profileChoice):not(.storeCard):not(.libraryCard):not(.productScreenshot):not(.authProvider):not(:disabled):hover{
+ color:var(--ink)!important;text-decoration:underline;text-underline-offset:5px;
+ }
+ body:not(.contrast) :is(#page,#sheetBody,#commandDock) :is(button.primary,.homeAction,.primaryDockAction,.launcherDownloadLink,.storeFeatureAction,.storeRefresh){
+ color:var(--ink)!important;font-weight:700;text-decoration:underline;text-underline-offset:5px;background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important
+ }
+ body:not(.contrast) :is(#page,#sheetBody,#commandDock) :is(button.primary,.homeAction,.primaryDockAction,.launcherDownloadLink):not(:disabled):hover{color:var(--focus)!important}
+ body:not(.contrast) :is(#page,#sheetBody) .accountDanger{color:#ffc5c5!important}
+ body:not(.contrast) :is(#page,#sheetBody) :is(button.authProvider,a.authProvider){
+ background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;color:var(--ink)!important;transform:none;
+ }
+ body:not(.contrast) :is(#page,#sheetBody) :is(button.authProvider,a.authProvider):hover{text-decoration:underline;text-underline-offset:5px}
+ body:not(.contrast) :is(#navigation,#page,#commandDock) :is(button[aria-pressed=true]:not(.tile),button[aria-current=page],button[aria-expanded=true]:not(.tile),#navigation button.active){
+ text-decoration:underline;text-underline-offset:6px;font-weight:700;color:var(--ink)!important;
+ }
+ body:not(.contrast) #page :is(.settingsNavItem,.ownerStudioTab,.publisherEntry)[aria-pressed=false],
+ body:not(.contrast) #navigation button:not(.active){color:var(--muted)!important}
+ body:not(.contrast) #page :is(.storeCard,.libraryCard){transition:opacity 140ms}
+ body:not(.contrast) #page :is(.storeCard,.libraryCard):hover{opacity:.86;transform:none}
+ body:not(.contrast) #sectionNav{gap:22px}
+ body:not(.contrast) :is(#sectionBack,#shellBack){padding-inline:0;min-height:44px}
+ body:not(.contrast) :is(#sectionHome,#shellHome){width:44px;min-height:44px;padding:10px;display:inline-grid;place-items:center}
+ body:not(.contrast) :is(#sectionHome,#shellHome)[hidden]{display:none!important}
+ body:not(.contrast) :is(#sectionHome,#shellHome) .glyph{width:23px;height:23px}
+ body:not(.contrast) :is(#sectionHome,#shellHome):hover .glyph{color:var(--focus)}
+ body:not(.contrast) #homeDownload{background:transparent!important;border:0!important;box-shadow:none!important}
+ body:not(.contrast) :is(#sheet,#commandDock,.productScreenshotDialog){background:#111318!important;border:0!important;border-radius:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+ body:not(.contrast) :is(#sheet,#commandDock)::backdrop{background:#000b}
+ body:not(.contrast) :is(#sheetClose,#commandDock .dockClose){background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important}
+ body:not(.contrast) #notice{background:#111318;border:0;border-radius:0;box-shadow:none}
+ /* Form controls remain visible even on an open surface. */
+ body:not(.contrast) :is(#page,#sheetBody) :is(input:not([type=checkbox]):not([type=range]):not([type=color]),textarea,select){
+ border:1px solid #ffffff38;background:#111318;color:var(--ink);border-radius:6px;
+ }
+ body:not(.contrast) #page .storeSearchBox{border-bottom:1px solid #ffffff45!important}
+ body:not(.contrast) #page .storeSearchBox input{border:0;background:transparent}
+ /* One restrained glass language exclusively in Home, preserve cover images. */
+ body:not(.contrast) .consoleHome:not(.consoleLibrary) .homeEditorial .tile:not(.covered){
+ background:linear-gradient(150deg,#ffffff1a,#ffffff08)!important;
+ border:1px solid #ffffff32;border-radius:12px;box-shadow:inset 0 1px 0 #ffffff14;backdrop-filter:none;-webkit-backdrop-filter:none;
+ }
+ body:not(.contrast) .consoleHome:not(.consoleLibrary) .homeEditorial .tile:not(.covered)::before,
+ body:not(.contrast) .consoleHome:not(.consoleLibrary) .homeEditorial .tile:not(.covered)::after{display:none}
+ body:not(.contrast) .consoleHome:not(.consoleLibrary) .homeEditorial .tile.covered{border-radius:12px;border:1px solid #ffffff38;box-shadow:inset 0 1px 0 #ffffff14}
+ body:not(.contrast) .consoleHome:not(.consoleLibrary) .homeEditorial .tile.active{border:2px solid #edf0f4;box-shadow:0 0 0 2px #ffffff26}
+ @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)){
+  body:not(.contrast):not([data-quality=eco]) .consoleHome:not(.consoleLibrary) .homeEditorial .tile.active:not(.covered){
+   backdrop-filter: blur(min(var(--glass-blur,8px),12px));-webkit-backdrop-filter: blur(min(var(--glass-blur,8px),12px));
+  }
+ }
+ body[data-quality=eco]:not(.contrast) .consoleHome:not(.consoleLibrary) .homeEditorial .tile:not(.covered){background:#22262e!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+ @media(prefers-reduced-transparency:reduce){body:not(.contrast) .consoleHome:not(.consoleLibrary) .homeEditorial .tile:not(.covered){background:#22262e!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}}
+ body:not(.contrast) :is(#page,#sheetBody,#sectionNav,#commandDock,#navigation,#footer,.workspace>header) :is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--focus);outline-offset:4px}
+ @media(max-width:650px){
+  body:not(.contrast) :is(.settingsSidebar,.settingsContent,.ownerStudioRail,.ownerStudioBody,.publisherRail,.publisherMain){padding-inline:0}
+  body:not(.contrast) #sectionNav{gap:14px}
+  body:not(.contrast) .storeEmptyStage{padding:32px 0}
+ }
+}
