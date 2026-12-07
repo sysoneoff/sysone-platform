@@ -5,7 +5,7 @@
 | Vakolat | Amallar | Talab |
 |---|---|---|
 | User | Shaxsiy hamyonni ko‘rish, xarid va promo, shaxsiy Library, saqlanma, xabar va ticket | Server tanigan sessiya, o‘z resursi, bolalar siyosati |
-| `catalog.write` | Qoralama, imzolangan paket va SB narxini nashr qilish, yutuq ta’rifi | Owner bergan grant va yaqinda o‘tilgan MFA |
+| `catalog.write` | Qoralama, imzolangan paket va SB narxini nashr qilish, yutuq ta’rifi | Owner uchun MFA; delegatsiya qilingan admin uchun amaldagi grant va sessiya |
 | `finance.manage` | Promokod va limit, kompensatsion refund, bulut kvotasi, a’zolik tarifi va top-up taklifi | Grant va MFA |
 | `design.publish` | UI, rang, logo, intro, audio, ikonka va assetlar bilan preview, publish va rollback | Grant va MFA |
 | `support.manage` | Murojaatlar, javoblar va lokalizatsiyalangan qo‘llanmalar | Grant va MFA |
@@ -48,3 +48,6 @@ Xabarlar va activity versiyasi polling orqali yangilanadi. Tashqi push/queue yet
 BilimUZ manbasida `apps/api/billing.ts` dagi `pickUniqueAmount`, muddati cheklangan pending buyurtma va `/auto-webhook` o‘rganildi. `apps/api/tgbot.ts` Telegram bot webhookini ko‘rsatadi. Billing webhook shared secret bilan kelgan summa va raw text orqali pending yozuvga paid holati berishi mumkin. SysOne buyurtmasi uchun bir martalik summa yoki Telegram matni yetarli dalil sifatida ishlatilmaydi. Render’da alohida ishlaydigan parser manbasi ushbu auditga yetib kelmagan. BilimUZ DB, token va to‘lovlar ushbu loyihaga import qilinmadi. [BilimUZ auditi uchun ishlatilgan commit](https://github.com/qobilbekodilov056-source/bilimuz/tree/3d7d0b91b7729129e9a458d2745453e730742e75)
 
 CLICK Shop Prepare/Complete va Merchant status so‘rovi uchun provayder SDK manbasi tekshirildi. Staging adapter secret, summa, buyurtma, tayyorlov identifikatori, takrorlanish va merchant tasdig‘ini tekshiradi. Aniq sandbox hostname, merchant qaytaradigan status va maydonlar, fiskal callback va to‘lov oynasi haqiqiy merchant hisobida verifikatsiya talab qiladi. [CLICK namunaviy SDK](https://github.com/click-llc/click-integration-php/tree/1ca66fe4431153f477462fd7d3caedc388a9361e)
+
+## V17.1 — Privileged access regression
+All known privileged scopes reject child accounts even if legacy grants or a step-up record remain. Unknown scope identifiers fail closed. A grant can still be revoked after the target becomes ineligible; grant mutations require an explicit boolean. `me` hides privileged scopes and elevation for children. MFA checks require a six-digit string and recheck session ownership, expiry and child state atomically. Ambiguous duplicate session cookies on the v1 API are rejected. Existing delegated catalog session policy is intentionally preserved. No changes to existing accounts, grants, sessions or balances are applied by deployment; only future checks change. The legacy Next admin routes use the shared access guard, but the duplicate-cookie change is specific to the v1 request parser. This is targeted hardening, not a completed independent penetration test.

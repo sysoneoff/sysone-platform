@@ -141,7 +141,7 @@ export async function identity(c) {
         child: !!child,
       },
       scopes:
-        user.role === 'OWNER'
+        child ? [] : user.role === 'OWNER'
           ? ['owner', ...scopes]
           : [
               ...new Set([
@@ -149,7 +149,7 @@ export async function identity(c) {
                 ...(user.id === config.ownerId ? ['design.publish'] : []),
               ]),
             ],
-      elevated: !!step,
+      elevated: !child && !!step,
       password: passwordAvailable(),
       mail: !!config.sendMail,
       oauth: config.oauth || [],
@@ -166,6 +166,7 @@ export async function identity(c) {
   if (method === 'POST' && path === 'auth/step-up') {
     const u = asUser(c);
     await limit(db, 'mfa:' + u, 8, 300);
+    if(typeof b.code!=='string'||!/^\d{6}$/.test(b.code))fail(403,'invalid_factor');
     const row = await db.first('SELECT * FROM so_factors WHERE user_id=?', u);
     if (!row) fail(403, 'factor_not_enrolled');
     const seed = open(secret(config), row.secret, 'factor:' + u);
@@ -176,9 +177,12 @@ export async function identity(c) {
     if (matched === undefined) fail(403, 'invalid_factor');
     await db.batch([
       guard(
-        'EXISTS(SELECT 1 FROM so_factors WHERE user_id=? AND last_step<?)',
+        'EXISTS(SELECT 1 FROM so_factors WHERE user_id=? AND last_step<?) AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND user_id=? AND datetime(expires_at)>datetime(\'now\')) AND NOT EXISTS(SELECT 1 FROM so_children WHERE user_id=?)',
         u,
         matched,
+        user.session,
+        u,
+        u,
       ),
       sql('UPDATE so_factors SET last_step=? WHERE user_id=?', matched, u),
       sql(

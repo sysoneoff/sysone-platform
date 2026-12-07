@@ -215,6 +215,28 @@ test('Isolated platform via HTTP and physical SQLite/object storage', async (t) 
       );
     },
   );
+  await t.test('Privileged scopes fail closed for a child with legacy grants and a session-bound elevation',async()=>{
+    const me=await ok('devices',child.c);
+    const sid=me.items.find(x=>x.current).id;
+    // Simulate a legacy grant and elevation surviving a prior account-state change.
+    await db.batch([
+      ['INSERT INTO so_grants VALUES(?,?,?)',child.id,'finance.manage',owner.id],
+      ['INSERT INTO so_grants VALUES(?,?,?)',child.id,'catalog.write',owner.id],
+      ['INSERT INTO so_stepups VALUES(?,?)',sid,now()+600],
+    ]);
+    assert.deepEqual((await ok('me',child.c)).scopes,[]);
+    assert.equal((await ok('me',child.c)).elevated,false);
+    assert.equal((await call('owner/billing',child.c)).status,403);
+    assert.equal((await call('owner/catalog',child.c)).status,403);
+    assert.equal((await call('owner/grants',owner.c,{user:child.id,scope:'finance.manage',grant:'false'})).status,400);
+    await ok('owner/grants',owner.c,{user:child.id,scope:'finance.manage',grant:false});
+    await ok('owner/grants',owner.c,{user:child.id,scope:'catalog.write',grant:false});
+    assert.equal((await db.first('SELECT COUNT(*) AS n FROM so_grants WHERE user_id=?',child.id)).n,0);
+    await db.batch([['DELETE FROM so_stepups WHERE session_id=?',sid]]);
+    assert.equal((await call('wallet',alice.c+'; '+bob.c)).status,401);
+    assert.equal((await call('wallet',alice.c+'; '+alice.c)).status,401);
+    await ok('wallet',alice.c);
+  });
   await t.test(
     'Immutable publications, draft privacy, actual signed objects, release validation',
     async () => {

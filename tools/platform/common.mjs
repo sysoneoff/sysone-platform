@@ -142,10 +142,11 @@ export function asUser(ctx) {
 }
 export function access(ctx, scope) {
   const u = asUser(ctx);
+  if(scope!=='owner'&&!scopes.includes(scope))fail(403,'scope_or_mfa_required');
   const owner = "EXISTS(SELECT 1 FROM users WHERE id=? AND role='OWNER')";
   const granted = 'EXISTS(SELECT 1 FROM so_grants WHERE user_id=? AND scope=?)';
   const mfa =
-    "EXISTS(SELECT 1 FROM so_stepups t JOIN sessions s ON s.id=t.session_id WHERE s.user_id=? AND s.id=? AND datetime(s.expires_at)>datetime('now') AND t.until_time>unixepoch())";
+    "EXISTS(SELECT 1 FROM so_stepups t JOIN sessions s ON s.id=t.session_id WHERE s.user_id=? AND s.id=? AND datetime(s.expires_at)>datetime('now') AND t.until_time>unixepoch() AND NOT EXISTS(SELECT 1 FROM so_children c WHERE c.user_id=s.user_id))";
   if (scope === 'owner')
     return guard(owner + ' AND ' + mfa, u, u, ctx.user.session);
   // A delegated catalog administrator uses their own valid login session.
@@ -190,12 +191,10 @@ export async function session(db, raw) {
     hash(raw),
   );
 }
-export const reqToken = (r) =>
-  (r.headers.get('cookie') || '')
-    .split(';')
-    .map((s) => s.trim())
-    .find((s) => s.startsWith('sysone_session='))
-    ?.slice(15);
+export const reqToken = (r) => {
+  const matches=(r.headers.get('cookie')||'').split(';').map(s=>s.trim()).filter(s=>s.startsWith('sysone_session='));
+  return matches.length===1?matches[0].slice(15):undefined;
+};
 export async function readBody(request, max = 65536) {
   const reader = request.body?.getReader();
   if (!reader) return Buffer.alloc(0);

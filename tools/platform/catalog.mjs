@@ -246,13 +246,14 @@ export async function catalog(c) {
     if (method === 'POST') {
       const target = id(b.user),
         scope = choice(b.scope, scopes);
+      if(typeof b.grant!=='boolean')fail(400,'invalid_option');
       await db.batch([
         access(c, 'owner'),
-        guard(
+        ...(b.grant ? [guard(
           "EXISTS(SELECT 1 FROM users WHERE id=? AND role<>'OWNER') AND NOT EXISTS(SELECT 1 FROM so_children WHERE user_id=?)",
           target,
           target,
-        ),
+        )] : []),
         b.grant === true
           ? sql(
               'INSERT OR IGNORE INTO so_grants VALUES(?,?,?)',
