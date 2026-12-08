@@ -99,6 +99,19 @@ namespace SysOne.ProjectOne
                 throw new InvalidDataException("Avval ushbu ID uchun pullik qoralama yarating.");
             return latest;
         }
+        string ChoosePublisherKind()
+        {
+            using(var dialog=new Form{Text="SYSONE · Mahsulot turi",StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(390,135),FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
+                var kind=new ComboBox{Left=125,Top=20,Width=245,DropDownStyle=ComboBoxStyle.DropDownList};
+                kind.Items.AddRange(new object[]{"GAME · O‘yin","SOFTWARE · Dastur","THEME · Mavzu"});kind.SelectedIndex=0;
+                var ok=new Button{Text="Davom etish",Left=125,Top=78,Width=115,DialogResult=DialogResult.OK};
+                var cancel=new Button{Text="Bekor qilish",Left=250,Top=78,Width=120,DialogResult=DialogResult.Cancel};
+                dialog.Controls.AddRange(new Control[]{new Label{Text="Mahsulot turi",Left=15,Top=23,AutoSize=true},kind,ok,cancel});
+                dialog.AcceptButton=ok;dialog.CancelButton=cancel;
+                if(dialog.ShowDialog(this)!=DialogResult.OK)return null;
+                return new[]{"GAME","SOFTWARE","THEME"}[kind.SelectedIndex];
+            }
+        }
         async Task<bool> PrepareNativePackage(string account,bool paid=false)
         {
             if(!NativeOperatorEnabled)throw new InvalidOperationException("Ishonchli operator rejimi yoqilmagan.");
@@ -115,7 +128,9 @@ namespace SysOne.ProjectOne
                 product=id.Text.Trim();version=ver.Text.Trim();
             }
             if(!NativePackageBuilder.ValidIdentity(product,version))throw new InvalidDataException("ID yoki versiya yaroqsiz.");
-            if(paid)await PaidDraft(product);
+            string kind=paid?Convert.ToString((await PaidDraft(product))["kind"]):ChoosePublisherKind();
+            if(kind==null)return false;
+            if(kind!="GAME"&&kind!="SOFTWARE"&&kind!="THEME")throw new InvalidDataException("Mahsulot turi yaroqsiz.");
             string source,entry,parent;
             using(var pick=new FolderBrowserDialog{Description="Windows eksport papkasi",ShowNewFolderButton=false}){
                 if(pick.ShowDialog(this)!=DialogResult.OK)return false;source=pick.SelectedPath;
@@ -125,13 +140,14 @@ namespace SysOne.ProjectOne
             }
             var bytes=await Task.Run(()=>PublisherExportBytes(source));
             await RequirePublisher(account);
-            var plan=PublisherJson().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(await PrivateGet("/api/v1/owner/distribution-targets/plan",16384,PublisherJson().Serialize(new{bytes}))));
+            var plan=PublisherJson().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(await PrivateGet("/api/v1/owner/distribution-targets/plan",16384,PublisherJson().Serialize(new{bytes,kind,product}))));
             if(!plan.TryGetValue("selection",out var selected)||!(selected is Dictionary<string,object> target)||!target.TryGetValue("repository",out var value)||!(value is string repository))throw new InvalidDataException("Mos Distribution Server topilmadi.");
+            if(kind=="GAME"&&(!target.TryGetValue("dedicated",out var dedicated)||!Equals(dedicated,true)))throw new InvalidDataException("O‘yin uchun alohida server talab qilinadi.");
             using(var pick=new FolderBrowserDialog{Description="Eksportdan tashqaridagi chiqish papkasini tanlang"}){
                 if(pick.ShowDialog(this)!=DialogResult.OK)return false;parent=pick.SelectedPath;
             }
             var output=Path.Combine(parent,product+"-"+version+"-"+Guid.NewGuid().ToString("N").Substring(0,8));
-            if(MessageBox.Show(this,"Mahsulot: "+product+" / "+version+"\nServer: "+repository+"\nMahalliy chiqish: "+output+"\nFaqat tekshirilgan, tarqatishga ruxsat berilgan eksportni imzolaysizmi? Hozir internetga yuklanmaydi.","SysOne · Operator",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return false;
+            if(MessageBox.Show(this,"Mahsulot: "+product+" / "+version+"\nTuri: "+kind+"\nServer: "+repository+"\nMahalliy chiqish: "+output+"\nFaqat tekshirilgan, tarqatishga ruxsat berilgan eksportni imzolaysizmi? Hozir internetga yuklanmaydi.","SysOne · Operator",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return false;
             if(paid)await RequirePaidPublisher(account);else await RequirePublisher(account);
             var trust=PublisherTrust();
             await Task.Run(()=>{
@@ -274,6 +290,8 @@ namespace SysOne.ProjectOne
                     var prepared=await PrepareNativePackage(account,action=="prepare-paid");
                     reply(new {kind="publisher-result",request,account,ok=true,cancelled=!prepared,prepared});
                 }else if(action=="plan"){
+                    string kind=ChoosePublisherKind();
+                    if(kind==null){reply(new {kind="publisher-result",request,account,ok=true,cancelled=true});return;}
                     string folder;
                     using(var picker=new FolderBrowserDialog{Description="Windows eksport papkasini tanlang",ShowNewFolderButton=false}){
                         if(picker.ShowDialog(this)!=DialogResult.OK){reply(new {kind="publisher-result",request,account,ok=true,cancelled=true});return;}
@@ -281,7 +299,7 @@ namespace SysOne.ProjectOne
                     }
                     var bytes=await Task.Run(()=>PublisherExportBytes(folder));
                     await RequirePublisher(account);
-                    var result=PublisherJson().DeserializeObject(Encoding.UTF8.GetString(await PrivateGet("/api/v1/owner/distribution-targets/plan",16384,PublisherJson().Serialize(new {bytes}))));
+                    var result=PublisherJson().DeserializeObject(Encoding.UTF8.GetString(await PrivateGet("/api/v1/owner/distribution-targets/plan",16384,PublisherJson().Serialize(new {bytes,kind}))));
                     await RequirePublisher(account);
                     reply(new {kind="publisher-result",request,account,ok=true,bytes,plan=result});
                 }else{

@@ -1,7 +1,7 @@
 import {transportChunks} from './encrypted-distribution.mjs';
 import {directSpec,selectTarget,DIRECT_TOTAL} from './distribution.mjs';
 import {validatePackage} from './catalog.mjs';
-import {checkAccess,access,guard,sql,audit,limit,number,str,fail} from './common.mjs';
+import {checkAccess,access,guard,sql,audit,limit,number,str,id,fail} from './common.mjs';
 export const DEDICATED_AT=8*1024**3;
 const MAX_CAPACITY=64*1024**4;
 export function targetInput(b){
@@ -34,10 +34,19 @@ export async function distributionManager(c){
   return {repository:t.repository,revision:next};
  }
  if(path===base+'/plan'&&method==='POST'){
-  const bytes=number(b.bytes,1,DIRECT_TOTAL),rows=await db.all('SELECT * FROM so_distribution_targets ORDER BY repository LIMIT 100');
+  const bytes=number(b.bytes,1,DIRECT_TOTAL),product=b.product===undefined?'':id(b.product);
   if(b.kind!==undefined&&!['GAME','SOFTWARE','THEME'].includes(b.kind))fail(400,'invalid_product_kind');
-  const policy=targetPolicy(rows),game=b.kind==='GAME';
-  return {selection:selectTarget(bytes,game?{...policy,dedicatedAtBytes:1}:policy),dedicated:game||bytes>=DEDICATED_AT,advisory:true};
+  const record=product?await db.first('SELECT kind FROM so_editions WHERE product=? ORDER BY revision DESC LIMIT 1',product):null;
+  if(record&&b.kind!==undefined&&record.kind!==b.kind)fail(400,'product_kind_mismatch');
+  const game=(record?.kind||b.kind)==='GAME',dedicated=game||bytes>=DEDICATED_AT;
+  // The operator's counters are advisory; permanent publication claims override them.
+  const rows=await db.all("SELECT t.*,EXISTS(SELECT 1 FROM so_distribution_claims c WHERE c.repository=t.repository AND c.product=?) AS own_claim,EXISTS(SELECT 1 FROM so_distribution_claims c WHERE c.repository=t.repository AND c.product<>?) AS other_claim,EXISTS(SELECT 1 FROM so_distribution_claims c WHERE c.repository=t.repository AND c.product<>? AND c.dedicated=1) AS other_dedicated FROM so_distribution_targets t ORDER BY t.repository LIMIT 100",product,product,product);
+  const allowed=rows.filter(r=>!r.other_dedicated&&(!dedicated||!r.other_claim));
+  const policy=targetPolicy(allowed),threshold=dedicated?1:DEDICATED_AT;
+  const choose=targets=>selectTarget(bytes,{dedicatedAtBytes:threshold,targets});
+  const own=policy.targets.filter(t=>allowed.some(r=>r.repository===t.repository&&r.own_claim)).map(t=>dedicated?{...t,products:0}:t);
+  const selection=choose(own)||choose(policy.targets.filter(t=>!allowed.some(r=>r.repository===t.repository&&r.own_claim)));
+  return {selection,dedicated,advisory:true};
  }
  if(path===base+'/packages'&&method==='GET'){
   const offset=number(Number(c.url.searchParams.get('offset')||0),0,1000000);

@@ -33,6 +33,17 @@ test('distribution registry enforces live scope, revisions, and read-only planni
   assert.equal(plan.selection.remainingBytes,input.capacityBytes-input.usedBytes-17);
   const gamePlan=await request(admin,'POST',{bytes:17,kind:'GAME'},'/plan');
   assert.equal(gamePlan.dedicated,true);assert.equal(gamePlan.selection,null);
+  for(const p of ['game-a','game-b'])await db.batch([['INSERT INTO products(id,slug,name) VALUES(?,?,?)',p,p,p],["INSERT INTO so_editions(product,revision,name,about,kind,price,state,author) VALUES(?,1,?,'','GAME',0,'draft','owner')",p,p]]);
+  for(const repository of ['sysone/game-a','sysone/game-b'])await request(owner,'POST',{...input,repository,dedicated:true,products:0,base:0});
+  await db.batch(distributionClaims('game-a','GAME',{provider:'github-releases',repositories:['sysone/game-a']}));
+  await request(owner,'POST',{...input,repository:'sysone/game-a',dedicated:true,products:1,base:1});
+  assert.equal((await request(admin,'POST',{bytes:17,kind:'GAME',product:'game-a'},'/plan')).selection.repository,'sysone/game-a');
+  assert.equal((await request(admin,'POST',{bytes:17,kind:'GAME',product:'game-b'},'/plan')).selection.repository,'sysone/game-b');
+  assert.equal((await request(admin,'POST',{bytes:17,kind:'GAME'},'/plan')).selection.repository,'sysone/game-b');
+  await assert.rejects(()=>request(admin,'POST',{bytes:17,kind:'SOFTWARE',product:'game-a'},'/plan'),/product_kind_mismatch/);
+  // Operator resets a counter: an actual claim still excludes the occupied target.
+  await request(owner,'POST',{...input,repository:'sysone/game-a',dedicated:true,products:0,base:2});
+  assert.equal((await request(admin,'POST',{bytes:17,kind:'GAME',product:'game-b'},'/plan')).selection.repository,'sysone/game-b');
   assert.equal((await request(owner)).items[0].used_bytes,input.usedBytes);
   await request(admin,'POST',{...input,enabled:false,base:1});
   assert.equal((await request(owner,'POST',{bytes:17},'/plan')).selection,null);

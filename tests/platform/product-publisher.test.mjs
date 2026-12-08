@@ -105,3 +105,12 @@ test('Android paid registration must be explicit and cannot publish encrypted AP
  assert.equal(productPayload({...v,price:'5'},2,'android',attachment,'live').price,5);
  assert.throws(()=>productPayload(v,2,'android',attachment,'live'));
 });
+
+test('Native preparation and planning transmit selected kind and reject shared game target',()=>{
+ const native=readFileSync(new URL('../../desktop/ProjectOne/NativePublisher.cs',import.meta.url),'utf8');
+ assert.match(native,/ChoosePublisherKind\(\)/);
+ assert.match(native,/Serialize\(new\{bytes,kind,product\}\)/);
+ assert.match(native,/Serialize\(new \{bytes,kind\}\)/);
+ assert.match(native,/kind=="GAME"&&\(!target\.TryGetValue\("dedicated"/);
+ assert.match(native,/await PaidDraft\(product\)\)\["kind"\]/);
+});
