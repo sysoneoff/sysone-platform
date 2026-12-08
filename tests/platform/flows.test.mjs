@@ -625,7 +625,18 @@ test('Isolated platform via HTTP and physical SQLite/object storage', async (t) 
     assert.deepEqual(await ok('mobile/distribution/'+product,alice.c),signed);
     const next=await ok('owner/android-package',owner.c,signAndroid({...m,versionCode:2,certificateSha256:'c'.repeat(64)},keys.privateKey));
     assert.equal((await call('owner/catalog',owner.c,{...draft,base:2,state:'live',package:next.digest})).status,409);
-    await ok('owner/catalog',owner.c,{...draft,base:2,state:'hidden',package:digest});
+    const sameVersion=await ok('owner/android-package',owner.c,signAndroid({...m,sha256:'e'.repeat(64)},keys.privateKey));
+    assert.equal((await call('owner/catalog',owner.c,{...draft,base:2,state:'live',package:sameVersion.digest})).status,409);
+    const renamed=await ok('owner/android-package',owner.c,signAndroid({...m,versionCode:2,packageName:'top.sysone.renamed'},keys.privateKey));
+    assert.equal((await call('owner/catalog',owner.c,{...draft,base:2,state:'live',package:renamed.digest})).status,409);
+    const upgraded=signAndroid({...m,versionCode:2,versionName:'2.0',sha256:'f'.repeat(64),tag:'apk-v2'},keys.privateKey);
+    const upgrade=await ok('owner/android-package',owner.c,upgraded);
+    const liveUpgrade=await ok('owner/catalog',owner.c,{...draft,base:2,state:'live',package:upgrade.digest});
+    assert.equal(liveUpgrade.revision,3);
+    assert.deepEqual(await ok('mobile/distribution/'+product,alice.c),upgraded);
+    assert.equal((await ok('mobile/library',alice.c)).items[0].versionCode,2);
+    assert.equal((await call('owner/catalog',owner.c,{...draft,base:3,state:'live',package:digest})).status,409);
+    await ok('owner/catalog',owner.c,{...draft,base:3,state:'hidden',package:upgrade.digest});
     assert.equal((await ok('mobile/catalog')).items.length,0);
     assert.equal((await ok('mobile/library',alice.c)).items.length,0);
     assert.equal((await call('mobile/distribution/'+product,alice.c)).status,404);
@@ -665,6 +676,36 @@ test('Isolated platform via HTTP and physical SQLite/object storage', async (t) 
       assert.deepEqual(await ok('mobile/distribution/'+product,alice.c),envelope);
       assert.deepEqual(await ok(endpoint,alice.c,{digest}),{account:alice.id,digest,contentKey});
       assert.notEqual((await call(endpoint,bob.c,{digest})).status,200);
+      assert.notEqual((await call(endpoint,alice.c,{digest:'0'.repeat(64)})).status,200);
+      server.config.androidPaidDistribution=false;
+      assert.equal((await call(endpoint,alice.c,{digest})).status,503);
+      assert.equal((await call('mobile/distribution/'+product,alice.c)).status,503);
+      assert.equal((await ok('mobile/library',alice.c)).items.length,0);
+      server.config.androidPaidDistribution=true;
+      // Expire a real fixture session after authentication, before the atomic download guard.
+      const session=await db.first('SELECT id,expires_at FROM sessions WHERE user_id=? AND datetime(expires_at)>datetime(\'now\') ORDER BY id LIMIT 1',alice.id);
+      assert.ok(session);
+      const batch=db.batch;
+      for(const invoke of [()=>call('mobile/distribution/'+product,alice.c),()=>call(endpoint,alice.c,{digest})]){
+        let injected=false;
+        db.batch=async statements=>{
+          if(!injected&&statements.some(([q])=>q.includes('EXISTS(SELECT 1 FROM sessions WHERE id=? AND user_id=?'))){
+            injected=true;
+            await batch([["UPDATE sessions SET expires_at=datetime('now','-1 minute') WHERE id=?",session.id]]);
+          }
+          return batch(statements);
+        };
+        try{
+          const rejected=await invoke();
+          assert.ok(injected,'authorization batch must be reached');
+          assert.notEqual(rejected.status,200);
+          assert.equal(rejected.data?.contentKey,undefined);
+        }finally{
+          db.batch=batch;
+          await batch([['UPDATE sessions SET expires_at=? WHERE id=?',session.expires_at,session.id]]);
+        }
+      }
+      assert.deepEqual(await ok(endpoint,alice.c,{digest}),{account:alice.id,digest,contentKey});
       const receipt=await db.first('SELECT order_id FROM so_receipts WHERE product=? AND user_id=?',product,alice.id);
       await ok('owner/refund',owner.c,{order:receipt.order_id,reason:'QA encrypted APK refund'});
       assert.notEqual((await call(endpoint,alice.c,{digest})).status,200);
