@@ -25,7 +25,8 @@ namespace SysOne.ProjectOne
         readonly Timer exeTimer=new Timer{Interval=80};
         DateTime nextRuntimeMetrics;
         DateTime? runtimeDetachedSince;
-        static readonly TimeSpan RuntimeReattachLimit=TimeSpan.FromSeconds(8);
+        static readonly TimeSpan RuntimeReattachLimit=TimeSpan.FromSeconds(25);
+        DateTime nextRuntimeAttachDiagnostic;
         bool verifyingRuntime;
         WebView2 productView;
         string userFolder,
@@ -603,10 +604,13 @@ namespace SysOne.ProjectOne
                 if(!runtime.Running){RecordDesktopEvent("runtime-process-exited-"+runtime.ExitCodeDiagnostic);CloseProduct();return;}
                 if(!runtime.Attached){
                     var now=DateTime.UtcNow;
-                    if(!runtimeDetachedSince.HasValue){runtimeDetachedSince=now;RecordDesktopEvent("runtime-window-detached");}
+                    if(!runtimeDetachedSince.HasValue){runtimeDetachedSince=now;nextRuntimeAttachDiagnostic=now;RecordDesktopEvent("runtime-window-detached");}
                     if(runtime.TryAttach()){runtimeDetachedSince=null;RecordDesktopEvent("runtime-window-reattached");}
-                    else if(now-runtimeDetachedSince.Value>=RuntimeReattachLimit){RecordDesktopEvent("runtime-window-attach-timeout");CloseProduct();return;}
-                    else return;
+                    else {
+                        if(now>=nextRuntimeAttachDiagnostic){nextRuntimeAttachDiagnostic=now.AddSeconds(2);RecordDesktopEvent("runtime-window-retry-"+runtime.AttachDiagnostic);}
+                        if(now-runtimeDetachedSince.Value>=RuntimeReattachLimit){RecordDesktopEvent("runtime-window-attach-timeout-"+runtime.AttachDiagnostic);CloseProduct();}
+                        return;
+                    }
                 }else runtimeDetachedSince=null;
                 if(runtime.OverlayPressed(Handle))ToggleProductBar();
                 if(DateTime.UtcNow>=nextRuntimeMetrics){nextRuntimeMetrics=DateTime.UtcNow.AddSeconds(1);if(runtimeMetrics!=null)runtimeMetrics.Text=runtime.Metrics();}

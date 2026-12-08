@@ -6,7 +6,7 @@ test('native Windows runtime binds process lifecycle before execution and requir
  const s=read('desktop/ProjectOne/WindowsExeHost.cs');
  assert.ok(s.indexOf('AssignProcessToJobObject(job,pi.process)')<s.indexOf('ResumeThread(pi.thread)'));
  assert.match(s,/CreateSuspended\|UnicodeEnvironment/);
- assert.match(s,/GetParent\(candidate\)!=surface.Handle/);
+ assert.match(s,/GetAncestor\(candidate,GaParent\)!=surface.Handle/);
  assert.match(s,/LimitFlags=KillOnJobClose/);
  assert.doesNotMatch(s,/sysone_session|SYSONE_TOKEN/);
 });
@@ -23,10 +23,23 @@ test('launch verifies account, signature, runtime and package before execution',
 
 test('native runtime allows bounded same-process window recreation and records exit reason',()=>{
  const w=read('desktop/ProjectOne/Workspace.cs'),s=read('desktop/ProjectOne/WindowsExeHost.cs');
- assert.match(w,/RuntimeReattachLimit=TimeSpan\.FromSeconds\(8\)/);
+ assert.match(w,/RuntimeReattachLimit=TimeSpan\.FromSeconds\(25\)/);
  assert.match(w,/runtime\.TryAttach\(\)/);
  assert.match(w,/runtime-window-attach-timeout/);
  assert.match(w,/runtime-process-exited-/);
  assert.match(w,/runtime-authorization-failed-/);
  assert.match(s,/owner!=\(uint\)process.Id/);
+});
+
+test('window recovery covers restyled existing children and replacement root windows',()=>{
+ const s=read('desktop/ProjectOne/WindowsExeHost.cs'),w=read('desktop/ProjectOne/Workspace.cs'),q=read('tests/windows/Conformance.cs');
+ assert.match(s,/EnumChildWindows\(surface.Handle,inspect/);
+ assert.match(s,/if\(window!=IntPtr.Zero\)inspect\(window/);
+ assert.match(s,/GetAncestor\(window,GaParent\)==surface.Handle/);
+ assert.match(s,/WsChild\|WsVisible/);
+ assert.match(s,/TimeSpan.FromMilliseconds\(750\)/);
+ assert.match(s,/GetWindowThreadProcessId\(candidate,out uint owner\)/);
+ assert.match(w,/runtime-window-retry-/);
+ assert.match(q,/RunWindowHostRecovery/);
+ assert.match(q,/replacement HWND/);
 });

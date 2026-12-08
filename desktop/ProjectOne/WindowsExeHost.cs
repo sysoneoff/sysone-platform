@@ -44,6 +44,11 @@ namespace SysOne.ProjectOne
         [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true,EntryPoint="CreateProcessW")]
         static extern bool CreateProcess(string app,StringBuilder command,IntPtr processAttrs,IntPtr threadAttrs,bool inherit,uint flags,IntPtr environment,string currentDirectory,ref StartupInfo startup,out ProcessInfo info);
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback,IntPtr param);
+        [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent,EnumProc callback,IntPtr param);
+        [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd,uint flags);
+        [DllImport("user32.dll")] static extern IntPtr GetDesktopWindow();
+        [StructLayout(LayoutKind.Sequential)] struct Rect {public int Left,Top,Right,Bottom;}
+        [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hwnd,out Rect rect);
         [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
         [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd,uint cmd);
@@ -65,7 +70,15 @@ namespace SysOne.ProjectOne
         TimeSpan cpuSample;
         DateTime sampleTime;
         public bool Running=>!disposed&&process!=null&&!process.HasExited;
-        public bool Attached=>window!=IntPtr.Zero&&IsWindow(window)&&GetParent(window)==surface.Handle;
+        const int WsChild=0x40000000,WsVisible=0x10000000;
+        const uint GaParent=1;
+        public bool Attached=>Running&&!surface.IsDisposed&&OwnWindow(window)&&GetAncestor(window,GaParent)==surface.Handle&&(GetWindowLong(window,-16)&(WsChild|WsVisible))==(WsChild|WsVisible);
+        internal IntPtr AttachedWindow=>Attached?window:IntPtr.Zero;
+        internal string AttachDiagnostic {get;private set;}="not-attempted";
+        bool OwnWindow(IntPtr hwnd){
+            if(hwnd==IntPtr.Zero||!IsWindow(hwnd)||process==null)return false;
+            GetWindowThreadProcessId(hwnd,out uint owner);return owner==(uint)process.Id;
+        }
         public string ExitCodeDiagnostic {
             get { try { return process!=null&&process.HasExited?process.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture):"unknown"; } catch(InvalidOperationException){return "unknown";} }
         }
@@ -101,35 +114,64 @@ namespace SysOne.ProjectOne
                 if(ResumeThread(pi.thread)==uint.MaxValue)throw LastError("Jarayonni davom ettirib bo‘lmadi.");
             }finally{Marshal.FreeHGlobal(env);if(pi.thread!=IntPtr.Zero)CloseHandle(pi.thread);if(pi.process!=IntPtr.Zero)CloseHandle(pi.process);}
             var until=DateTime.UtcNow.AddSeconds(25);
+            IntPtr observed=IntPtr.Zero;var observedSince=DateTime.UtcNow;
             while(DateTime.UtcNow<until){
                 if(!Running)throw new InvalidOperationException("O‘yin oynasi ochilmasdan jarayon yakunlandi.");
-                if(TryAttach()){
+                var candidate=FindCandidate();
+                if(candidate!=observed){observed=candidate;observedSince=DateTime.UtcNow;}
+                // Avoid immediately embedding a short-lived bootstrap/splash HWND.
+                if(candidate!=IntPtr.Zero&&DateTime.UtcNow-observedSince>=TimeSpan.FromMilliseconds(750)&&TryAttach()){
                     cpuSample=process.TotalProcessorTime;sampleTime=DateTime.UtcNow;return;
                 }
                 await Task.Delay(150);
             }
             throw new InvalidOperationException("O‘yin oynasi topilmadi. Windowed rejim va SysOne SDK mosligini tekshiring.");
         }
-        // A game may recreate or restyle its main window during scene/settings
-        // transitions. Only reattach a visible window belonging to our root PID.
-        internal bool TryAttach()
-        {
-            if(!Running||closing||surface.IsDisposed)return false;
-            if(Attached)return true;
-            IntPtr candidate=IntPtr.Zero;
-            EnumWindows((hwnd,param)=>{
-                GetWindowThreadProcessId(hwnd,out uint id);
-                if(id==(uint)process.Id&&IsWindowVisible(hwnd)&&GetWindow(hwnd,4)==IntPtr.Zero){candidate=hwnd;return false;}return true;
-            },IntPtr.Zero);
-            if(candidate==IntPtr.Zero)return false;
+        // GetParent may report an owner instead of the actual parent when
+        // a native engine restyles a child into a popup. GA_PARENT is structural.
+        bool Eligible(IntPtr hwnd){
+            if(!OwnWindow(hwnd)||(GetWindowLong(hwnd,-16)&WsVisible)==0)return false;
+            var parent=GetAncestor(hwnd,GaParent);
+            if(parent==surface.Handle)return true;
+            return (parent==IntPtr.Zero||parent==GetDesktopWindow())&&GetWindow(hwnd,4)==IntPtr.Zero;
+        }
+        IntPtr FindCandidate(){
+            if(!Running||closing||surface.IsDisposed)return IntPtr.Zero;
+            IntPtr candidate=IntPtr.Zero;long largest=-1;
+            EnumProc inspect=(hwnd,param)=>{
+                if(!Eligible(hwnd))return true;
+                long area=0;if(GetClientRect(hwnd,out Rect rect))area=(long)Math.Max(0,rect.Right-rect.Left)*Math.Max(0,rect.Bottom-rect.Top);
+                if(area>largest){largest=area;candidate=hwnd;}return true;
+            };
+            // EnumWindows alone excludes existing child HWNDs; recover those
+            // too, but never adopt a foreign PID or arbitrary nested controls.
+            if(window!=IntPtr.Zero)inspect(window,IntPtr.Zero);
+            EnumChildWindows(surface.Handle,inspect,IntPtr.Zero);
+            EnumWindows(inspect,IntPtr.Zero);
+            return candidate;
+        }
+        internal bool TryAttach(){
+            if(!Running||closing||surface.IsDisposed){AttachDiagnostic="inactive";return false;}
+            if(Attached){AttachDiagnostic="attached";return true;}
+            var candidate=FindCandidate();
+            if(candidate==IntPtr.Zero){AttachDiagnostic="no-visible-root-window";return false;}
+            if(!Eligible(candidate)){AttachDiagnostic="candidate-lost";return false;}
             GetWindowThreadProcessId(candidate,out uint owner);
-            if(owner!=(uint)process.Id)return false;
+            if(owner!=(uint)process.Id){AttachDiagnostic="foreign-pid";return false;}
             int style=GetWindowLong(candidate,-16);
-            int target=(style&~unchecked((int)0x80cf0000))|0x40000000|0x10000000;
-            SetWindowLong(candidate,-16,target);
-            SetParent(candidate,surface.Handle);
-            if(GetParent(candidate)!=surface.Handle||(GetWindowLong(candidate,-16)&0x40000000)==0)return false;
-            window=candidate;ResizeWindow();return true;
+            int target=(style&~unchecked((int)0x80cf0000))|WsChild|WsVisible;
+            if(style!=target)SetWindowLong(candidate,-16,target);
+            if((GetWindowLong(candidate,-16)&WsChild)==0){AttachDiagnostic="child-style-rejected";return false;}
+            if(GetAncestor(candidate,GaParent)!=surface.Handle)SetParent(candidate,surface.Handle);
+            if(GetAncestor(candidate,GaParent)!=surface.Handle){
+                int error=Marshal.GetLastWin32Error();
+                if(OwnWindow(candidate))SetWindowLong(candidate,-16,style);
+                AttachDiagnostic="parent-rejected-"+error;return false;
+            }
+            if(!OwnWindow(candidate)||(GetWindowLong(candidate,-16)&(WsChild|WsVisible))!=(WsChild|WsVisible)){
+                AttachDiagnostic="window-changed-during-attach";return false;
+            }
+            window=candidate;ResizeWindow();AttachDiagnostic="attached";return Attached;
         }
         void Resized(object sender,EventArgs e){ResizeWindow();}
         void ResizeWindow(){if(Attached)SetWindowPos(window,IntPtr.Zero,0,0,Math.Max(1,surface.ClientSize.Width),Math.Max(1,surface.ClientSize.Height),0x34);}

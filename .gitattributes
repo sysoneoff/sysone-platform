@@ -10,3 +10,5 @@ public/project-one/**/*.png -text
 public/project-one/**/*.ico -text
 public/project-one/**/*.ogg -text
 public/project-one/**/*.gif -text
+# Preserve the checked-in Windows command script bytes on every OS.
+desktop/ProjectOne/Product-Publisher.cmd -text
