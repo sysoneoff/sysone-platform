@@ -134,6 +134,22 @@ export async function paidDistributionReady(db,config,product,digest,price){
   // Verify without returning key material to caller.
   try{unwrapContentKey(config,verified.m,digest,row.wrapped_key);}catch{fail(503,'distribution_key_unavailable');}
 }
+// Bind stored envelopes to their signed registry identity, not mutable index metadata.
+function verifiedStoredPackage(row,config,product){
+ const verified=validatePackage(JSON.parse(row.envelope),config);
+ if(verified.digest!==row.digest||verified.m.product!==product||verified.m.runtime!==row.runtime||verified.m.version!==row.version)fail(409,'invalid_package');
+ return verified;
+}
+const liveSession=(c,u)=>guard("EXISTS(SELECT 1 FROM sessions WHERE id=? AND user_id=? AND datetime(expires_at)>datetime('now'))",c.user.session,u);
+const currentPackage=(p,d)=>guard('EXISTS(SELECT 1 FROM so_catalog WHERE product=? AND package_digest=?)',p,d);
+async function verifiedStoredChunk(objects,digest,size){
+ const object=await objects.get('signed/chunks/'+digest);
+ if(!object)fail(404,'chunk_missing');
+ let bytes;
+ try{bytes=await readBody(new Response(object),size);}catch{fail(503,'integrity_error');}
+ if(bytes.length!==size||hash(bytes)!==digest)fail(503,'integrity_error');
+ return bytes;
+}
 export async function catalog(c) {
   const { path, method, db, b, config, objects } = c,
     u = c.user?.id;
@@ -146,7 +162,7 @@ export async function catalog(c) {
         p,
       );
     if (!row) fail(404, 'package_missing');
-    const { m } = validatePackage(JSON.parse(row.envelope), config);
+    const { m } = verifiedStoredPackage(row,config,p);
     if (
       m.runtime !== 'web/1' ||
       m.files.length !== 1 ||
@@ -156,6 +172,8 @@ export async function catalog(c) {
     await db.batch([
       owned(user, p),
       family(user, p, 'launch', 0),
+      liveSession(c,user),
+      currentPackage(p,row.digest),
       sql('DELETE FROM so_runtime_tickets WHERE expires<=unixepoch()'),
       sql(
         'INSERT INTO so_runtime_tickets VALUES(?,?,?,?,?)',
@@ -179,7 +197,7 @@ export async function catalog(c) {
       fail(403, 'shell_required');
     const value = hash(str(c.url.searchParams.get('ticket'), 20, 90));
     const row = await db.first(
-      'SELECT k.envelope FROM so_runtime_tickets t JOIN so_packages k ON k.digest=t.package JOIN so_catalog e ON e.product=t.product AND e.package_digest=t.package WHERE t.digest=? AND t.session=? AND t.product=? AND t.expires>unixepoch()',
+      'SELECT k.* FROM so_runtime_tickets t JOIN so_packages k ON k.digest=t.package JOIN so_catalog e ON e.product=t.product AND e.package_digest=t.package WHERE t.digest=? AND t.session=? AND t.product=? AND t.expires>unixepoch()',
       value,
       c.user.session,
       p,
@@ -188,13 +206,14 @@ export async function catalog(c) {
     await db.batch([
       owned(user, p),
       family(user, p, 'launch', 0),
+      liveSession(c,user),
       guard(
-        'EXISTS(SELECT 1 FROM so_runtime_tickets t JOIN so_catalog e ON e.product=t.product AND e.package_digest=t.package WHERE t.digest=? AND t.expires>unixepoch())',
-        value,
+        'EXISTS(SELECT 1 FROM so_runtime_tickets t JOIN so_catalog e ON e.product=t.product AND e.package_digest=t.package WHERE t.digest=? AND t.session=? AND t.product=? AND t.package=? AND t.expires>unixepoch())',
+        value,c.user.session,p,row.digest,
       ),
       sql('DELETE FROM so_runtime_tickets WHERE digest=?', value),
     ]);
-    const { m } = validatePackage(JSON.parse(row.envelope), config);
+    const { m } = verifiedStoredPackage(row,config,p);
     if (
       m.product !== p ||
       m.runtime !== 'web/1' ||
@@ -205,15 +224,11 @@ export async function catalog(c) {
     const f = m.files[0],
       blocks = [];
     for (const ch of f.chunks) {
-      const data = await objects.get('signed/chunks/' + ch.sha256);
-      if (!data) fail(404, 'chunk_missing');
-      const bytes = Buffer.from(await new Response(data).arrayBuffer());
-      if (bytes.length !== ch.bytes || hash(bytes) !== ch.sha256)
-        fail(503, 'integrity_error');
-      blocks.push(bytes);
+      blocks.push(await verifiedStoredChunk(objects,ch.sha256,ch.bytes));
     }
     const bytes = Buffer.concat(blocks);
     if (hash(bytes) !== f.sha256) fail(503, 'integrity_error');
+    await db.batch([owned(user,p),family(user,p,'launch',0),liveSession(c,user),currentPackage(p,row.digest)]);
     const policy =
       "sandbox allow-scripts; frame-ancestors 'self'; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; media-src data:; font-src data:; base-uri 'none'; form-action 'none'";
     return new Response(
@@ -487,24 +502,23 @@ export async function catalog(c) {
   if (pkg && method === 'GET') {
     const user = asUser(c),
       p = id(pkg[1]);
-    await db.batch([owned(user, p), family(user, p, 'launch', 0)]);
+    await db.batch([owned(user, p), family(user, p, 'launch', 0),liveSession(c,user)]);
     const row = await db.first(
       "SELECT k.* FROM so_catalog e JOIN so_packages k ON k.digest=e.package_digest WHERE e.product=? LIMIT 1",
       p,
     );
     if (!row) fail(404, 'package_missing');
     if(row.runtime===DIRECT_RUNTIME||row.runtime===ANDROID_RUNTIME)fail(409,'use_distribution_registry');
-    if (!pkg[2]) return { ...JSON.parse(row.envelope), account: user };
-    const manifest = JSON.parse(
-      Buffer.from(JSON.parse(row.envelope).manifest, 'base64').toString('utf8'),
-    );
-    if (
-      !manifest.files.some((f) => f.chunks.some((ch) => ch.sha256 === pkg[2]))
-    )
-      fail(404, 'chunk_missing');
-    const object = await objects.get('signed/chunks/' + pkg[2]);
-    if (!object) fail(404, 'chunk_missing');
-    return new Response(object, {
+    const {chunks}=verifiedStoredPackage(row,config,p);
+    const authorize=()=>db.batch([owned(user,p),family(user,p,'launch',0),liveSession(c,user),currentPackage(p,row.digest)]);
+    if (!pkg[2]) {
+      await authorize();
+      return { ...JSON.parse(row.envelope), account: user };
+    }
+    if(!chunks.has(pkg[2]))fail(404,'chunk_missing');
+    const bytes=await verifiedStoredChunk(objects,pkg[2],chunks.get(pkg[2]));
+    await authorize();
+    return new Response(bytes, {
       headers: {
         'content-type': 'application/octet-stream',
         'cache-control': 'private, no-store',

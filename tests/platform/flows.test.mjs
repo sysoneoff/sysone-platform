@@ -435,6 +435,31 @@ test('Isolated platform via HTTP and physical SQLite/object storage', async (t) 
       );
     },
   );
+  await t.test('Web launch tickets are single-use, session-bound and reject tampered chunks',async()=>{
+    const product=draft.product,route='runtime/document/'+product+'?ticket=';
+    const opts={headers:{'sec-fetch-dest':'iframe','sec-fetch-site':'same-origin'}};
+    assert.equal((await call('runtime/token',bob.c,{product})).status,409);
+    const first=(await ok('runtime/token',alice.c,{product})).token;
+    assert.equal((await call(route+first,bob.c,undefined,opts)).status,403);
+    assert.equal((await call(route+first,alice.c)).status,403);
+    const pair=await Promise.all([call(route+first,alice.c,undefined,opts),call(route+first,alice.c,undefined,opts)]);
+    assert.equal(pair.filter(r=>r.status===200).length,1);
+    assert.notEqual((await call(route+first,alice.c,undefined,opts)).status,200);
+    const h=(await readdir(path.join(out,'objects')))[0],storage='signed/chunks/'+h;
+    const original=await server.objects.get(storage);
+    const corrupt=Buffer.from(original);corrupt[0]^=1;
+    const ticket=(await ok('runtime/token',alice.c,{product})).token;
+    try{
+      await server.objects.put(storage,corrupt);
+      assert.equal((await call('packages/'+product+'/objects/'+h,alice.c)).status,503);
+      assert.equal((await call(route+ticket,alice.c,undefined,opts)).status,503);
+      await server.objects.put(storage,Buffer.concat([original,Buffer.from([0])]));
+      assert.equal((await call('packages/'+product+'/objects/'+h,alice.c)).status,503);
+    }finally{await server.objects.put(storage,original);}
+    assert.equal(hash(await ok('packages/'+product+'/objects/'+h,alice.c)),h);
+    const fresh=(await ok('runtime/token',alice.c,{product})).token;
+    assert.equal((await call(route+fresh,alice.c,undefined,opts)).status,200);
+  });
   await t.test(
     'Family policy, time-limited grant, one-shot spend and independent launch permission',
     async () => {
@@ -543,8 +568,12 @@ test('Isolated platform via HTTP and physical SQLite/object storage', async (t) 
   await t.test(
     'Refund is a single compensating entry and revokes only its purchase',
     async () => {
+      const ticket=(await ok('runtime/token',alice.c,{product:draft.product})).token;
       const x = { order, reason: 'Test rollback' };
       await ok('owner/refund', owner.c, x);
+      assert.equal((await call('runtime/token',alice.c,{product:draft.product})).status,409);
+      assert.notEqual((await call('runtime/document/'+draft.product+'?ticket='+ticket,alice.c,undefined,{headers:{'sec-fetch-dest':'iframe','sec-fetch-site':'same-origin'}})).status,200);
+      assert.equal((await call('packages/'+draft.product,alice.c)).status,409);
       await ok('owner/refund', owner.c, x);
       assert.equal((await ok('wallet', alice.c)).bonus, 57);
       assert.equal((await ok('library', alice.c)).items.length, 0);
