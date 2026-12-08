@@ -30,6 +30,6 @@ export function ownerDashboard(sections,go){
  }
  root.append(el('header',{class:'ownerDashboardHead'},el('div',{},el('span',{class:'eyebrow'},'SYSONE · CONTROL'),el('p',{class:'muted'},'Mahsulotlar, platforma va vakolatlar boshqaruvi.')),btn('Yangilash',load)),status,summary,el('div',{class:'ownerModuleGrid'},sections.map(s=>el('section',{class:'ownerModule'},el('h2',{},s.title),el('p',{class:'muted'},s.description),el('div',{class:'ownerModuleActions'},s.actions)))));
  // Wait until the route is mounted; no periodic API polling.
- setTimeout(()=>{if(root.isConnected)load();},0);
+ if(groups.length)setTimeout(()=>{if(root.isConnected)load();},0);
  return root;
 }

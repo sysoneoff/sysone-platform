@@ -331,7 +331,7 @@ export function ownerVerification(go,params={}){
     verification);
 }
 
-export async function owner(go, params = {}) {
+async function ownerContent(go, params = {}) {
   const me = state.me;
   if (!me?.scopes?.length) return empty('Boshqaruv vakolati kerak');
   const isOwner=me.scopes.includes('owner');
@@ -355,6 +355,9 @@ export async function owner(go, params = {}) {
         }),
       ),
     );
+  if(params.section==='users')return has('owner')?ownerUsers():empty('Owner vakolati kerak');
+  if(params.section==='security')return has('owner')?ownerSystem():empty('Owner vakolati kerak');
+  if(params.section==='backup')return has('owner')?el('section',{class:'sectionArticle'},el('h2',{},'Backup & Recovery'),el('p',{class:'muted'},'D1 arxivlari operator kompyuterida saqlanadi. Serverda tasdiqlangan backup holati mavjud emas.'),item('Shifrlangan SQL arxivi','AES-256-GCM · Lokal CLI'),item('Tiklash tekshiruvi','Izolyatsiyalangan SQLite · Cloudflare import emas'),item('KV va maxfiy kalitlar','Alohida zaxira talab etiladi'),el('p',{},'Faol bazaga tiklash ushbu interfeysdan bajarilmaydi.')):empty('Owner vakolati kerak');
   if(params.section==='billing'){
     if(!has('finance.manage'))return empty('Moliya boshqaruvi vakolati kerak');
     const data=await api('owner/billing');
@@ -463,5 +466,60 @@ export async function owner(go, params = {}) {
     ops.push(btn('Qo‘shimcha vakolatlarni tasdiqlash',()=>go('owner',{section:'verify'})));
     group('verify','Qo‘shimcha vakolatlar','Maxsus amallar uchun shaxsiy Authenticator talab qilinadi.');
   }
-  return ownerDashboard(sections,go);
+  return ownerDashboard(sections,go,params.section||'overview');
+}
+
+const ownerNav=[
+ ['overview','Umumiy holat','grid',null,[]],
+ ['catalog','Mahsulotlar','store','catalog.write',['publisher','legacy-catalog','achievements','multiplayer']],
+ ['users','Foydalanuvchilar','profile','owner',[]],
+ ['admins','Adminlar','adminShield','owner',[]],
+ ['finance','Moliya','stack','finance.manage',['billing']],
+ ['distribution','Tarqatish','collection','catalog.write',[]],
+ ['design-group','Dizayn va brend','studio','design.publish',['design','design-history']],
+ ['support','Yordam','info','support.manage',['tickets']],
+ ['security','Xavfsizlik','adminShield','owner',[]],
+ ['backup','Zaxira','collection','owner',[]],
+ ['audit','Audit','history','platform.audit',[]],
+ ['storage','Server sozlamalari','settings','owner',[]]
+];
+export function studioNavigation(me){
+ if(!me?.scopes?.length||me.profile?.child)return [];
+ const isOwner=me.scopes.includes('owner');
+ const allowed=scope=>!scope||me.scopes.includes(scope)&&(me.elevated||(!isOwner&&scope==='catalog.write'));
+ return ownerNav.filter(n=>allowed(n[3]));
+}
+export async function owner(go,params={}){
+ const account=state.me?.profile?.id;
+ const content=await ownerContent(go,params);
+ if(!content||content.classList.contains('ownerVerification')||state.me?.profile?.id!==account)return content;
+ const entries=studioNavigation(state.me);
+ if(!entries.length)return content;
+ const section=params.section||'overview';
+ const active=entries.find(n=>n[0]===section||n[4].includes(section));
+ const rail=el('nav',{class:'ownerV2Rail',ariaLabel:'Boshqaruv bo‘limlari'},entries.map(n=>btn([glyph(n[2]),el('span',{},n[1])],()=>go('owner',n[0]==='overview'?{}:{section:n[0]}),{class:'ownerV2Nav','aria-current':active===n?'page':undefined})));
+ if(!state.me.elevated&&state.me.scopes.some(s=>s!=='catalog.write'))rail.append(btn([glyph('adminShield'),el('span',{},'Vakolatni tasdiqlash')],()=>go('owner',{section:'verify'}),{class:'ownerV2Nav'}));
+ return el('section',{class:'ownerV2'},el('aside',{class:'ownerV2Side'},el('div',{class:'ownerV2Brand'},el('strong',{},'SYSONE'),el('small',{},state.me.scopes.includes('owner')?'OWNER STUDIO':'ADMIN STUDIO')),rail),el('div',{class:'ownerV2Body'},el('header',{class:'ownerV2Top'},el('div',{},el('span',{class:'eyebrow'},'BOSHQARUV MARKAZI'),el('h1',{},active?.[1]||'Boshqaruv')),el('span',{class:'ownerV2Account'},glyph('profile'),state.me.profile?.name||'Akkaunt')),content));
+}
+async function ownerUsers(){
+ const root=el('section',{class:'sectionArticle ownerV2Users'}),rows=el('div',{class:'list'}),status=el('p',{role:'status',class:'muted'}),search=el('input',{type:'search',maxLength:80,placeholder:'Ism, email yoki ID',ariaLabel:'Foydalanuvchini qidirish'});
+ let offset=0,query='',generation=0;
+ const prev=btn('← Oldingi',()=>load(Math.max(0,offset-50))),next=btn('Keyingi →',()=>load(offset+50));
+ async function load(page){
+  const n=++generation;status.textContent='Yuklanmoqda…';prev.disabled=next.disabled=true;
+  try{
+   const data=await api('owner/users?offset='+page+'&q='+encodeURIComponent(query),undefined,{signal:AbortSignal.timeout(7000)});
+   if(n!==generation)return;
+   offset=page;rows.replaceChildren(...(data.items.length?data.items.map(u=>item(u.name||u.id,[u.email||'',u.role,u.child?'Bolalar hisobi':'',u.sessions+' faol sessiya','ID: '+u.id].filter(Boolean).join(' · '),[btn('ID nusxalash',()=>navigator.clipboard.writeText(u.id))])):[empty('Foydalanuvchi topilmadi')]));
+   status.textContent=data.items.length+' ta · '+'Sahifa '+(Math.floor(offset/50)+1);prev.disabled=offset===0;next.disabled=!data.more;
+  }catch(e){if(n===generation){rows.replaceChildren();status.textContent=e.message;prev.disabled=offset===0;}}
+ }
+ const submit=()=>{query=search.value.trim();return load(0);};
+ search.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submit();}});
+ root.append(el('div',{class:'ownerV2Search'},search,btn('Qidirish',submit)),status,rows,el('div',{class:'actions'},prev,next));
+ await load(0);return root;
+}
+async function ownerSystem(){
+ const d=await api('owner/system',undefined,{signal:AbortSignal.timeout(7000)});
+ return el('section',{class:'sectionArticle'},el('h2',{},'Tizim holati'),list(item('Ma’lumotlar bazasi',d.database==='ready'?'Ulangan':'Noma’lum'),item('Zero-cost',d.zeroCost?'Faol':'O‘chirilgan'),item('Faol sessiyalar',String(d.sessions)),item('Authenticator','Joriy vakolat tasdiqlangan'),item('CLICK',d.paymentMode==='live'?'Live konfiguratsiya':d.paymentMode==='sandbox'?'Sinov':'O‘chiq')),el('p',{class:'muted'},'Holat faqat server so‘roviga asoslangan. Tashqi xizmatlar va qurilma unumdorligi bu yerda tekshirilmagan.'));
 }

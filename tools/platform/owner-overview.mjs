@@ -1,5 +1,6 @@
-import {checkAccess,limit} from './common.mjs';
+import {checkAccess,limit,number,str} from './common.mjs';
 const groups={
+ users:{scope:'owner',sql:"SELECT (SELECT COUNT(*) FROM users) AS total,(SELECT COUNT(*) FROM sessions WHERE datetime(expires_at)>datetime('now')) AS activeSessions"},
  catalog:{scope:'catalog.write',sql:`SELECT
  (SELECT COUNT(*) FROM so_catalog) AS live,
  (SELECT COUNT(*) FROM so_editions e WHERE e.state='draft' AND e.revision=(SELECT MAX(x.revision) FROM so_editions x WHERE x.product=e.product)) AS drafts,
@@ -22,7 +23,20 @@ const groups={
  audit:{scope:'platform.audit',sql:`SELECT COUNT(*) AS events FROM so_ops WHERE created>=datetime('now','-30 days')`}
 };
 export async function ownerOverview(c){
- const match=/^owner\/overview\/(catalog|finance|support|audit)$/.exec(c.path);
+ if(c.method==='GET'&&c.path==='owner/users'){
+  await checkAccess(c,'owner');
+  await limit(c.db,'owner-users:'+c.user.id,30,60);
+  const offset=number(Number(c.url.searchParams.get('offset')||0),0,1000000),q=str(c.url.searchParams.get('q')||'',0,80).toLowerCase();
+  const rows=await c.db.all("SELECT u.id,u.name,u.email,u.role,EXISTS(SELECT 1 FROM so_children ch WHERE ch.user_id=u.id) AS child,(SELECT COUNT(*) FROM sessions s WHERE s.user_id=u.id AND datetime(s.expires_at)>datetime('now')) AS sessions FROM users u WHERE ?='' OR instr(lower(u.name),?)>0 OR instr(lower(coalesce(u.email,'')),?)>0 OR instr(lower(u.id),?)>0 ORDER BY u.id LIMIT 51 OFFSET ?",q,q,q,q,offset);
+  return {items:rows.slice(0,50),more:rows.length>50,offset};
+ }
+ if(c.method==='GET'&&c.path==='owner/system'){
+  await checkAccess(c,'owner');
+  await limit(c.db,'owner-system:'+c.user.id,12,60);
+  const row=await c.db.first("SELECT COUNT(*) AS sessions FROM sessions WHERE datetime(expires_at)>datetime('now')");
+  return {database:'ready',zeroCost:!!c.config?.zeroCost,sessions:row.sessions,paymentMode:c.config?.click?.mode||'disabled'};
+ }
+ const match=/^owner\/overview\/(catalog|finance|support|audit|users)$/.exec(c.path);
  if(!match||c.method!=='GET')return;
  const group=groups[match[1]];
  await checkAccess(c,group.scope);

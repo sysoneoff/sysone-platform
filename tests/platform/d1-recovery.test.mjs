@@ -4,7 +4,7 @@ import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomBytes} from 'node:crypto';
-import {encryptD1,verifyD1,validateD1SQL} from '../../tools/platform/d1-recovery.mjs';
+import {encryptD1,verifyD1,validateD1SQL,archiveD1} from '../../tools/platform/d1-recovery.mjs';
 const fixture=`
 CREATE TABLE users(id TEXT PRIMARY KEY);
 CREATE TABLE sessions(id TEXT);
@@ -38,3 +38,5 @@ test('D1 archive replays authenticated SQL, refuses corrupt backups and existing
   assert.throws(()=>validateD1SQL(Buffer.from(fixture+"ATTACH DATABASE ':memory:' AS other;")),/authoriz/i);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('D1 archive can preserve an unverified export without claiming recovery success',async()=>{const dir=await mkdtemp(join(tmpdir(),'sysone-d1-unverified-'));try{const sql=join(dir,'dump.sql'),out=join(dir,'backup.enc'),key=randomBytes(32);await writeFile(sql,'CREATE TABLE users(id TEXT);');assert.equal((await archiveD1(sql,out,key)).integrity,'not_verified');await assert.rejects(()=>verifyD1(out,key),/Required table missing/);assert.ok((await readFile(out)).length>0);}finally{await rm(dir,{recursive:true,force:true});}});

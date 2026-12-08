@@ -473,6 +473,7 @@ async function navigate(name, params = {}, navigation = {}) {
       main.classList.add('ownerVerificationPage');
       head.remove();
     }
+    if(name==='owner'&&node?.classList.contains('ownerV2')){main.classList.add('ownerV2Page');head.remove();}
     main.append(
       el('section', { class: 'pane' }, node || empty('Bo‘lim topilmadi')),
     );

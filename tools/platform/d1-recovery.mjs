@@ -38,16 +38,21 @@ export function validateD1SQL(sql){
   return {counts,sqlBytes:sql.length,sqlSha256:hash(sql),integrity:'ok',scope:'isolated_sql_replay'};
  }finally{db.close();}
 }
-export async function encryptD1(source,destination,key){
- checkKey(key);
- const sql=await boundedFile(source,MAX);
- const result=validateD1SQL(sql),iv=randomBytes(12);
+async function writeArchive(sql,destination,key){
+ const iv=randomBytes(12);
  const cipher=createCipheriv('aes-256-gcm',key,iv);
  cipher.setAAD(MAGIC);
  const encrypted=Buffer.concat([cipher.update(sql),cipher.final()]);
  const archive=Buffer.concat([MAGIC,iv,cipher.getAuthTag(),encrypted]);
  await writeFile(destination,archive,{flag:'wx',mode:0o600});
- return result;
+ return {sqlBytes:sql.length,sqlSha256:hash(sql),scope:'encrypted_export',integrity:'not_verified'};
+}
+export async function archiveD1(source,destination,key){
+ checkKey(key);return writeArchive(await boundedFile(source,MAX),destination,key);
+}
+export async function encryptD1(source,destination,key){
+ checkKey(key);const sql=await boundedFile(source,MAX);
+ const result=validateD1SQL(sql);await writeArchive(sql,destination,key);return result;
 }
 export async function verifyD1(source,key){
  checkKey(key);
@@ -62,8 +67,9 @@ export async function verifyD1(source,key){
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const [op,src,dst,keyPath]=process.argv.slice(2);
  try{
-  if(op==='backup'&&src&&dst&&keyPath)console.log(JSON.stringify(await encryptD1(src,dst,await boundedFile(keyPath,32))));
+  if(op==='archive'&&src&&dst&&keyPath)console.log(JSON.stringify(await archiveD1(src,dst,await boundedFile(keyPath,32))));
+  else if(op==='backup'&&src&&dst&&keyPath)console.log(JSON.stringify(await encryptD1(src,dst,await boundedFile(keyPath,32))));
   else if(op==='verify'&&src&&dst&&!keyPath)console.log(JSON.stringify(await verifyD1(src,await boundedFile(dst,32))));
   else throw Error('Usage: backup SQL NEW_ARCHIVE KEY | verify ARCHIVE KEY');
- }catch(e){console.error('D1 recovery check failed; no remote restore performed.');process.exitCode=1;}
+ }catch(e){const allowed=['Negative wallet','Topup reconciliation failed','Purchase reconciliation failed','Database integrity failed','Unfinished SQL transaction','Unknown backup format','Invalid file or size limit exceeded','Expected 32-byte recovery key','Node SQLite authorizer required'];const reason=allowed.includes(e.message)?e.message:/^Required table missing: [a-z_]+$/.test(e.message)?e.message:e.code==='ERR_SQLITE_ERROR'?'SQLite replay error ('+(Number.isInteger(e.errcode)?e.errcode:'unknown')+')':e.code==='EEXIST'?'Destination exists':'Archive authentication, file access or SQL validation failed';console.error('D1 recovery check failed: '+reason+'; no remote restore performed.');process.exitCode=1;}
 }
