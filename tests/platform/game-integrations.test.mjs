@@ -46,9 +46,17 @@ test('independent developer/provider modes, authorization, legacy adoption and i
  assert.notEqual((await call('multiplayer/config','developer',{product:'eos'})).status,200);
  const cc=await call('multiplayer/config','buyer',{product:'custom'});
  assert.equal(cc.data.provider,'custom');assert.equal(cc.data.eosProductId,undefined);
+ const snapshot=(p,account='buyer',u='buyer')=>call('multiplayer/integration',u,{product:p,account});
+ const soloSnapshot=await snapshot('solo');assert.equal(soloSnapshot.status,200);assert.equal(soloSnapshot.data.mode,'singleplayer');assert.equal(soloSnapshot.data.eosProductId,undefined);
+ const eosSnapshot=await snapshot('eos');assert.equal(eosSnapshot.status,200);assert.equal(eosSnapshot.data.eosOwnership,'external');assert.equal(eosSnapshot.data.transport,'game-managed');assert.equal(eosSnapshot.data.runtimeVerified,false);
+ const customSnapshot=await snapshot('custom');assert.equal(customSnapshot.status,200);assert.equal(customSnapshot.data.provider,'custom');assert.equal(customSnapshot.data.eosProductId,undefined);
+ assert.equal((await snapshot('eos','developer')).status,403);
+ assert.notEqual((await snapshot('eos','developer','developer')).status,200);
+ assert.equal((await call('multiplayer/integration','buyer',{product:'eos',account:'buyer',clientSecret:'never'})).status,400);
  const legacy={product:'legacy',base:0,eosProductId:'product-old1',sandboxId:'sandbox-old1',deploymentId:'deploy-old1',clientId:'client-old1',protocol:'1',maxPlayers:2,enabled:true};
  assert.equal((await call('owner/multiplayer','owner',legacy)).status,200);
  assert.equal((await call('multiplayer/config','buyer',{product:'legacy'})).status,200);
+ const legacySnapshot=await snapshot('legacy');assert.equal(legacySnapshot.status,200);assert.equal(legacySnapshot.data.status,'legacy');assert.equal(legacySnapshot.data.enabled,false);assert.equal(legacySnapshot.data.clientId,undefined);
  const oldLobby=await call('multiplayer/lobby/create','buyer',{product:'legacy'});assert.equal(oldLobby.status,200);
  assert.notEqual((await write('owner',{...solo,product:'legacy'})).status,200);
  assert.equal((await write('owner',{...solo,product:'legacy',legacyBase:1})).status,200);
@@ -60,6 +68,7 @@ test('independent developer/provider modes, authorization, legacy adoption and i
  assert.equal((await write('owner',{...eos,base:1,enabled:false})).status,200);
  assert.equal((await call('multiplayer/config','buyer',{product:'eos'})).status,404);
  assert.equal((await call('multiplayer/mode','buyer',{product:'eos'})).data.mode,'both');
+ const disabledSnapshot=await snapshot('eos');assert.equal(disabledSnapshot.status,200);assert.equal(disabledSnapshot.data.enabled,false);assert.equal(disabledSnapshot.data.eosProductId,undefined);assert.equal(disabledSnapshot.data.protocol,undefined);
  assert.notEqual((await write('owner',{...eos,base:1})).status,200);
  const list=await call('owner/multiplayer','owner');assert.equal(list.status,200);
  assert.equal(list.data.items.find(x=>x.product==='custom').integration.developerName,'Independent Studio');

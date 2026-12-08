@@ -145,6 +145,19 @@ class Suite
         saveRequest.size=4;
         Check(!ProductSdk.Dispatch(saveRequest,"wrong",reportContext,true,null,saveCallback).ok&&saveCalls==1);
         Pass("SDK cloud ticket input and capability bounds");
+        var gameRequest=new SdkRequest{v=1,id="fixture",nonce="nonce",method="game.integration"};
+        int integrationCalls=0;
+        var gameConfig=new SdkGameIntegration{product="fixture",revision=1,mode="both",provider="eos",enabled=true,status="configured",transport="game-managed",protocol="1",maxPlayers=6,eosOwnership="external",eosProductId="product-eos1",sandboxId="sandbox-eos1",deploymentId="deploy-eos1",clientId="client-eos1"};
+        Func<Task<SdkGameIntegration>> integrationCallback=()=>{integrationCalls++;return Task.FromResult(gameConfig);};
+        Check(ProductSdk.Dispatch(gameRequest,"nonce",reportContext,true).error=="unsupported_method");
+        Check(!ProductSdk.Dispatch(gameRequest,"wrong",reportContext,true,null,null,integrationCallback).ok&&integrationCalls==0);
+        Check(!ProductSdk.Dispatch(gameRequest,"nonce",reportContext,false,null,null,integrationCallback).ok&&integrationCalls==0);
+        Check(ProductSdk.Dispatch(gameRequest,"nonce",reportContext,true,null,null,integrationCallback).integration.eosOwnership=="external"&&integrationCalls==1);
+        gameConfig.product="other";Check(!ProductSdk.Dispatch(gameRequest,"nonce",reportContext,true,null,null,integrationCallback).ok);
+        gameConfig.product="fixture";gameConfig.enabled=false;Check(!gameConfig.Valid("fixture"));
+        gameConfig.eosOwnership=gameConfig.eosProductId=gameConfig.sandboxId=gameConfig.deploymentId=gameConfig.clientId=gameConfig.protocol=null;gameConfig.maxPlayers=0;
+        Check(gameConfig.Valid("fixture"));gameConfig.runtimeVerified=true;Check(!gameConfig.Valid("fixture"));
+        Pass("SDK game integration validates product identity, capability and disabled provider details");
         var codecSource = Environment.GetEnvironmentVariable("SYSONE_QA_JPEG");
         var codecTarget = Environment.GetEnvironmentVariable("SYSONE_QA_AVI");
         if (codecSource != null && codecTarget != null)

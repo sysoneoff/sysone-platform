@@ -80,7 +80,7 @@ namespace SysOne.ProjectOne
             var block=new StringBuilder();foreach(var pair in env)block.Append(pair.Key).Append('=').Append(pair.Value).Append('\0');block.Append('\0');
             return Marshal.StringToHGlobalUni(block.ToString());
         }
-        internal async Task Start(string exe,string product,string save,string version,string account,Func<string,long,Task<bool>> report=null,Func<SdkRequest,Task<SdkSaveTicket>> saveTicket=null)
+        internal async Task Start(string exe,string product,string save,string version,string account,Func<string,long,Task<bool>> report=null,Func<SdkRequest,Task<SdkSaveTicket>> saveTicket=null,Func<Task<SdkGameIntegration>> gameIntegration=null)
         {
             if(disposed||process!=null)throw new InvalidOperationException("Runtime band.");
             exe=Path.GetFullPath(exe);Directory.CreateDirectory(save);
@@ -89,7 +89,7 @@ namespace SysOne.ProjectOne
             var limits=new ExtendedLimits{Basic=new BasicLimits{LimitFlags=KillOnJobClose}};
             if(!SetInformationJobObject(job,9,ref limits,(uint)Marshal.SizeOf(typeof(ExtendedLimits))))throw LastError("Jarayon nazorati sozlanmadi.");
             var si=new StartupInfo{cb=(uint)Marshal.SizeOf(typeof(StartupInfo))};
-            sdk=new ProductSdk(product,version,account,save,()=>Running,report,saveTicket);
+            sdk=new ProductSdk(product,version,account,save,()=>Running,report,saveTicket,gameIntegration);
             ProcessInfo pi=default(ProcessInfo);IntPtr env=EnvironmentBlock(product,save,sdk);
             try{
                 if(!CreateProcess(exe,new StringBuilder("\""+exe+"\""),IntPtr.Zero,IntPtr.Zero,false,CreateSuspended|UnicodeEnvironment,env,Path.GetDirectoryName(exe),ref si,out pi))throw LastError("EXE ishga tushmadi.");

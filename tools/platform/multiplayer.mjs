@@ -1,6 +1,6 @@
 import {asUser,access,checkAccess,owned,family,guard,audit,sql,id,number,limit,fail} from './common.mjs';
 
-import {integrationConfig,saveIntegration,readExplicit,explicitMissing,eosAvailable} from './game-integrations.mjs';
+import {integrationConfig,saveIntegration,readExplicit,explicitMissing,eosAvailable,runtimeIntegration} from './game-integrations.mjs';
 
 const fields=['product','base','eosProductId','sandboxId','deploymentId','clientId','protocol','maxPlayers','enabled'];
 export function multiplayerSpec(b) {
@@ -17,6 +17,7 @@ function publicConfig(r) {
 }
 export async function multiplayer(c) {
   const {path,method,db,b}=c;
+  if(path==='multiplayer/integration')return runtimeIntegration(c);
   if(path==='owner/game-integration')return saveIntegration(c);
   if(path==='owner/multiplayer') {
     await checkAccess(c,'catalog.write');

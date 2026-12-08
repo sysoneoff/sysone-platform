@@ -282,7 +282,7 @@ namespace SysOne.ProjectOne
                     var surface=new Panel{Dock=DockStyle.Fill,BackColor=Color.Black};productPanel.Controls.Add(surface);
                     windowsRuntime=new WindowsExeHost(surface);
                     var host=windowsRuntime;var account=envelope.account;
-                    await host.Start(Path.Combine(files,m.entry),id,Path.Combine(folder,"Saves",id),m.version,envelope.account,(achievement,progress)=>ReportAchievement(host,id,account,achievement,progress),request=>RequestSaveTicket(host,id,account,request));
+                    await host.Start(Path.Combine(files,m.entry),id,Path.Combine(folder,"Saves",id),m.version,envelope.account,(achievement,progress)=>ReportAchievement(host,id,account,achievement,progress),request=>RequestSaveTicket(host,id,account,request),()=>RequestGameIntegration(host,id,account));
                     nextRuntimeMetrics=DateTime.UtcNow;exeTimer.Start();
                 }
                 else if (m.runtime == "native.canvas/1")
@@ -534,6 +534,22 @@ namespace SysOne.ProjectOne
                 File.Replace(pending, file, file + ".bak");
             else
                 File.Move(pending, file);
+        }
+
+        Task<SdkGameIntegration> RequestGameIntegration(WindowsExeHost host,string product,string account)
+        {
+            var result=new TaskCompletionSource<SdkGameIntegration>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if(IsDisposed||!IsHandleCreated){result.TrySetResult(null);return result.Task;}
+            try{BeginInvoke((Action)(async()=>{
+                try{
+                    if(DesktopClosing||windowsRuntime!=host||!host.Running||activeProduct!=product||activeAccount!=account||start.Scheme!="https"){result.TrySetResult(null);return;}
+                    var json=new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new {product,account});
+                    var raw=await PrivateGet("/api/v1/multiplayer/integration",4096,json);
+                    var reply=PackageFormat.Parse<SdkGameIntegration>(raw);
+                    result.TrySetResult(!DesktopClosing&&windowsRuntime==host&&host.Running&&activeProduct==product&&activeAccount==account&&reply!=null&&reply.Valid(product)?reply:null);
+                }catch(Exception){result.TrySetResult(null);}
+            }));}catch(InvalidOperationException){result.TrySetResult(null);}
+            return result.Task;
         }
 
         Task<SdkSaveTicket> RequestSaveTicket(WindowsExeHost host,string product,string account,SdkRequest request)

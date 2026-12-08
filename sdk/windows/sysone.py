@@ -10,7 +10,7 @@ class SysOneError(RuntimeError):
     pass
 
 class SysOne:
-    METHODS = ("hello", "ping", "context", "achievement.report")
+    METHODS = ("hello", "ping", "context", "achievement.report", "game.integration")
 
     def __init__(self):
         version = os.environ.get("SYSONE_SDK_VERSION")
@@ -71,3 +71,10 @@ class SysOne:
 
     def report_achievement(self, achievement, progress=1):
         return self.call('achievement.report', achievement, progress)['ok']
+
+    def game_integration(self):
+        """Read this game's current integration; never authenticate to EOS here."""
+        result = self.call("game.integration").get("integration")
+        if not isinstance(result, dict) or result.get("product") != os.environ.get("SYSONE_PRODUCT") or result.get("transport") != "game-managed" or result.get("runtimeVerified") is not False:
+            raise SysOneError("Invalid game integration")
+        return result

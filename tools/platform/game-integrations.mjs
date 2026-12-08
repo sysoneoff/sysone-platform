@@ -56,3 +56,27 @@ export async function readExplicit(c,p,configOnly){
  if(configOnly){if(!row.enabled||row.provider==='none')fail(404,'multiplayer_not_configured');return integrationConfig(row);}
  return {product:p,mode:row.mode,provider:row.provider,multiplayerEnabled:!!row.enabled,lobbyEnabled:false,transportReady:false,transport:'game-managed'};
 }
+
+ // Read-only snapshot for the currently launched product. No provider tokens or server keys.
+export async function runtimeIntegration(c){
+ if(c.method!=='POST')fail(405,'method_not_allowed');
+ const u=asUser(c),b=c.b,p=id(b.product);
+ if(Object.keys(b).some(k=>!['product','account'].includes(k)))fail(400,'invalid_game_integration');
+ if(b.account!==u)fail(403,'account_changed');
+ await limit(c.db,'game-integration:'+u,30,60);
+ const row=await c.db.first("SELECT g.kind,g.revision AS catalog_revision,i.*,m.revision AS legacy_revision FROM so_catalog g LEFT JOIN so_game_integrations i ON i.product=g.product LEFT JOIN so_multiplayer_products m ON m.product=g.product WHERE g.product=?",p);
+ if(!row)fail(404,'product_missing');
+ await c.db.batch([owned(u,p),family(u,p,'launch',0),
+ guard("EXISTS(SELECT 1 FROM sessions WHERE id=? AND user_id=? AND datetime(expires_at)>datetime('now'))",c.user.session,u),
+ guard("EXISTS(SELECT 1 FROM so_catalog WHERE product=? AND revision=? AND kind=?)",p,row.catalog_revision,row.kind),
+ row.revision?explicitCurrent(p,row.revision):explicitMissing(p),
+ guard("COALESCE((SELECT revision FROM so_multiplayer_products WHERE product=?),0)=?",p,row.legacy_revision||0)]);
+ const result={product:p,revision:0,mode:row.kind!=='GAME'?'not_applicable':row.legacy_revision?'multiplayer':'singleplayer',provider:row.kind==='GAME'&&row.legacy_revision?'eos':'none',enabled:false,status:row.kind!=='GAME'?'not_applicable':row.legacy_revision?'legacy':'default',transport:'game-managed',runtimeVerified:false};
+ if(row.kind!=='GAME'||!row.revision)return result;
+ Object.assign(result,{revision:row.revision,mode:row.mode,provider:row.provider,enabled:!!row.enabled,status:'configured'});
+ if(result.enabled){
+  Object.assign(result,{protocol:row.protocol,maxPlayers:row.max_players});
+  if(row.provider==='eos')Object.assign(result,{eosOwnership:row.eos_ownership,eosProductId:row.eos_product_id,sandboxId:row.sandbox_id,deploymentId:row.deployment_id,clientId:row.client_id});
+ }
+ return result;
+}
