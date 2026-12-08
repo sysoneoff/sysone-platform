@@ -66,6 +66,9 @@ namespace SysOne.ProjectOne
         DateTime sampleTime;
         public bool Running=>!disposed&&process!=null&&!process.HasExited;
         public bool Attached=>window!=IntPtr.Zero&&IsWindow(window)&&GetParent(window)==surface.Handle;
+        public string ExitCodeDiagnostic {
+            get { try { return process!=null&&process.HasExited?process.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture):"unknown"; } catch(InvalidOperationException){return "unknown";} }
+        }
         public WindowsExeHost(Panel surface){this.surface=surface;surface.Resize+=Resized;}
         static Exception LastError(string message)=>new Win32Exception(Marshal.GetLastWin32Error(),message);
         static IntPtr EnvironmentBlock(string product,string save,ProductSdk sdk)
@@ -100,23 +103,33 @@ namespace SysOne.ProjectOne
             var until=DateTime.UtcNow.AddSeconds(25);
             while(DateTime.UtcNow<until){
                 if(!Running)throw new InvalidOperationException("O‘yin oynasi ochilmasdan jarayon yakunlandi.");
-                IntPtr candidate=IntPtr.Zero;
-                EnumWindows((hwnd,param)=>{
-                    GetWindowThreadProcessId(hwnd,out uint id);
-                    if(id==(uint)process.Id&&IsWindowVisible(hwnd)&&GetWindow(hwnd,4)==IntPtr.Zero){candidate=hwnd;return false;}return true;
-                },IntPtr.Zero);
-                if(candidate!=IntPtr.Zero){
-                    int style=GetWindowLong(candidate,-16);
-                    int target=(style&~unchecked((int)0x80cf0000))|0x40000000|0x10000000;
-                    SetWindowLong(candidate,-16,target);
-                    SetParent(candidate,surface.Handle);
-                    if(GetParent(candidate)!=surface.Handle||(GetWindowLong(candidate,-16)&0x40000000)==0)throw new InvalidOperationException("Bu o‘yin Launcher oynasiga mos emas.");
-                    window=candidate;ResizeWindow();
+                if(TryAttach()){
                     cpuSample=process.TotalProcessorTime;sampleTime=DateTime.UtcNow;return;
                 }
                 await Task.Delay(150);
             }
             throw new InvalidOperationException("O‘yin oynasi topilmadi. Windowed rejim va SysOne SDK mosligini tekshiring.");
+        }
+        // A game may recreate or restyle its main window during scene/settings
+        // transitions. Only reattach a visible window belonging to our root PID.
+        internal bool TryAttach()
+        {
+            if(!Running||closing||surface.IsDisposed)return false;
+            if(Attached)return true;
+            IntPtr candidate=IntPtr.Zero;
+            EnumWindows((hwnd,param)=>{
+                GetWindowThreadProcessId(hwnd,out uint id);
+                if(id==(uint)process.Id&&IsWindowVisible(hwnd)&&GetWindow(hwnd,4)==IntPtr.Zero){candidate=hwnd;return false;}return true;
+            },IntPtr.Zero);
+            if(candidate==IntPtr.Zero)return false;
+            GetWindowThreadProcessId(candidate,out uint owner);
+            if(owner!=(uint)process.Id)return false;
+            int style=GetWindowLong(candidate,-16);
+            int target=(style&~unchecked((int)0x80cf0000))|0x40000000|0x10000000;
+            SetWindowLong(candidate,-16,target);
+            SetParent(candidate,surface.Handle);
+            if(GetParent(candidate)!=surface.Handle||(GetWindowLong(candidate,-16)&0x40000000)==0)return false;
+            window=candidate;ResizeWindow();return true;
         }
         void Resized(object sender,EventArgs e){ResizeWindow();}
         void ResizeWindow(){if(Attached)SetWindowPos(window,IntPtr.Zero,0,0,Math.Max(1,surface.ClientSize.Width),Math.Max(1,surface.ClientSize.Height),0x34);}

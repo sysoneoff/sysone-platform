@@ -20,3 +20,13 @@ test('launch verifies account, signature, runtime and package before execution',
  assert.match(p,/envelope.account!=account/);
  assert.match(w,/windowsRuntime\?\.Dispose\(\)/);
 });
+
+test('native runtime allows bounded same-process window recreation and records exit reason',()=>{
+ const w=read('desktop/ProjectOne/Workspace.cs'),s=read('desktop/ProjectOne/WindowsExeHost.cs');
+ assert.match(w,/RuntimeReattachLimit=TimeSpan\.FromSeconds\(8\)/);
+ assert.match(w,/runtime\.TryAttach\(\)/);
+ assert.match(w,/runtime-window-attach-timeout/);
+ assert.match(w,/runtime-process-exited-/);
+ assert.match(w,/runtime-authorization-failed-/);
+ assert.match(s,/owner!=\(uint\)process.Id/);
+});

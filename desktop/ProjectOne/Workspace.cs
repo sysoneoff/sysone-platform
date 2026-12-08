@@ -24,6 +24,8 @@ namespace SysOne.ProjectOne
         Label runtimeMetrics;
         readonly Timer exeTimer=new Timer{Interval=80};
         DateTime nextRuntimeMetrics;
+        DateTime? runtimeDetachedSince;
+        static readonly TimeSpan RuntimeReattachLimit=TimeSpan.FromSeconds(8);
         bool verifyingRuntime;
         WebView2 productView;
         string userFolder,
@@ -283,7 +285,8 @@ namespace SysOne.ProjectOne
                     windowsRuntime=new WindowsExeHost(surface);
                     var host=windowsRuntime;var account=envelope.account;
                     await host.Start(Path.Combine(files,m.entry),id,Path.Combine(folder,"Saves",id),m.version,envelope.account,(achievement,progress)=>ReportAchievement(host,id,account,achievement,progress),request=>RequestSaveTicket(host,id,account,request),()=>RequestGameIntegration(host,id,account));
-                    nextRuntimeMetrics=DateTime.UtcNow;exeTimer.Start();
+                    runtimeDetachedSince=null;nextRuntimeMetrics=DateTime.UtcNow;exeTimer.Start();
+                    RecordDesktopEvent("runtime-attached");
                 }
                 else if (m.runtime == "native.canvas/1")
                 {
@@ -596,15 +599,22 @@ namespace SysOne.ProjectOne
         {
             var runtime=windowsRuntime;if(runtime==null)return;
             try{
-                if(!runtime.Running||!runtime.Attached){CloseProduct();return;}
+                if(!runtime.Running){RecordDesktopEvent("runtime-process-exited-"+runtime.ExitCodeDiagnostic);CloseProduct();return;}
+                if(!runtime.Attached){
+                    var now=DateTime.UtcNow;
+                    if(!runtimeDetachedSince.HasValue){runtimeDetachedSince=now;RecordDesktopEvent("runtime-window-detached");}
+                    if(runtime.TryAttach()){runtimeDetachedSince=null;RecordDesktopEvent("runtime-window-reattached");}
+                    else if(now-runtimeDetachedSince.Value>=RuntimeReattachLimit){RecordDesktopEvent("runtime-window-attach-timeout");CloseProduct();return;}
+                    else return;
+                }else runtimeDetachedSince=null;
                 if(runtime.OverlayPressed(Handle))ToggleProductBar();
                 if(DateTime.UtcNow>=nextRuntimeMetrics){nextRuntimeMetrics=DateTime.UtcNow.AddSeconds(1);if(runtimeMetrics!=null)runtimeMetrics.Text=runtime.Metrics();}
-            }catch(Exception){CloseProduct();}
+            }catch(Exception ex){RecordDesktopEvent("runtime-tick-failed-"+ex.GetType().Name);CloseProduct();}
         }
 
         void CloseProduct()
         {
-            verifyTimer.Stop();exeTimer.Stop();
+            verifyTimer.Stop();exeTimer.Stop();runtimeDetachedSince=null;
             try
             {
                 StopRecording();
@@ -636,8 +646,8 @@ namespace SysOne.ProjectOne
             verifyingRuntime=true;
             try{
                 var permit=await AuthorizeProduct(id);
-                if(productPanel==surface&&permit.account!=account)CloseProduct();
-            }catch{if(productPanel==surface)CloseProduct();}
+                if(productPanel==surface&&permit.account!=account){RecordDesktopEvent("runtime-account-changed");CloseProduct();}
+            }catch(Exception ex){if(productPanel==surface){RecordDesktopEvent("runtime-authorization-failed-"+ex.GetType().Name);CloseProduct();}}
             finally{verifyingRuntime=false;}
         }
 
