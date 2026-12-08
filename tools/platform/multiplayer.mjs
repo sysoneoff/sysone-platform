@@ -32,6 +32,14 @@ export async function multiplayer(c) {
     ]);
     return {product:v.product,revision:v.base+1,status:'configured',runtimeVerified:false};
   }
+  if(path==='multiplayer/mode') {
+    if(method!=='POST')fail(405,'method_not_allowed');
+    const u=asUser(c),p=id(b.product);
+    const row=await db.first("SELECT g.revision,g.kind,m.revision AS config_revision,m.enabled FROM so_catalog g LEFT JOIN so_multiplayer_products m ON m.product=g.product WHERE g.product=?",p);
+    if(!row)fail(404,'product_missing');
+    await db.batch([owned(u,p),family(u,p,'launch',0),guard("EXISTS(SELECT 1 FROM sessions WHERE id=? AND user_id=? AND datetime(expires_at)>datetime('now'))",c.user.session,u),guard("EXISTS(SELECT 1 FROM so_catalog g LEFT JOIN so_multiplayer_products m ON m.product=g.product WHERE g.product=? AND g.revision=? AND COALESCE(m.revision,0)=?)",p,row.revision,row.config_revision??0)]);
+    return {product:p,mode:row.kind!=='GAME'?'not_applicable':row.config_revision?'multiplayer':'singleplayer',multiplayerEnabled:row.kind==='GAME'&&Boolean(row.enabled),lobbyEnabled:row.kind==='GAME'&&Boolean(row.enabled)&&!!c.config.gameLobbies,transportReady:false};
+  }
   if(path==='multiplayer/config') {
     if(method!=='POST') fail(405,'method_not_allowed');
     const u=asUser(c),p=id(b.product);
@@ -40,6 +48,7 @@ export async function multiplayer(c) {
     if(!row) fail(404,'multiplayer_not_configured');
     await db.batch([
       owned(u,p),family(u,p,'launch',0),
+      guard("EXISTS(SELECT 1 FROM sessions WHERE id=? AND user_id=? AND datetime(expires_at)>datetime('now'))",c.user.session,u),
       guard("EXISTS(SELECT 1 FROM so_multiplayer_products m JOIN so_catalog g ON g.product=m.product WHERE m.product=? AND m.revision=? AND m.enabled=1 AND g.kind='GAME')",p,row.revision)
     ]);
     return publicConfig(row);

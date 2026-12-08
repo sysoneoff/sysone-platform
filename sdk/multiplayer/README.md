@@ -23,3 +23,6 @@ https://dev.epicgames.com/docs/dev-portal/product-management
 https://dev.epicgames.com/docs/epic-online-services/eos-fundamentals/client-and-client-policy/client-policy-guide
 https://dev.epicgames.com/docs/epic-online-services/multiplayer/nat-p2p-interface/p2p-guide/p2p-intro
 https://onlineservices.epicgames.com/licensing
+
+## V20.1 coordination increment
+See ../../docs/platform/V20.1-GAME-ARCHITECTURE.md for the optional product-scoped lobby API. No native SDK bridge or EOS data transport yet. Singleplayer games do not call multiplayer APIs.

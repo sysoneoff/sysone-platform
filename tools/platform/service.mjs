@@ -10,6 +10,7 @@ import {ownerOverview} from './owner-overview.mjs';
 import { external } from './external.mjs';
 import { epicConfig } from './epic-oauth.mjs';
 import { multiplayer } from './multiplayer.mjs';
+import {gameLobbies} from './game-lobbies.mjs';
 import { commerce } from './commerce.mjs';
 import { billing, sandboxClick, liveClick, clickReadiness } from './billing.mjs';
 import { community } from './community.mjs';
@@ -30,6 +31,7 @@ const routes = [
   catalog,
   external,
   multiplayer,
+  gameLobbies,
   commerce,
   billing,
   gameAchievements,
@@ -40,6 +42,7 @@ export function configuration(env) {
   const size = Number(env.SYSONE_PARTY_SIZE);
   const config = {
     zeroCost: env.SYSONE_ZERO_COST === '1',
+    gameLobbies: env.SYSONE_GAME_LOBBIES_ENABLED === '1',
     partySize: Number.isInteger(size) && size >= 2 && size <= 12 ? size : 0,
     oauth: [
       ...(epicConfig(env) ? ['epic'] : []),
