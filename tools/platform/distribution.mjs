@@ -4,7 +4,19 @@ export const DIRECT_CHUNK=16*1024**2;
 export const DIRECT_FILE=32*1024**3;
 export const DIRECT_TOTAL=64*1024**3;
 const repoPattern=/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$/;
+// Canonical HTTPS origin only; no credentials, paths, port, query, fragment or IP literals.
+// This is an offline syntax check, not DNS ownership/public-address validation.
+export function httpsOrigin(value){
+ if(typeof value!=='string'||value.length>261||!/^https:\/\/[a-z][a-z0-9.-]+$/.test(value))throw Error('invalid_https_origin');
+ const u=new URL(value),h=u.hostname,labels=h.split('.');
+ if(u.origin!==value||labels.length<2||labels.some(x=>! /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x))||! /^[a-z]{2,63}$/.test(labels.at(-1))||['localhost','local','internal','lan','home','test','invalid','example','onion'].includes(labels.at(-1))||h==='sysone.top'||h==='www.sysone.top'||h.endsWith('.workers.dev')||h==='github.com'||h.endsWith('.githubusercontent.com'))throw Error('invalid_https_origin');
+ return value;
+}
 export function directSpec(value){
+ if(value?.provider==='https-objects'){
+  if(Object.keys(value).sort().join(',')!=='origins,provider'||!Array.isArray(value.origins)||value.origins.length<1||value.origins.length>4||new Set(value.origins).size!==value.origins.length)throw Error('invalid_distribution');
+  value.origins.forEach(httpsOrigin);return value;
+ }
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).sort().join(',')!=='provider,repositories'||value.provider!=='github-releases'||!Array.isArray(value.repositories)||value.repositories.length<1||value.repositories.length>4||value.repositories.some(r=>typeof r!=='string'||!repoPattern.test(r)||r.endsWith('.')||r.split('/')[1]==='.'||r.split('/')[1]==='..')||new Set(value.repositories.map(r=>r.toLowerCase())).size!==value.repositories.length)throw Error('invalid_distribution');
  return value;
 }
@@ -13,7 +25,10 @@ export function assetTag(product,version,digest){
  return product+'-'+version+'-p'+digest[0];
 }
 export function assetUrls(manifest,digest){
- return directSpec(manifest.distribution).repositories.map(repo=>'https://github.com/'+repo+'/releases/download/'+assetTag(manifest.product,manifest.version,digest)+'/'+digest);
+ const spec=directSpec(manifest.distribution);
+ assetTag(manifest.product,manifest.version,digest);
+ if(spec.provider==='https-objects')return spec.origins.map(origin=>origin+'/objects/'+digest);
+ return spec.repositories.map(repo=>'https://github.com/'+repo+'/releases/download/'+assetTag(manifest.product,manifest.version,digest)+'/'+digest);
 }
 export function checkShards(chunks){
  const counts=new Map();

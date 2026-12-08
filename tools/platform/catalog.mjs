@@ -64,6 +64,7 @@ export function validatePackage(envelope, config) {
   const direct=m.runtime===DIRECT_RUNTIME;
   if(direct){try{directSpec(m.distribution);}catch{fail(400,'invalid_distribution');}}
   else if(m.distribution!==undefined)fail(400,'invalid_distribution');
+  if(direct&&m.distribution.provider==='https-objects'&&config.localHttpsPackageInspection!==true)fail(503,'https_distribution_not_released');
   if (
     m.schema !== 1 ||
     typeof m.version!=='string' || !/^[a-z0-9][\w.-]{0,63}$/i.test(m.version) ||

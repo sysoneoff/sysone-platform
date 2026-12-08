@@ -17,9 +17,9 @@ export async function inspectDistribution(output,packageKey){
  const st=await lstat(record);
  if(!st.isFile()||st.size<1||st.size>1500000||!(await lstat(objects)).isDirectory())throw Error('Invalid package layout');
  const envelope=JSON.parse(await readFile(record,'utf8'));
- const {m,digest}=validatePackage(envelope,{packageKey});
+ const {m,digest}=validatePackage(envelope,{packageKey,localHttpsPackageInspection:true});
  if(m.runtime!==DIRECT_RUNTIME)throw Error('Windows distribution required');
- const {repositories}=directSpec(m.distribution),groups=new Map();
+ const spec=directSpec(m.distribution),repositories=spec.repositories||[],origins=spec.origins||[],groups=new Map();
  let bytes=0,parts=0;
  for(const [hash,size] of transportChunks(m)){
   const file=path.join(objects,hash),info=await lstat(file);
@@ -32,5 +32,5 @@ export async function inspectDistribution(output,packageKey){
  }
  // Empty transport cannot produce a deployable GitHub release.
  if(!parts)throw Error('Empty distribution');
- return {m,digest,repositories,groups,report:{product:m.product,version:m.version,runtime:m.runtime,encrypted:!!m.encryption,files:m.files.length,parts,bytes,targets:repositories.length,digest,scope:'local_transport_integrity'}};
+ return {m,digest,repositories,origins,groups,report:{product:m.product,version:m.version,runtime:m.runtime,encrypted:!!m.encryption,files:m.files.length,parts,bytes,targets:repositories.length+origins.length,provider:spec.provider,digest,scope:'local_transport_integrity'}};
 }

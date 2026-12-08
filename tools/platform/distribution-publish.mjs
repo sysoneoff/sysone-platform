@@ -22,6 +22,19 @@ if(action==='plan'){
  if(out===src||out.startsWith(src+path.sep)||privateFile===out||privateFile.startsWith(out+path.sep)||privateFile===src||privateFile.startsWith(src+path.sep))throw Error('Private registration must be outside source and output');
  await mkdir(out,{recursive:false});const key=randomBytes(64);
  try{const envelope=await pack({product,version,entry,source:src,output:out,key:await readFile(keyFile),runtime:DIRECT_RUNTIME,distribution:directSpec({provider:'github-releases',repositories}),encryptionKey:key});await writeFile(privateFile,JSON.stringify({...envelope,contentKey:key.toString('hex')}),{mode:0o600,flag:'wx'});console.log('Encrypted objects prepared. Keep private registration file offline; never upload it to GitHub.');}finally{key.fill(0);}
+}else if(action==='prepare-https'){
+ const [product,version,entry,source,output,keyFile,...origins]=args;
+ if(!keyFile||!origins.length)throw Error('prepare-https PRODUCT VERSION ENTRY SOURCE OUTPUT PRIVATE_PEM HTTPS_ORIGIN [MIRROR...]');
+ const distribution=directSpec({provider:'https-objects',origins});
+ const trust=JSON.parse(await readFile(new URL('../../release-trust/product-key.json',import.meta.url),'utf8'));
+ const key=await readFile(keyFile),supplied=pemTrust(key);
+ if(supplied.modulus!==trust.modulus||supplied.exponent!==trust.exponent)throw Error('Publisher key does not match pinned platform trust');
+ const src=await realpath(source),target=path.resolve(output),out=path.join(await realpath(path.dirname(target)),path.basename(target));
+ if(out===src||out.startsWith(src+path.sep))throw Error('Output must be outside the product folder');
+ await mkdir(out,{recursive:false});
+ await pack({product,version,entry,source:src,output:out,key,runtime:DIRECT_RUNTIME,distribution});
+ await inspectDistribution(out,trust);
+ console.log('HTTPS package prepared locally only. Not compatible with current public Launcher. No remote writes.');
 }else if(action==='prepare'){
  const [product,version,entry,source,output,keyFile,...repositories]=args;
  if(!keyFile||!repositories.length)throw Error('prepare PRODUCT VERSION ENTRY SOURCE OUTPUT PRIVATE_PEM OWNER/REPO [MIRROR...]');
@@ -44,6 +57,7 @@ if(action==='plan'){
  const supplied=pemTrust(await readFile(keyFile));
  if(supplied.modulus!==trust.modulus||supplied.exponent!==trust.exponent)throw Error('Publisher key does not match pinned platform trust');
  const {m,repositories,groups}=await inspectDistribution(output,trust);
+ if(m.distribution.provider!=='github-releases')throw Error('HTTPS targets require operator-managed upload; no remote writes performed');
  const total=groups.size*repositories.length;let checked=0,published=0;
  const totalBytes=[...groups.values()].reduce((n,parts)=>n+[...parts.values()].reduce((a,b)=>a+b,0),0)*repositories.length;
  let completedBytes=0;const started=Date.now();
@@ -73,4 +87,4 @@ if(action==='plan'){
  // Publish only once every selected storage target has all required parts.
  for(const repo of repositories)for(const tag of groups.keys()){gh(['release','edit',tag,'--repo',repo,'--draft=false']);console.log('Published groups: '+(++published)+'/'+total+' · '+repo+'/'+tag);}
  console.log('All selected release targets published. Register envelope.json in Owner Center.');
-}else throw Error('Usage: plan | prepare | prepare-encrypted | verify | upload');
+}else throw Error('Usage: plan | prepare | prepare-https | prepare-encrypted | verify | upload');
