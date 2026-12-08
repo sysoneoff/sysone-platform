@@ -61,3 +61,6 @@ Define GAME_BUILD_CONFIG inside your own game. Required exact keys: product, mod
 
 ### V20.5 diagnostic retry
 The fixture runner prints the engine version and active case, caps frame rate and process lifetime, rejects parse/load errors even on exit code zero and prints redacted stdout/stderr on timeout. Use `python3 sdk/godot/tests/run.py --godot /usr/local/bin/godot --case fragmented` to isolate the initial handshake, then omit --case for all 17 fixtures. The internal transport method is named request_runtime rather than call to avoid collision with Object.call. A timeout is not a passed fixture. This change does not by itself establish the original timeout's root cause.
+
+## V20.7 — Generate a game-specific kit
+See ../../docs/platform/INDIVIDUAL-SDK-GENERATOR.md. The offline generator copies the common addon and creates a separate public build configuration for each game. It does not provision or compile EOS itself.

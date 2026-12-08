@@ -24,5 +24,10 @@ test('unsigned external build inventory is deterministic and detects changes and
  await writeFile(path.join(src,'Game.pck'),'data');
  await writeFile(path.join(src,'private.pem'),'fixture');await assert.rejects(()=>inspectBuild(src,request),/Private material/);await rm(path.join(src,'private.pem'));
  await symlink(path.join(src,'Game.pck'),path.join(src,'alias.pck'));await assert.rejects(()=>inspectBuild(src,request),/Invalid build file/);await rm(path.join(src,'alias.pck'));
- await writeFile(path.join(src,'game.exe'),'duplicate');await assert.rejects(()=>inspectBuild(src,request),/ambiguous/);
+ // NTFS normally rejects the second spelling as an existing file. Never overwrite the original.
+ let distinct=true;
+ try{await writeFile(path.join(src,'game.exe'),'duplicate',{flag:'wx'});}
+ catch(e){if(e.code!=='EEXIST')throw e;distinct=false;}
+ if(distinct)await assert.rejects(()=>inspectBuild(src,request),/ambiguous/);
+ else assert.deepEqual(await verifySubmission(src,report),report);
 });
