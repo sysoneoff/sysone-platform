@@ -2186,3 +2186,70 @@ body:is(.reduced,[data-quality=eco]) #page :is(.storeCard,.libraryCard,.storeCat
   }
  }
 }
+
+/* UI-006 — Soft console refinement. Preserve OPEN layout; restore affordances only. */
+body:not(.contrast){font-size:clamp(14px,.92vw,16px);line-height:1.5}
+body:not(.contrast) .homeEditorial .selectedTitle{font-size:clamp(25px,2.8vw,42px);font-weight:550;line-height:1.12;letter-spacing:-.035em}
+body:not(.contrast) .homeEditorial .selectionSummary{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:8px 12px;margin-top:10px}
+body:not(.contrast) .homeEditorial .selectionSummary>.homeDescription{flex:0 0 100%;max-width:58ch;font-size:clamp(13px,1.05vw,15px);line-height:1.5}
+body:not(.contrast) .homeEditorial .homeCategory{font-weight:500;letter-spacing:.11em}
+body:not(.contrast) .homeEditorial .tile span{font-weight:550}
+body:not(.contrast) .homeEditorial .tile.systemTile .glyph{width:clamp(30px,3.1vw,46px);height:clamp(30px,3.1vw,46px)}
+body:not(.contrast) .homeEditorial .tile.active{transform:scale(1.08)}
+body:not(.contrast) #page :is(.ownerV2Top h1,.storeHeroText h2,.storeProductHeroText h1){font-weight:550;letter-spacing:-.035em}
+body:not(.contrast)[data-section-screen="true"] #page>.pageHead h1{font-size:clamp(26px,2.7vw,40px);font-weight:550}
+body:not(.contrast) .ownerV2Body{gap:16px}
+body:not(.contrast) .ownerV2 .ownerMetricGroup{padding:12px}
+body:not(.contrast) #commandDock{width:min(1000px,calc(100vw - 32px));padding:16px 20px 12px}
+body:not(.contrast) #commandDock .dockPanel{min-height:100px;margin:12px 0 4px;gap:14px;padding:10px 4px}
+body:not(.contrast) #commandDock .dockPanel h3{font-size:18px;font-weight:550}
+body:not(.contrast) #commandDock .dockPanelIcon{width:48px;height:48px}
+body:not(.contrast) #commandDock .dockItem{width:70px;height:64px;gap:5px}
+body:not(.contrast) #commandDock .dockItem .glyph{width:22px;height:22px}
+body:not(.contrast) #commandDock .dockRail{padding-block:8px}
+body:not(.contrast) .downloadCentered .downloadCenterTitle{font-size:clamp(27px,min(3.5vw,5.4vh),48px);font-weight:550;letter-spacing:-.035em}
+body:not(.contrast) #page.windowsDownloadPage .downloadCentered .launcherReleaseActions>a.launcherDownloadLink{font-size:clamp(14px,1.15vw,17px);font-weight:550;min-height:44px}
+body:not(.contrast) .downloadCentered .launcherReleaseActions button{font-size:14px;font-weight:550}
+@media(forced-colors:none){
+ body:not(.contrast) :is(#sheet,#commandDock,.productScreenshotDialog){
+  background:#191c23f5!important;border:1px solid #ffffff20!important;border-radius:18px!important;
+  box-shadow:0 12px 38px #0005!important;
+ }
+ body:not(.contrast) #notice{border-radius:12px;border:1px solid #ffffff20;background:#20242bea}
+ body:not(.contrast) :is(#page,#sheetBody) :is(input:not([type=checkbox]):not([type=range]):not([type=color]),textarea,select){
+  border-color:#ffffff25;border-radius:9px;background:#ffffff06;
+ }
+ body:not(.contrast) :is(#page,#sheetBody) :is(input,textarea,select):focus-visible{outline-offset:2px}
+ body:not(.contrast) :is(#page,#sheetBody,#commandDock) :is(button.primary,.homeAction,.primaryDockAction,.storeFeatureAction){
+  background:#eef0f3!important;color:#161a20!important;border:1px solid #ffffff22!important;border-radius:10px!important;
+  box-shadow:none!important;font-weight:550;min-height:40px;
+ }
+ body:not(.contrast) :is(#page,#sheetBody,#commandDock) :is(button.primary,.homeAction,.primaryDockAction,.storeFeatureAction):not(:disabled):hover{background:#fff!important;color:#161a20!important}
+ body:not(.contrast) .homeEditorial .selectionSummary>button:not(.homeAction){
+  color:var(--muted)!important;font-size:13px;font-weight:500;min-height:40px;padding:8px 12px;
+ }
+ body:not(.contrast) #navigation button.active,
+ body:not(.contrast) #page :is(.settingsNavItem,.ownerStudioTab,.publisherEntry,.storeCategories button)[aria-pressed=true],
+ body:not(.contrast) #page .settingsNavItem[aria-current=page],
+ body:not(.contrast) #commandDock .dockItem[aria-pressed=true]{
+  background:#ffffff10!important;border:1px solid #ffffff12!important;border-radius:9px!important;box-shadow:none!important;font-weight:550;
+ }
+ body:not(.contrast) .consoleHome:not(.consoleLibrary) .homeEditorial .tile.active{border-width:1px;box-shadow:0 0 0 2px #ffffff50,0 6px 18px #0003}
+ body:not(.contrast) :is(#page,#sheetBody,#commandDock) :is(button,a,input,select,textarea):focus-visible{outline-offset:3px}
+ @supports(backdrop-filter:blur(1px)){
+  body:not(.contrast):not([data-quality=eco]) :is(#sheet,#commandDock){background:#191c23da!important;backdrop-filter:blur(12px)!important}
+ }
+ @media(prefers-reduced-transparency:reduce){
+  body:not(.contrast) :is(#sheet,#commandDock){background:#191c23!important;backdrop-filter:none!important}
+ }
+ body:not(.contrast)[data-quality=eco] :is(#sheet,#commandDock){background:#191c23!important;backdrop-filter:none!important;box-shadow:none!important}
+}
+@media(max-height:520px){
+ body:not(.contrast) .homeEditorial .selectedTitle{font-size:clamp(21px,2.7vw,32px)}
+ body:not(.contrast) .homeEditorial .selectionSummary{margin-top:6px;gap:6px}
+ body:not(.contrast) .homeEditorial .homeAction{min-height:36px;padding:6px 12px}
+}
+@media(max-width:600px){
+ body:not(.contrast) #commandDock{width:calc(100vw - 16px);padding:12px}
+ body:not(.contrast) #commandDock .dockItem{width:65px;height:60px}
+}
