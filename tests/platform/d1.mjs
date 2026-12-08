@@ -7,6 +7,7 @@ import os from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { d1Adapter } from '../../tools/platform/common.mjs';
 import { platform } from '../../tools/platform/service.mjs';
+import {distributionClaims} from '../../tools/platform/distribution-claims.mjs';
 const dir = await mkdtemp(path.join(os.tmpdir(), 'sysone-miniflare-')),
   file = path.join(dir, 'wrangler.json');
 await writeFile(
@@ -50,8 +51,9 @@ try {
       if (!statement.trim().endsWith(';')) continue;
       if (
         /^\s*CREATE TRIGGER/i.test(statement) &&
-        line.trim() !== 'END;' &&
-        !/^CREATE TRIGGER .+ BEGIN .+ END;$/.test(line.trim())
+        // The trigger body may begin on a different line. Only the
+        // final semicolon + END; closes it, not CASE ... END; in a body.
+        !/;\s*END\s*;\s*$/i.test(statement)
       )
         continue;
       await proxy.env.DB.prepare(statement.trim()).run();
@@ -99,6 +101,7 @@ try {
       body: body ? JSON.stringify(body) : undefined,
     });
     const r = await platform(request, path, db, objects, {
+      gameLobbies: true,
       onError: (e) => console.error(e.message),
     });
     return [r.status, await r.json()];
@@ -123,6 +126,30 @@ try {
     await new Response(await objects.get('qa-only')).text(),
     'R2 proof',
   );
+  // Verify that the parser actually created all split-line triggers.
+  const triggers=await db.all("SELECT name FROM sqlite_master WHERE type='trigger' AND name IN ('so_distribution_keys_immutable','so_game_achievement_immutable','so_save_assignment_immutable')");
+  assert.equal(triggers.length,3);
+  const game='qa-miniflare-game';
+  await db.batch([
+    ['INSERT INTO products(id,slug,name) VALUES(?,?,?)',game,game,'Game QA'],
+    ["INSERT INTO so_editions(product,revision,name,about,kind,price,state,author) VALUES(?,1,'Game QA','','GAME',0,'live',?)",game,uid],
+  ]);
+  assert.equal((await api('purchases',{product:game,revision:1,key:randomUUID()}))[0],200);
+  const solo=await api('multiplayer/mode',{product:game});
+  assert.equal(solo[0],200);assert.equal(solo[1].mode,'singleplayer');
+  assert.equal((await api('multiplayer/lobby/create',{product:game}))[0],404);
+  await db.batch([["INSERT INTO so_multiplayer_products(product,eos_product_id,sandbox_id,deployment_id,client_id,protocol,max_players,enabled,revision,updated_by) VALUES(?,'product-qa','sandbox-qa','deployment-qa','client-qa','1.0',2,1,1,?)",game,uid]]);
+  const created=await api('multiplayer/lobby/create',{product:game});
+  assert.equal(created[0],200);assert.equal(created[1].transportReady,false);
+  assert.equal((await api('multiplayer/lobby/status',{lobby:created[1].lobby}))[1].members,1);
+  assert.notEqual((await api('multiplayer/lobby/start',{lobby:created[1].lobby}))[0],200);
+  assert.equal((await api('multiplayer/lobby/leave',{lobby:created[1].lobby}))[0],200);
+  assert.equal((await db.first('SELECT COUNT(*) AS n FROM so_game_lobbies')).n,0);
+  const distribution={provider:'github-releases',repositories:['sysone/qa-game']};
+  await db.batch(distributionClaims(game,'GAME',distribution));
+  await assert.rejects(()=>db.batch(distributionClaims(pid,'SOFTWARE',distribution)));
+  assert.equal((await db.first('SELECT COUNT(*) AS n FROM so_distribution_claims')).n,1);
+  console.log('PASS local D1 optional multiplayer and exclusive game distribution claims');
   const t = performance.now(),
     n = 100;
   for (let i = 0; i < n; i++) assert.equal((await api('catalog'))[0], 200);
