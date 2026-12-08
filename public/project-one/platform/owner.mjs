@@ -332,8 +332,7 @@ async function adminManager(){
     render(result.items);
     notify(v.grant?'Vakolat saqlandi.':'Vakolat bekor qilindi.');
   });
-  root.append(el('h2',{},'Tayinlangan adminlar'),status,btn('Yangilash',async()=>render((await api('owner/grants')).items)),rows,
-    el('h2',{},'Vakolat berish yoki bekor qilish'),editor);
+  root.append(el('div',{class:'ownerV3AdminGrid'},el('section',{},el('h2',{},'Tayinlangan adminlar'),status,btn('Yangilash',async()=>render((await api('owner/grants')).items)),rows),el('section',{},el('h2',{},'Vakolat boshqaruvi'),el('p',{class:'muted'},'Adminni tanlang yoki akkaunt ID kiriting. Vakolatni bekor qilish uchun belgilashni olib tashlang.'),editor)));
   render((await api('owner/grants')).items);
   return root;
 }
@@ -506,9 +505,17 @@ export async function owner(go,params={}){
  if(!entries.length)return content;
  const section=params.section||'overview';
  const active=entries.find(n=>n[0]===section||n[4].includes(section));
- const rail=el('nav',{class:'ownerV2Rail',ariaLabel:'Boshqaruv bo‘limlari'},entries.map(n=>btn([glyph(n[2]),el('span',{},n[1])],()=>go('owner',n[0]==='overview'?{}:{section:n[0]}),{class:'ownerV2Nav','aria-current':active===n?'page':undefined})));
+ const openSection=id=>go('owner',id==='overview'?{}:{section:id});
+ const groups=[['Umumiy',['overview']],['Mahsulot va biznes',['catalog','distribution','finance','design-group','support']],['Kirish va xavfsizlik',['users','admins','security']],['Infratuzilma',['storage','backup','audit']]];
+ const rail=el('nav',{class:'ownerV2Rail',ariaLabel:'Boshqaruv bo‘limlari'},groups.map(([title,ids])=>{
+  const nodes=entries.filter(n=>ids.includes(n[0]));
+  return nodes.length?el('section',{class:'ownerV3NavGroup'},el('h2',{},title),nodes.map(n=>btn([glyph(n[2]),el('span',{},n[1])],()=>openSection(n[0]),{class:'ownerV2Nav','aria-current':active===n?'page':undefined}))):null;
+ }));
  if(!state.me.elevated&&state.me.scopes.some(s=>s!=='catalog.write'))rail.append(btn([glyph('adminShield'),el('span',{},'Vakolatni tasdiqlash')],()=>go('owner',{section:'verify'}),{class:'ownerV2Nav'}));
- return el('section',{class:'ownerV2'},el('aside',{class:'ownerV2Side'},el('div',{class:'ownerV2Brand'},el('strong',{},'SYSONE'),el('small',{},state.me.scopes.includes('owner')?'OWNER STUDIO':'ADMIN STUDIO')),rail),el('div',{class:'ownerV2Body'},el('header',{class:'ownerV2Top'},el('div',{},el('span',{class:'eyebrow'},'BOSHQARUV MARKAZI'),el('h1',{},active?.[1]||'Boshqaruv')),el('span',{class:'ownerV2Account'},glyph('profile'),state.me.profile?.name||'Akkaunt')),content));
+ const labels={publisher:'Mahsulotlar va nashr', 'legacy-catalog':'Ichki paketlar',achievements:'Yutuqlar',multiplayer:'Integratsiyalar',billing:'To‘lovlar',design:'Interfeys va brend','design-history':'Nashrlar tarixi',tickets:'Murojaatlar'};
+ const subnav=active?.[4].length?el('nav',{class:'ownerV3Subnav',ariaLabel:'Ichki bo‘limlar'},[[active[0],'Umumiy'],...active[4].map(id=>[id,labels[id]])].map(([id,label])=>btn(label,()=>openSection(id),{'aria-current':section===id?'page':undefined}))):null;
+ const overview=section==='overview'?el('section',{class:'ownerV3Overview'},el('h2',{class:'ownerV3OverviewHead'},'Tezkor boshqaruv'),el('div',{class:'ownerV3OverviewActions'},entries.filter(n=>n[0]!=='overview').map(n=>btn([glyph(n[2]),el('span',{},n[1]),glyph('right')],()=>openSection(n[0]))))):null;
+ return el('section',{class:'ownerV2'},el('aside',{class:'ownerV2Side'},el('div',{class:'ownerV2Brand'},el('strong',{},'SYSONE'),el('small',{},state.me.scopes.includes('owner')?'OWNER STUDIO':'ADMIN STUDIO')),rail),el('div',{class:'ownerV2Body'},el('header',{class:'ownerV2Top'},el('div',{},el('nav',{class:'ownerV3Crumb',ariaLabel:'Joylashuv'},btn('Boshqaruv',()=>openSection('overview')),section!=='overview'?el('span',{},' / '+(active?.[1]||'Bo‘lim')):null),el('h1',{},labels[section]||active?.[1]||'Boshqaruv')),el('div',{class:'ownerV3Account'},el('span',{class:'ownerV2Account'},glyph('profile'),state.me.profile?.name||'Akkaunt'),el('small',{},state.me.scopes.includes('owner')?'Owner':'Admin'))),subnav,overview,content));
 }
 async function ownerUsers(){
  const root=el('section',{class:'sectionArticle ownerV2Users'}),rows=el('div',{class:'list'}),status=el('p',{role:'status',class:'muted'}),search=el('input',{type:'search',maxLength:80,placeholder:'Ism, email yoki ID',ariaLabel:'Foydalanuvchini qidirish'});

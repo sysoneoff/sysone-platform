@@ -1849,7 +1849,7 @@ body:not(.contrast) .storeObsidian .storeLibraryLink:hover{background:#ffffff18}
 }
 @media(forced-colors:active){.storeObsidian .storeEmptyStage,.storeObsidian .storeSearchBox,.storeObsidian .storeSpotlightNav button{border:1px solid CanvasText}.storeObsidian .storeSpotlightNav button[aria-pressed=true]{outline:2px solid Highlight}}
 
-/* UI-004 — OPEN: final shared surface policy. Only Home carousel is a glass card surface. */
+/* UI-004 — OPEN: navigation and incidental surfaces remain open; meaningful groups use Console 3 tokens. */
 @media (forced-colors: none) {
  /* Explicit surface reset, not a global reset of input, image, progress or semantic state. */
  body:not(.contrast) :is(
@@ -1870,6 +1870,13 @@ body:not(.contrast) .storeObsidian .storeLibraryLink:hover{background:#ffffff18}
  }
  body:not(.contrast) :is(.downloadMasthead,.downloadHero,.downloadPlatforms,.downloadFootnote,.storeCategories,.libraryPanel,.tabs,.accountDetails,.accountFooter,.launcherInstallGuide,.launcherChecksum){border:0!important}
  body:not(.contrast) :is(.storeArt-card,.libraryArt,.productMediaHero,.productMediaThumb,.productTrailer,.storeMediaThumb){border:0!important;border-radius:0!important;box-shadow:none!important}
+ /* Console 3 semantic surfaces: opaque groups, no unnecessary compositor layers.
+    Retain the reset for incidental nested wrappers and restore only actual work areas. */
+ body:not(.contrast) :is(.settingsSidebar,.settingsGroup,.ownerStudioBody,.publisherRail,.publisherMain,.publisherAttachment,.publisherChecks,.ownerModule,.downloadCard,.downloadDisk,.distributionTarget,.accountSection,.achievementCard,.storagePool,.productRequirements>section,.authPanel){
+  background:var(--ui3-surface)!important;border:1px solid var(--ui3-border)!important;border-radius:var(--ui3-radius)!important;box-shadow:none!important;
+ }
+ body:not(.contrast) :is(.settingsGroup,.publisherAttachment,.publisherChecks,.ownerModule,.downloadCard,.downloadDisk,.distributionTarget,.accountSection,.achievementCard,.storagePool,.productRequirements>section){padding:var(--ui3-pad)}
+ body:not(.contrast) :is(.settingsGroup,.publisherRail,.publisherMain,.ownerStudioBody,.authPanel){min-width:0}
  /* Keep actual artwork; the image itself is not a framed UI panel. */
  body:not(.contrast) :is(.storeArt-card,.libraryArt):not(:has(img)):not(.hasCover){background-color:transparent}
  body:not(.contrast) .storeEmptyStage{grid-template-columns:1fr;justify-items:center;text-align:center;min-height:0;padding:clamp(26px,6vh,66px) 0;gap:24px}
@@ -1880,9 +1887,10 @@ body:not(.contrast) .storeObsidian .storeLibraryLink:hover{background:#ffffff18}
  body:not(.contrast) .storeObsidian .storeHeroBody{min-height:clamp(250px,38vh,420px)}
  body:not(.contrast) .storeObsidian .storeSpotlightNav{padding-inline:clamp(12px,2vw,28px)}
  body:not(.contrast) .storeObsidian .storeHeroMeta span+span{border:0;padding-left:0}
- body:not(.contrast) :is(.ownerMetricGroup,.ownerModule,.ownerStudioHead,.ownerStudioFoot,.publisherAttachment,.publisherPreview,.publisherChecks,.storageMetric,.storagePool,.downloadDisk,.downloadCard,.downloadOverview>div,.distributionTarget,.accountMetric,.accountSection,.achievementMetric,.achievementCard,.productMediaField,.productRequirements>section){padding:12px 0}
+ body:not(.contrast) :is(.ownerMetricGroup,.ownerStudioHead,.ownerStudioFoot,.publisherPreview,.storageMetric,.downloadOverview>div,.accountMetric,.achievementMetric,.productMediaField){padding:10px 0}
  body:not(.contrast) :is(.settingsSidebar,.settingsContent,.ownerStudioRail,.ownerStudioBody,.publisherRail,.publisherMain){padding-inline:clamp(8px,2vw,26px)}
- body:not(.contrast) :is(.settingsRow,.publisherHistoryRow,.ownerAsset,.item){border:0!important;padding-block:12px}
+ body:not(.contrast) :is(.settingsRow,.publisherHistoryRow,.ownerAsset,.item){border:0!important;padding-block:10px}
+ body:not(.contrast) :is(.settingsRow,.list>.item,.publisherHistoryRow)+:is(.settingsRow,.item,.publisherHistoryRow){border-top:1px solid var(--ui3-border)!important}
  body:not(.contrast) :is(.settingsGroup,.ownerModuleGrid,.ownerMetricSections,.accountActionGrid,.achievementGrid,.storageGrid,.distributionTargets,.distributionPackages){gap:clamp(14px,2vw,28px)}
  body:not(.contrast) :is(.accountAction,.ownerStudioTab,.publisherEntry,.settingsNavItem){text-align:left}
  body:not(.contrast) :is(.downloadPrimary,.storeDescription){padding-inline:0}
@@ -1967,26 +1975,44 @@ body:not(.contrast) .storeObsidian .storeLibraryLink:hover{background:#ffffff18}
 }
 
 
-/* Owner Studio V2 — isolated, opaque in Eco; global OPEN surfaces unchanged. */
+/* Owner Studio 3.0 — dedicated operational workspace, opaque in all quality modes. */
 #page.ownerV2Page{padding:clamp(12px,2vw,28px);max-width:none}
 #page.ownerV2Page>.pane{max-width:none;width:100%;padding:0;margin:0}
-.ownerV2{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;width:100%;max-width:1600px;margin:auto;align-items:start}
+.ownerV2{display:grid;grid-template-columns:208px minmax(0,1fr);gap:18px;width:100%;max-width:1680px;margin:auto;align-items:start}
 .ownerV2Side{position:sticky;top:0;min-width:0;display:grid;gap:16px;max-height:calc(100dvh - 112px);overflow:auto;scrollbar-width:thin}
 .ownerV2Brand{padding:12px;display:grid;gap:4px;letter-spacing:.12em}
 .ownerV2Brand strong{font-size:18px}.ownerV2Brand small{font-size:10px;color:var(--muted)}
-.ownerV2Rail{display:grid;gap:3px}
+.ownerV2Rail{display:grid;gap:10px}
+.ownerV3NavGroup{display:grid;gap:2px;min-width:0}
+.ownerV3NavGroup>h2{font-size:10px;font-weight:600;letter-spacing:.08em;color:var(--muted);margin:6px 10px 3px;text-transform:uppercase}
+.ownerV3Crumb{display:flex;align-items:center;gap:5px;flex-wrap:wrap;color:var(--muted);font-size:12px}
+#page .ownerV3Crumb button{font-size:12px;min-height:30px;padding:4px 6px}
+.ownerV3Subnav{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--ui3-border)}
+#page .ownerV3Subnav button{font-size:13px;min-height:34px;padding:6px 10px}
+.ownerV3Subnav button[aria-current=page]{font-weight:650}
+.ownerV3Account{display:flex;flex-direction:column;align-items:flex-end;gap:3px;max-width:100%;overflow-wrap:anywhere}
+.ownerV3Account small{color:var(--muted);font-size:11px}
+.ownerV3OverviewActions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
+#page .ownerV3OverviewActions button{display:flex;align-items:center;text-align:left;justify-content:flex-start;min-height:48px;gap:10px;padding:10px;white-space:normal;width:100%}
+.ownerV3OverviewActions .glyph{width:18px;height:18px;flex:none}
+.ownerV3OverviewHead{font-size:14px;margin:2px 0;font-weight:600}
+.ownerV3AdminGrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
+.ownerV3AdminGrid>section{min-width:0;display:grid;gap:10px}
+.ownerV3AdminGrid form{min-width:0}
+@container(max-width:720px){.ownerV3AdminGrid{grid-template-columns:minmax(0,1fr)}}
+
 #page .ownerV2Rail .ownerV2Nav{display:flex;align-items:center;justify-content:flex-start;gap:10px;text-align:left;width:100%;min-height:38px;padding:7px 12px;font-size:13px;border-radius:9px}
 .ownerV2Nav .glyph,.ownerV2Account .glyph{width:20px;height:20px;flex:none}
 .ownerV2Body{min-width:0;display:grid;gap:20px;align-content:start}
 .ownerV2Top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:10px}
-.ownerV2Top h1{font-size:clamp(24px,3vw,38px);font-weight:600;letter-spacing:-.035em;margin:4px 0}
+.ownerV2Top h1{font-size:clamp(23px,2.2vw,30px);font-weight:600;letter-spacing:-.03em;margin:2px 0}
 .ownerV2Account{display:flex;align-items:center;gap:8px;max-width:100%;overflow-wrap:anywhere;font-size:13px}
 .ownerV2 .ownerDashboard{margin:0;max-width:none;gap:12px}
-.ownerV2 .ownerMetricSections{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
+.ownerV2 .ownerMetricSections{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
 .ownerV2 .ownerModuleGrid{grid-template-columns:1fr;gap:12px}
 .ownerV2 .ownerMetricGrid{gap:8px}
 .ownerV2 .ownerMetric{padding:10px;gap:4px}
-.ownerV2 .ownerMetric strong{font-size:clamp(18px,2vw,26px)}
+.ownerV2 .ownerMetric strong{font-size:clamp(18px,1.6vw,23px);font-variant-numeric:tabular-nums}
 .ownerV2 .ownerModuleActions{display:flex;flex-wrap:wrap;gap:8px}
 #page .ownerV2 .ownerModuleActions>button{width:fit-content;max-width:100%;min-height:36px;text-align:left}
 .ownerV2 .sectionArticle .item{min-height:42px;padding:8px 0}
@@ -1996,12 +2022,17 @@ body:not(.contrast) .storeObsidian .storeLibraryLink:hover{background:#ffffff18}
  body:not(.contrast) #page .ownerV2Rail .ownerV2Nav{background:transparent!important;border:1px solid transparent!important;text-decoration:none!important}
  body:not(.contrast) #page .ownerV2Rail .ownerV2Nav[aria-current=page]{background:#ffffff15!important;border-color:#ffffff20!important}
  body:not(.contrast) #page .ownerV2Rail .ownerV2Nav:hover{background:#ffffff0c!important}
- body:not(.contrast) .ownerV2Side{background:#141518c9;border-radius:12px;padding:8px}
+ body:not(.contrast) .ownerV2Side{background:var(--ui3-surface);border:1px solid var(--ui3-border);border-radius:var(--ui3-radius);padding:8px}
+ body:not(.contrast) #page .ownerV3Subnav button[aria-current=page]{background:#ffffff12!important;border-radius:8px!important}
+ body:not(.contrast) #page .ownerV3OverviewActions button{background:var(--ui3-surface)!important;border:1px solid var(--ui3-border)!important;border-radius:10px!important}
+ body:not(.contrast) #page .ownerV3OverviewActions button:hover{border-color:#ffffff50!important;background:#20242b!important}
+ body:not(.contrast) .ownerV3AdminGrid>section{background:var(--ui3-surface);border:1px solid var(--ui3-border);border-radius:var(--ui3-radius);padding:14px}
+
  body:not(.contrast) .ownerV2 .ownerMetricGroup{padding:14px;background:#141518!important;border:1px solid #ffffff12!important;border-radius:10px!important}
  body[data-quality=eco] .ownerV2Side{background:#141518;backdrop-filter:none!important}
 }
 @media(max-width:1000px){.ownerV2{grid-template-columns:180px minmax(0,1fr);gap:16px}}
-@media(max-width:720px){.ownerV2{grid-template-columns:1fr;gap:12px}.ownerV2Side{position:static;max-height:none;overflow:visible}.ownerV2Brand{padding:4px 8px}.ownerV2Rail{display:flex;overflow-x:auto;gap:4px}.ownerV2Rail .ownerV2Nav{flex:none;width:auto!important;white-space:nowrap}.ownerV2Top{padding:0}.ownerV2Body{gap:12px}}
+@media(max-width:720px){.ownerV2{grid-template-columns:1fr;gap:12px}.ownerV2Side{position:static;max-height:none;overflow:visible}.ownerV2Brand{padding:4px 8px}.ownerV2Rail{display:flex;overflow-x:auto;gap:10px;padding-bottom:4px}.ownerV3NavGroup{display:flex;align-items:center;flex:none;gap:3px}.ownerV3NavGroup>h2{display:none}.ownerV2Rail .ownerV2Nav{flex:none;width:auto!important;white-space:nowrap}.ownerV2Top{padding:0}.ownerV2Body{gap:12px}}
 
 /* Nested editors adapt to the available studio content width, not screen width. */
 .ownerV2Body{container-type:inline-size}
@@ -2187,9 +2218,18 @@ body:is(.reduced,[data-quality=eco]) #page :is(.storeCard,.libraryCard,.storeCat
  }
 }
 
-/* UI-006 — Soft console refinement. Preserve OPEN layout; restore affordances only. */
-body:not(.contrast){font-size:clamp(14px,.92vw,16px);line-height:1.5}
-body:not(.contrast) .homeEditorial .selectedTitle{font-size:clamp(25px,2.8vw,42px);font-weight:550;line-height:1.12;letter-spacing:-.035em}
+/* UI-006 — Console 3.0: compact, role-based controls and consistent spacing. */
+:root{--ui3-surface:#171a20;--ui3-border:#ffffff18;--ui3-radius:12px;--ui3-pad:16px;--ui3-gap:12px;--ui3-control:38px}
+
+body:not(.contrast){font-size:clamp(13px,.82vw,15px);line-height:1.5}
+body:not(.contrast) #page :is(.sectionArticle,.settingsBody,.publisherPanel,.ownerDashboard){gap:var(--ui3-gap)}
+body:not(.contrast) #page :is(.sectionArticle,.ownerModule,.settingsHeading,.publisherHead) h2{font-size:clamp(17px,1.5vw,23px);line-height:1.25;letter-spacing:-.02em}
+body:not(.contrast) #page :is(.settingsRow,.settingsNavItem){min-height:38px;padding-block:8px}
+body:not(.contrast) #page .settingsHeadingIcon{width:36px;height:36px}
+body:not(.contrast) #page .settingsHeadingIcon .glyph{width:20px;height:20px}
+body:not(.contrast) #page :is(.controls,.actions){gap:8px}
+body:not(.contrast) #page :is(.controls,.actions) > :is(button,a.link):not(.fullWidthAction){max-width:100%;white-space:normal;overflow-wrap:anywhere}
+body:not(.contrast) .homeEditorial .selectedTitle{font-size:clamp(24px,2.5vw,36px);font-weight:600;line-height:1.12;letter-spacing:-.035em}
 body:not(.contrast) .homeEditorial .selectionSummary{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:8px 12px;margin-top:10px}
 body:not(.contrast) .homeEditorial .selectionSummary>.homeDescription{flex:0 0 100%;max-width:58ch;font-size:clamp(13px,1.05vw,15px);line-height:1.5}
 body:not(.contrast) .homeEditorial .homeCategory{font-weight:500;letter-spacing:.11em}
@@ -2197,14 +2237,14 @@ body:not(.contrast) .homeEditorial .tile span{font-weight:550}
 body:not(.contrast) .homeEditorial .tile.systemTile .glyph{width:clamp(30px,3.1vw,46px);height:clamp(30px,3.1vw,46px)}
 body:not(.contrast) .homeEditorial .tile.active{transform:scale(1.08)}
 body:not(.contrast) #page :is(.ownerV2Top h1,.storeHeroText h2,.storeProductHeroText h1){font-weight:550;letter-spacing:-.035em}
-body:not(.contrast)[data-section-screen="true"] #page>.pageHead h1{font-size:clamp(26px,2.7vw,40px);font-weight:550}
+body:not(.contrast)[data-section-screen="true"] #page>.pageHead h1{font-size:clamp(24px,2.2vw,32px);font-weight:600}
 body:not(.contrast) .ownerV2Body{gap:16px}
-body:not(.contrast) .ownerV2 .ownerMetricGroup{padding:12px}
+body:not(.contrast) .ownerV2 .ownerMetricGroup{padding:var(--ui3-pad)}
 body:not(.contrast) #commandDock{width:min(1000px,calc(100vw - 32px));padding:16px 20px 12px}
 body:not(.contrast) #commandDock .dockPanel{min-height:100px;margin:12px 0 4px;gap:14px;padding:10px 4px}
 body:not(.contrast) #commandDock .dockPanel h3{font-size:18px;font-weight:550}
-body:not(.contrast) #commandDock .dockPanelIcon{width:48px;height:48px}
-body:not(.contrast) #commandDock .dockItem{width:70px;height:64px;gap:5px}
+body:not(.contrast) #commandDock .dockPanelIcon{width:40px;height:40px}
+body:not(.contrast) #commandDock .dockItem{width:62px;height:58px;gap:5px}
 body:not(.contrast) #commandDock .dockItem .glyph{width:22px;height:22px}
 body:not(.contrast) #commandDock .dockRail{padding-block:8px}
 body:not(.contrast) .downloadCentered .downloadCenterTitle{font-size:clamp(27px,min(3.5vw,5.4vh),48px);font-weight:550;letter-spacing:-.035em}
@@ -2216,6 +2256,22 @@ body:not(.contrast) .downloadCentered .launcherReleaseActions button{font-size:1
   box-shadow:0 12px 38px #0005!important;
  }
  body:not(.contrast) #notice{border-radius:12px;border:1px solid #ffffff20;background:#20242bea}
+ /* Action affordance belongs to the operation, not every navigation label. */
+ body:not(.contrast) :is(#page,#sheetBody) :is(.settingsButton,.ownerModuleActions>button,.publisherActions>button,.item .actions>button,.controls>button,.downloadCard .actions>button,.authProvider):not(.primary){
+  background:#ffffff08!important;border:1px solid #ffffff24!important;border-radius:8px!important;min-height:var(--ui3-control);padding:7px 12px;box-shadow:none!important;text-align:center;
+ }
+ body:not(.contrast) :is(#page,#sheetBody) :is(.settingsButton,.ownerModuleActions>button,.publisherActions>button,.item .actions>button,.controls>button,.downloadCard .actions>button,.authProvider):not(.primary):not(:disabled):hover{background:#ffffff12!important;border-color:#ffffff48!important;color:var(--ink)!important}
+ body:not(.contrast) #page .ownerModuleActions>button:first-child{background:#ffffff12!important;border-color:#ffffff38!important}
+ body:not(.contrast) #page .accountDanger{border:1px solid #d7757545!important;border-radius:8px!important;color:#ffc5c5!important}
+ body:not(.contrast) :is(#page,#sheetBody) :is(button,a.link)[aria-disabled=true],body:not(.contrast) :is(#page,#sheetBody) button:disabled{opacity:.48;cursor:not-allowed}
+ body:not(.contrast) #page .authPanel{padding:24px;max-width:420px;gap:12px}
+ body:not(.contrast) #page .authPanel .authProvider{min-height:44px;justify-content:flex-start}
+ body:not(.contrast) #page .settingsSidebar{padding:10px}
+ body:not(.contrast) #page .settingsGroup{padding:4px 14px}
+ body:not(.contrast) #page :is(.publisherRail,.publisherMain,.ownerStudioBody){padding:16px}
+ body:not(.contrast) #page .settingsSearch{background:#111318;border-color:var(--ui3-border)}
+ body:not(.contrast) #page .settingsSearch input{border:0;background:transparent;box-shadow:none}
+
  body:not(.contrast) :is(#page,#sheetBody) :is(input:not([type=checkbox]):not([type=range]):not([type=color]),textarea,select){
   border-color:#ffffff25;border-radius:9px;background:#ffffff06;
  }

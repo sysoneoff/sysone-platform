@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - development/product-integration-1.0.4
+      - development/professional-ui-3.0
     paths:
       - '.github/workflows/project-one-windows.yml'
       - '.github/workflows/project-one-android.yml'
