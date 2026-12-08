@@ -228,7 +228,7 @@ async function catalogEditor(go) {
   };
   return el('section',{class:'sectionArticle'},el('h2',{},'Katalog nashrlari'),
     btn('Windows mahsulot qoralamasi', () => edit()),
-    el('p',{class:'muted'},'GitHub Releases: avval Publisher orqali fayllarni tashqi repositoryga yuklang. Bepul paket uchun envelope.json; pullik paket uchun maxfiy registration JSON. Maxfiy faylni GitHub’ga yuklamang. Ochiq paketlar 0 SB bo‘lishi shart.'),
+    el('p',{class:'muted'},'GitHub Releases: avval Publisher orqali fayllarni tashqi repositoryga yuklang. Har bir Windows o‘yini uchun alohida repository tanlang. Mustaqil HTTPS nashri hali yopiq. Bepul paket uchun envelope.json; pullik paket uchun maxfiy registration JSON. Maxfiy faylni GitHub’ga yuklamang. Ochiq paketlar 0 SB bo‘lishi shart.'),
     el('label',{},'Tashqi Windows manifestini biriktirish',distribution),
     btn('Tashqi Web mahsulot qo‘shish', () => edit({}, true)),
     el('p', {class:'muted'}, 'Tashqi mahsulot serveri SysOne ruxsatini tekshirishi shart. Kalitning o‘zi emas, SHA-256 hashi kiritiladi.'),
@@ -245,10 +245,10 @@ async function catalogEditor(go) {
 }
 async function multiplayerEditor(go) {
   const {items}=await api('owner/multiplayer');
-  return el('section',{class:'sectionArticle'},el('h2',{},'SysOne Multiplayer · EOS'),el('p',{class:'muted'},'Umumiy EOS konfiguratsiyasi. Hozircha native SDK va haqiqiy ulanish sinovi talab qilinadi. Maxfiy client secret bu yerga kiritilmaydi.'),
+  return el('section',{class:'sectionArticle'},el('h2',{},'O‘yin rejimlari · Singleplayer / Multiplayer'),el('p',{class:'muted'},'Singleplayer — standart rejim, EOS yoki lobby kerak emas. Multiplayer uchun alohida konfiguratsiya yaratiladi; haqiqiy tarmoq ulanishi hali tasdiqlanmagan. Maxfiy client secret kiritmang.'),
     el('a',{class:'link',href:'https://dev.epicgames.com/portal/',target:'_blank',rel:'noopener noreferrer'},'Epic Developer Portal'),
-    items.length ? list(...items.map(g=>item(g.name,g.configuration ? 'Sozlangan · ulanish tekshirilmagan' : 'Sozlanmagan',[
-      btn('Sozlash',()=>{
+    items.length ? list(...items.map(g=>item(g.name,g.configuration ? (g.configuration.enabled ? 'Multiplayer · sozlangan, transport tekshirilmagan' : 'Multiplayer · vaqtincha o‘chirilgan') : 'Singleplayer · multiplayer SDK talab qilinmaydi',[
+      btn(g.configuration?'Multiplayer sozlamalari':'Multiplayer qo‘shish',()=>{
         const c=g.configuration||{};
         sheet(g.name,form([
           ['eosProductId','EOS Product ID','text',c.eosProductId||''],
@@ -411,7 +411,7 @@ async function ownerContent(go, params = {}) {
       btn('Distribution Server Manager', () => go('owner',{section:'distribution'})),
       btn('Achievement Manager', () => go('owner',{section:'achievements'})),
       btn('Ichki paketlar · Moslik vositasi', () => go('owner',{section:'legacy-catalog'})),
-      btn('Multiplayer · Epic Online Services', () => go('owner',{section:'multiplayer'})),
+      btn('O‘yin rejimlari · Singleplayer / Multiplayer', () => go('owner',{section:'multiplayer'})),
 
     );
   group('catalog','Mahsulotlar','Katalog, tarqatish va multiplayer.');

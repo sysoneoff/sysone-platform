@@ -31,7 +31,12 @@ test('EOS registry requires owner MFA, ownership, active game and unique deploym
  assert.equal((await call('owner/multiplayer',spec,'owner')).status,403);
  await db.batch([["INSERT INTO so_stepups VALUES('owner-s',unixepoch()+600)"]]);
  assert.equal((await call('owner/multiplayer',spec,'stranger')).status,403);
+ const initial=await call('owner/multiplayer',undefined,'owner');
+ assert.equal(initial.status,200);assert.ok(initial.data.items.every(x=>x.mode==='singleplayer'&&x.configuration===null));
  assert.equal((await call('owner/multiplayer',spec,'owner')).status,200);
+ const configured=await call('owner/multiplayer',undefined,'owner');
+ assert.equal(configured.data.items.find(x=>x.product===spec.product).mode,'multiplayer');
+ assert.equal(configured.data.items.find(x=>x.product==='qa-other').mode,'singleplayer');
  assert.equal((await call('owner/multiplayer',spec,'owner')).status,409);
  assert.equal((await call('owner/multiplayer',{...spec,product:'qa-other'},'owner')).status,409);
  assert.equal((await call('multiplayer/config',{product:spec.product},'stranger')).status,409);
@@ -40,5 +45,8 @@ test('EOS registry requires owner MFA, ownership, active game and unique deploym
  assert.equal(cfg.status,200);assert.equal(cfg.data.maxPlayers,6);assert.equal(cfg.data.runtimeVerified,false);assert.equal(cfg.data.provider,'eos');
  assert.equal((await call('owner/multiplayer',{...spec,base:1,enabled:false},'owner')).status,200);
  assert.equal((await call('multiplayer/config',{product:spec.product},'buyer')).status,404);
+ const disabled=await call('owner/multiplayer',undefined,'owner');
+ assert.equal(disabled.data.items.find(x=>x.product===spec.product).mode,'multiplayer');
+ assert.equal(disabled.data.items.find(x=>x.product===spec.product).configuration.enabled,false);
  assert.deepEqual(await db.all('PRAGMA foreign_key_check'),[]);
 });

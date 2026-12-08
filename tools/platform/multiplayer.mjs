@@ -19,7 +19,7 @@ export async function multiplayer(c) {
     await checkAccess(c,'catalog.write');
     if(method==='GET') {
       const rows=await db.all("SELECT g.product,g.name,m.eos_product_id,m.sandbox_id,m.deployment_id,m.client_id,m.protocol,m.max_players,m.enabled,m.revision FROM so_catalog g LEFT JOIN so_multiplayer_products m ON m.product=g.product WHERE g.kind='GAME' ORDER BY g.name");
-      return {provider:'eos',items:rows.map(r=>({product:r.product,name:r.name,configuration:r.revision?publicConfig(r):null})),runtimeVerified:false};
+      return {provider:'eos',items:rows.map(r=>({product:r.product,name:r.name,mode:r.revision?'multiplayer':'singleplayer',configuration:r.revision?publicConfig(r):null})),runtimeVerified:false};
     }
     if(method!=='POST') fail(405,'method_not_allowed');
     const v=multiplayerSpec(b),u=asUser(c);
