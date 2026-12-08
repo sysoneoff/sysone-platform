@@ -237,6 +237,20 @@ test('Isolated platform via HTTP and physical SQLite/object storage', async (t) 
     assert.equal((await call('wallet',alice.c+'; '+alice.c)).status,401);
     await ok('wallet',alice.c);
   });
+  await t.test('Owner directory and system snapshot use real scoped records',async()=>{
+    assert.equal((await call('owner/users',alice.c)).status,403);
+    assert.equal((await call('owner/system',bob.c)).status,403);
+    const data=await ok('owner/users?q=alice',owner.c);
+    assert.equal(data.items.length,1);
+    assert.equal(data.items[0].id,alice.id);
+    assert.equal(data.items[0].sessions,1);
+    assert.equal(data.items[0].token_hash,undefined);
+    assert.equal(data.more,false);
+    const overview=await ok('owner/overview/users',owner.c);
+    assert.equal(overview.metrics.total,4);
+    assert.equal((await ok('owner/system',owner.c)).database,'ready');
+    assert.equal((await call('owner/users?offset=-1',owner.c)).status,400);
+  });
   await t.test(
     'Immutable publications, draft privacy, actual signed objects, release validation',
     async () => {

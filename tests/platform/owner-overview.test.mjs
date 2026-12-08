@@ -18,6 +18,6 @@ test('dashboard never invents missing statistics',()=>{
  assert.deepEqual(dashboardMetrics('finance',{group:'audit',metrics:{}}),[]);
 });
 
-import {studioNavigation} from '../../public/project-one/platform/owner.mjs';
+import {studioNavigation} from '../../public/project-one/platform/owner-dashboard.mjs';
 test('Owner V2 navigation exposes only session-authorized sections',()=>{const catalog=studioNavigation({scopes:['catalog.write','finance.manage'],elevated:false,profile:{id:'a'}}).map(n=>n[0]);assert.deepEqual(catalog,['overview','catalog','distribution']);assert.deepEqual(studioNavigation({scopes:['owner'],elevated:false,profile:{child:true}}),[]);const full=studioNavigation({scopes:['owner','catalog.write','finance.manage','support.manage','design.publish','platform.audit'],elevated:true,profile:{id:'o'}});assert.equal(full.length,12);});
 test('Owner user directory and system status deny requests before private reads',async()=>{for(const path of ['owner/users','owner/system']){let reads=0;await assert.rejects(()=>ownerOverview({path,method:'GET',user:{id:'admin',session:'s'},db:{batch:async()=>{throw Error('denied')},first:async()=>{reads++},all:async()=>{reads++}}}),e=>e.status===403);assert.equal(reads,0);}});

@@ -2085,3 +2085,9 @@ body:not(.contrast) #shellBack[hidden]{display:none!important}
 }
 @media(max-width:1000px){.ownerV2{grid-template-columns:180px minmax(0,1fr);gap:16px}}
 @media(max-width:720px){.ownerV2{grid-template-columns:1fr;gap:12px}.ownerV2Side{position:static;max-height:none;overflow:visible}.ownerV2Brand{padding:4px 8px}.ownerV2Rail{display:flex;overflow-x:auto;gap:4px}.ownerV2Rail .ownerV2Nav{flex:none;width:auto!important;white-space:nowrap}.ownerV2Top{padding:0}.ownerV2Body{gap:12px}}
+
+/* Nested editors adapt to the available studio content width, not screen width. */
+.ownerV2Body{container-type:inline-size}
+@container(max-width:780px){.ownerV2Body .ownerStudioGrid,.ownerV2Body .publisherWorkspace{grid-template-columns:minmax(0,1fr)}.ownerV2Body .ownerStudioRail{position:static;display:flex;overflow-x:auto}.ownerV2Body .ownerStudioTab{flex:none}.ownerV2Body .publisherRail{position:static}.ownerV2Body .publisherEntries{max-height:220px}}
+body[data-section-screen="true"] #page.ownerV2Page{padding:clamp(12px,2vw,28px)}
+.ownerV2 .ownerDashboardHead:has(+[role=status]:empty){min-height:0}

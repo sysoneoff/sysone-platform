@@ -2,7 +2,7 @@ import {storageManagerPage} from './storage-manager.mjs';
 import {ownerAchievements} from './game-achievements.mjs';
 import {distributionManagerPage} from './distribution-manager.mjs';
 import { publisher } from './publisher.mjs';
-import {ownerDashboard} from './owner-dashboard.mjs';
+import {ownerDashboard,studioNavigation} from './owner-dashboard.mjs';
 import {
   $,
   state,
@@ -26,6 +26,7 @@ async function studio(path, options) {
   const r = await fetch('/api/project-one/' + path, {
     credentials: 'same-origin',
     cache: 'no-store',
+    ...(!options?.method||options.method==='GET'?{signal:AbortSignal.timeout(8000)}:{}),
     ...options,
   });
   const v = await r.json();
@@ -469,26 +470,6 @@ async function ownerContent(go, params = {}) {
   return ownerDashboard(sections,go,params.section||'overview');
 }
 
-const ownerNav=[
- ['overview','Umumiy holat','grid',null,[]],
- ['catalog','Mahsulotlar','store','catalog.write',['publisher','legacy-catalog','achievements','multiplayer']],
- ['users','Foydalanuvchilar','profile','owner',[]],
- ['admins','Adminlar','adminShield','owner',[]],
- ['finance','Moliya','stack','finance.manage',['billing']],
- ['distribution','Tarqatish','collection','catalog.write',[]],
- ['design-group','Dizayn va brend','studio','design.publish',['design','design-history']],
- ['support','Yordam','info','support.manage',['tickets']],
- ['security','Xavfsizlik','adminShield','owner',[]],
- ['backup','Zaxira','collection','owner',[]],
- ['audit','Audit','history','platform.audit',[]],
- ['storage','Server sozlamalari','settings','owner',[]]
-];
-export function studioNavigation(me){
- if(!me?.scopes?.length||me.profile?.child)return [];
- const isOwner=me.scopes.includes('owner');
- const allowed=scope=>!scope||me.scopes.includes(scope)&&(me.elevated||(!isOwner&&scope==='catalog.write'));
- return ownerNav.filter(n=>allowed(n[3]));
-}
 export async function owner(go,params={}){
  const account=state.me?.profile?.id;
  const content=await ownerContent(go,params);
@@ -504,7 +485,8 @@ export async function owner(go,params={}){
 async function ownerUsers(){
  const root=el('section',{class:'sectionArticle ownerV2Users'}),rows=el('div',{class:'list'}),status=el('p',{role:'status',class:'muted'}),search=el('input',{type:'search',maxLength:80,placeholder:'Ism, email yoki ID',ariaLabel:'Foydalanuvchini qidirish'});
  let offset=0,query='',generation=0;
- const prev=btn('← Oldingi',()=>load(Math.max(0,offset-50))),next=btn('Keyingi →',()=>load(offset+50));
+ const prev=el('button',{type:'button'},'← Oldingi'),next=el('button',{type:'button'},'Keyingi →');
+ prev.addEventListener('click',()=>load(Math.max(0,offset-50)));next.addEventListener('click',()=>load(offset+50));
  async function load(page){
   const n=++generation;status.textContent='Yuklanmoqda…';prev.disabled=next.disabled=true;
   try{
