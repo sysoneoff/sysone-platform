@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {routeSnapshot,recordRoute,previousRoute,railIndex} from '../../public/project-one/platform/navigation.mjs';
+import {routeSnapshot,recordRoute,previousRoute,railIndex,createBrowserBackBridge} from '../../public/project-one/platform/navigation.mjs';
 test('Back restores actual previous screen and settings section without copying auth errors',()=>{
  const home=routeSnapshot('home',{},'product:p1'),settings=routeSnapshot('settings',{section:'audio',secret:'no'},null);
  let h=recordRoute([],home,'settings');h=recordRoute(h,settings,'devices');
@@ -63,4 +63,42 @@ test('all additional Owner full pages and ticket reading preserve parent navigat
  assert.equal(previousRoute(recordRoute([home,root],tickets,'ticket'),'ticket'),tickets);
  assert.deepEqual(routeSnapshot('guide',{id:'guide.first-steps'}).params,{id:'guide.first-steps'});
  assert.deepEqual(routeSnapshot('guide',{id:'guide.../bad'}).params,{});
+});
+
+
+function browserFixture(){
+ const entries=[{external:true},null],listeners=new Map();
+ let index=1;
+ const history={get state(){return entries[index];},replaceState(state){entries[index]=state;},pushState(state){entries.splice(index+1);entries.push(state);index++;}};
+ const events={addEventListener(type,fn){listeners.set(type,fn);},removeEventListener(type){listeners.delete(type);}};
+ return {history,events,entries,get index(){return index;},async back(){index--;await listeners.get('popstate')?.({state:entries[index]});},async forward(){index++;await listeners.get('popstate')?.({state:entries[index]});}};
+}
+test('Browser Back delegates every internal step to existing Back without accumulating checkpoints',async()=>{
+ const f=browserFixture(),routes=['home','store','product'];
+ let calls=0;
+ const bridge=createBrowserBackBridge({...f,canBack:()=>routes.length>1,onBack:()=>{calls++;routes.pop();}});
+ bridge.sync();bridge.sync();
+ assert.equal(f.entries.length,3);
+ assert.deepEqual(f.history.state,{sysoneBackV1:'active'});
+ await f.back();assert.equal(routes.at(-1),'store');assert.equal(f.entries.length,3);
+ await f.back();assert.equal(routes.at(-1),'home');assert.equal(calls,2);
+ assert.equal(f.index,1);assert.deepEqual(f.history.state,{sysoneBackV1:'anchor'});
+ await f.back();assert.equal(f.index,0);assert.equal(calls,2);
+ bridge.dispose();
+});
+test('Browser checkpoint does not restore stale account routes or trap the Home screen',async()=>{
+ const f=browserFixture();let available=true,calls=0;
+ const bridge=createBrowserBackBridge({...f,canBack:()=>available,onBack:()=>{calls++;}});
+ bridge.sync();available=false;bridge.sync();
+ await f.back();assert.equal(calls,0);assert.equal(f.index,1);
+ await f.forward();assert.equal(calls,0);
+ await f.back();await f.back();assert.equal(f.index,0);assert.equal(calls,0);
+});
+test('Browser Back can close an overlay before navigating and gracefully tolerates denied history APIs',async()=>{
+ const f=browserFixture();let overlay=true,route='owner',errors=0;
+ const bridge=createBrowserBackBridge({...f,canBack:()=>overlay||route!=='home',onBack:async()=>{if(overlay)overlay=false;else route='home';}});
+ bridge.sync();await f.back();assert.equal(overlay,false);assert.equal(route,'owner');
+ await f.back();assert.equal(route,'home');assert.equal(f.index,1);
+ const denied=createBrowserBackBridge({history:{state:null,replaceState(){throw Error('denied');}},events:f.events,canBack:()=>true,onBack:()=>{},onError:()=>errors++});
+ denied.sync();assert.equal(errors,1);
 });

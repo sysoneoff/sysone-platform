@@ -27,7 +27,7 @@ import { owner } from './owner.mjs';
 import { cue } from './sound.mjs';
 import {devicePrefs,applyDevicePrefs,setAdaptiveQuality,motionReduced} from './settings-prefs.mjs';
 import {startAdaptivePerformance} from './adaptive-performance.mjs';
-import {routeSnapshot,recordRoute,previousRoute,railIndex} from './navigation.mjs';
+import {routeSnapshot,recordRoute,previousRoute,railIndex,createBrowserBackBridge} from './navigation.mjs';
 import { toggleDock, closeDock, dockOpen, dockShortcut, moveDock } from './command-dock.mjs';
 import { carouselOffset, startScene, homeProducts, wheelPixels, isConsoleRoute, libraryStatus, SHELL_MOTION, shellBoxTransform, navigationMotion } from './scene.mjs';
 const homeRoutes = new Set(['home','apps','games']);
@@ -41,6 +41,19 @@ function back(){
   const target=backTarget();if(!target)return;
   if(historyAccount===activeAccount()&&routeHistory.at(-1)===target)routeHistory.pop();
   return go(target.name,target.params,{back:true,railKey:target.railKey});
+}
+// Browser chrome Back uses the same target, overlay priority and account checks as SYSONE Back.
+const browserBack = !desktopLocal() && !window.chrome?.webview ? createBrowserBackBridge({
+  history:window.history,events:window,
+  canBack:()=>Boolean(backTarget()||dockOpen()||$('#sheet')?.open),
+  onBack:back,
+  onError:()=>console.warn('SYSONE browser history unavailable')
+}) : null;
+if(browserBack){
+  // An actual pointer/keyboard interaction also covers direct links and root overlays.
+  const sync=()=>queueMicrotask(()=>browserBack.sync());
+  document.addEventListener('click',sync);
+  document.addEventListener('keyup',sync);
 }
 let inventory = { account: null, ids: [], packages: {} }, inventoryRequest = 0;
 function requestInventory() {
@@ -421,6 +434,7 @@ async function navigate(name, params = {}, navigation = {}) {
   close();
   const load = ++state.sequence;
   state.route = name;
+  browserBack?.sync();
   state.move = null;
   state.resize = null;
   shell(name);

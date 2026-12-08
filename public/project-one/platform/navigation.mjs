@@ -1,4 +1,4 @@
-// In-memory navigation only: never store credentials, auth errors or prior account pages.
+// Route history stays in memory: never store credentials, auth errors or prior account pages.
 export function routeSnapshot(route,params={},railKey=null){
  if(!route)return null;
  const safe={};
@@ -41,3 +41,36 @@ export function previousRoute(stack,route,params={}){
  return routeSnapshot('home');
 }
 export function railIndex(index,delta,count){return count>0?Math.max(0,Math.min(count-1,index+delta)):0;}
+
+
+// One same-document browser checkpoint; route history stays authoritative in memory.
+// At Home/Welcome there is no re-arm, so the browser can leave the site normally.
+// Forward into a checkpoint never replays a stale account or privileged page.
+const browserBackKey='sysoneBackV1';
+export function createBrowserBackBridge({history,events,canBack,onBack,onError=()=>{}}){
+ let armed=false,busy=false;
+ const marker=state=>state?.[browserBackKey];
+ function sync(){
+  try{
+   if(!canBack())return;
+   if(marker(history.state)==='active'){armed=true;return;}
+   if(marker(history.state)!=='anchor')history.replaceState({[browserBackKey]:'anchor'},'');
+   history.pushState({[browserBackKey]:'active'},'');
+   armed=true;
+  }catch(error){armed=false;onError(error);}
+ }
+ async function pop(event){
+  const kind=marker(event.state);
+  if(kind==='active'){armed=true;return;}
+  if(kind!=='anchor'||!armed)return;
+  armed=false;
+  if(!canBack())return;
+  if(busy){sync();return;}
+  busy=true;
+  try{await onBack();}
+  catch(error){onError(error);}
+  finally{busy=false;sync();}
+ }
+ events.addEventListener('popstate',pop);
+ return {sync,dispose:()=>events.removeEventListener('popstate',pop)};
+}
