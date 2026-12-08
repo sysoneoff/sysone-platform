@@ -1,10 +1,9 @@
-import {transportChunks} from './encrypted-distribution.mjs';
+import {inspectDistribution,pemTrust} from './distribution-inspect.mjs';
 import {randomBytes} from 'node:crypto';
 import {writeFile} from 'node:fs/promises';
 import {pack} from './sign-package.mjs';
-import {assetTag, DIRECT_RUNTIME, directSpec, selectTarget} from './distribution.mjs';
+import {DIRECT_RUNTIME, directSpec, selectTarget} from './distribution.mjs';
 import {readFile, readdir, mkdir, lstat, realpath} from 'node:fs/promises';
-import {createHash,createPublicKey,verify} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import path from 'node:path';
 const [action,...args]=process.argv.slice(2);
@@ -31,23 +30,20 @@ if(action==='plan'){
  await mkdir(out,{recursive:false});
  await pack({product,version,entry,source:src,output:out,key:await readFile(keyFile),runtime:DIRECT_RUNTIME,distribution:directSpec({provider:'github-releases',repositories})});
  console.log('Prepared. Upload before catalog publication: '+out);
+}else if(action==='verify'){
+ const [output,...extra]=args;
+ if(!output||extra.length)throw Error('verify OUTPUT');
+ const trust=JSON.parse(await readFile(new URL('../../release-trust/product-key.json',import.meta.url),'utf8'));
+ const result=await inspectDistribution(output,trust);
+ console.log(JSON.stringify(result.report,null,2));
+ console.log('LOCAL DISTRIBUTION INTEGRITY: PASS — no remote writes');
 }else if(action==='upload'){
  const [output,keyFile]=args;
  if(!keyFile)throw Error('upload OUTPUT PUBLIC_OR_PRIVATE_PEM');
- const envelope=JSON.parse(await readFile(path.join(output,'envelope.json'),'utf8')),raw=Buffer.from(envelope.manifest,'base64'),m=JSON.parse(raw);
- if(!verify('sha256',raw,createPublicKey(await readFile(keyFile)),Buffer.from(envelope.signature,'base64'))||m.runtime!==DIRECT_RUNTIME)throw Error('Invalid signed manifest');
- const {repositories}=directSpec(m.distribution),groups=new Map();
- for(const [digest,size] of transportChunks(m)){
-   const tag=assetTag(m.product,m.version,digest);
-   if(!groups.has(tag))groups.set(tag,new Map());
-   groups.get(tag).set(digest,size);
- }
- for(const [tag,parts] of groups)for(const [digest,size] of parts){
-   const file=path.join(output,'objects',digest);
-   if(!(await lstat(file)).isFile())throw Error('Missing part');
-   const bytes=await readFile(file);
-   if(bytes.length!==size||createHash('sha256').update(bytes).digest('hex')!==digest)throw Error('Corrupt part '+digest);
- }
+ const trust=JSON.parse(await readFile(new URL('../../release-trust/product-key.json',import.meta.url),'utf8'));
+ const supplied=pemTrust(await readFile(keyFile));
+ if(supplied.modulus!==trust.modulus||supplied.exponent!==trust.exponent)throw Error('Publisher key does not match pinned platform trust');
+ const {m,repositories,groups}=await inspectDistribution(output,trust);
  const total=groups.size*repositories.length;let checked=0,published=0;
  const totalBytes=[...groups.values()].reduce((n,parts)=>n+[...parts.values()].reduce((a,b)=>a+b,0),0)*repositories.length;
  let completedBytes=0;const started=Date.now();
@@ -77,4 +73,4 @@ if(action==='plan'){
  // Publish only once every selected storage target has all required parts.
  for(const repo of repositories)for(const tag of groups.keys()){gh(['release','edit',tag,'--repo',repo,'--draft=false']);console.log('Published groups: '+(++published)+'/'+total+' · '+repo+'/'+tag);}
  console.log('All selected release targets published. Register envelope.json in Owner Center.');
-}else throw Error('Usage: plan | prepare | prepare-encrypted | upload');
+}else throw Error('Usage: plan | prepare | prepare-encrypted | verify | upload');

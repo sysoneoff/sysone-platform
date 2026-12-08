@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
-import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {pack} from '../../tools/platform/sign-package.mjs';
+import {inspectDistribution,pemTrust} from '../../tools/platform/distribution-inspect.mjs';
 import {validatePackage,verifiedDistribution,catalog} from '../../tools/platform/catalog.mjs';
 import {assetTag,assetUrls,directSpec,checkShards,selectTarget} from '../../tools/platform/distribution.mjs';
 test('per-product GitHub release targets, signed manifest and no package upload to backend',async()=>{
@@ -50,4 +51,27 @@ test('capacity policy selects shared or empty dedicated targets, never an occupi
  assert.equal(selectTarget(9,policy).repository,'sysoneoff/empty');
  assert.equal(selectTarget(6,policy),null);
  assert.equal(selectTarget(31,policy),null);
+});
+
+test('read-only distribution preflight validates pinned signer, schema and exact local bytes',async()=>{
+ const dir=await mkdtemp(path.join(tmpdir(),'so-inspect-'));
+ try{
+  const src=path.join(dir,'src'),out=path.join(dir,'out');await mkdir(src);
+  await writeFile(path.join(src,'Game.exe'),'fixture only');
+  const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
+  const pem=privateKey.export({type:'pkcs8',format:'pem'}),trust=pemTrust(pem);
+  const distribution={provider:'github-releases',repositories:['sysoneoff/fixture-only']};
+  await pack({product:'fixture-only',version:'1.0',runtime:'windows.exe/1',entry:'Game.exe',source:src,output:out,key:pem,distribution});
+  const result=await inspectDistribution(out,trust);
+  assert.equal(result.report.parts,1);assert.equal(result.report.bytes,12);
+  const file=path.join(out,'objects',[...result.groups.values()][0].keys().next().value);
+  const original=await readFile(file);
+  await writeFile(file,Buffer.alloc(original.length,0));
+  await assert.rejects(()=>inspectDistribution(out,trust),/Corrupt part/);
+  await writeFile(file,original);
+  const other=generateKeyPairSync('rsa',{modulusLength:2048}).privateKey.export({type:'pkcs8',format:'pem'});
+  await assert.rejects(()=>inspectDistribution(out,pemTrust(other)),/signature_invalid/);
+  await rm(file);
+  await assert.rejects(()=>inspectDistribution(out,trust),/ENOENT/);
+ }finally{await rm(dir,{recursive:true,force:true});}
 });
