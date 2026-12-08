@@ -49,7 +49,8 @@ test('Windows game surface has no permanently docked header; F8 toggles the hidd
  const bar=w.slice(w.indexOf('void BuildProductBar()'),w.indexOf('void ToggleProductBar()'));
  assert.match(bar,/Dock = DockStyle.Bottom/);
  assert.match(bar,/Visible = false/);
- assert.match(bar,/if\(windowsRuntime!=null\)return;\s*var menu = new Button/);
+ assert.match(bar,/if\(windowsRuntime!=null\)\{\s*productBar\.SendToBack\(\);\s*productPanel\.PerformLayout\(\);\s*return;\s*\}/);
+ assert.match(w,/if\(windowsRuntime!=null\)productPanel\.PerformLayout\(\)/);
  assert.doesNotMatch(bar,/DockStyle.Top|Control Center · F8/);
  assert.match(w,/runtime\.OverlayPressed\(Handle\)\)ToggleProductBar\(\)/);
  assert.match(w,/windowsRuntime\.RestoreInputFocus\(Handle\)/);

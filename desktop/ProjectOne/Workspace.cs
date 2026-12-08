@@ -496,11 +496,15 @@ namespace SysOne.ProjectOne
                 exit.Click+=async(_,e)=>{exit.Enabled=false;var current=windowsRuntime;try{if(current!=null)await current.RequestClose();}finally{if(windowsRuntime==current)CloseProduct();}};productBar.Controls.Add(exit);
             }
             productPanel.Controls.Add(productBar);
+            // WinForms docks siblings in reverse z-order. Reserve the bottom
+            // strip before the Fill surface is laid out, only when visible.
+            if(windowsRuntime!=null){
+                productBar.SendToBack();
+                productPanel.PerformLayout();
+                return;
+            }
             productBar.BringToFront();
-            // Hosted Windows games own the whole client area while the
-            // Control Center is closed. F8 opens the hidden bottom bar.
             // Keep the existing compact mouse menu for canvas/web products.
-            if(windowsRuntime!=null)return;
             var menu = new Button
             {
                 Text = "☰",
@@ -520,6 +524,7 @@ namespace SysOne.ProjectOne
             if (productBar == null)
                 return;
             productBar.Visible = !productBar.Visible;
+            if(windowsRuntime!=null)productPanel.PerformLayout();
             native?.Suspend(productBar.Visible);
             if (productBar.Visible)
                 productBar.Controls[0].Focus();

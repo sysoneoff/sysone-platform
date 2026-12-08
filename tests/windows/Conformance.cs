@@ -106,7 +106,7 @@ namespace SysOne.ProjectOne
                 productPanel.PerformLayout();
                 if(!productBar.Visible||productBar.Bottom!=productPanel.ClientRectangle.Bottom||
                    surface.Top!=0||surface.Height+productBar.Height!=productPanel.ClientRectangle.Height)
-                    throw new Exception("Windows Control Center must occupy only the bottom while open");
+                    throw new Exception("Windows Control Center must occupy only the bottom while open: surface="+surface.Bounds+" bar="+productBar.Bounds+" client="+productPanel.ClientRectangle+" visible="+productBar.Visible);
                 ToggleProductBar();
                 productPanel.PerformLayout();
                 if(productBar.Visible||surface.Bounds!=productPanel.ClientRectangle||!windowsRuntime.Attached)
