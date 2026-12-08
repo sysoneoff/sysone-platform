@@ -13,7 +13,8 @@ test('Home editorial stage stays connected to the real selection and existing ac
  assert.match(h,/showWallpaper\(x.product/);
  assert.match(h,/carouselOffset\(mask.clientWidth, active.offsetWidth, active.offsetLeft\)/);
  assert.match(h,/consoleRow.style.setProperty\('--home-anchor',anchor\+'px'\)/);
- assert.match(h,/return x.product \? detail\(x.product,go\) : go\(x.k\)/);
+ assert.match(h,/return x.product \? launchHomeProduct\(x.product\) : go\(x.k\)/);
+ assert.match(h,/btn\('Batafsil',\(\)=>detail\(x.product,go\)\)/);
  assert.match(h,/prev.disabled=i===0;next.disabled=i===items.length-1/);
 });
 test('Home layout has bounded short-screen rules and no new animated effects',()=>{

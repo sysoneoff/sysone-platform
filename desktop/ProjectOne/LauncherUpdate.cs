@@ -32,11 +32,12 @@ namespace SysOne.ProjectOne
     internal sealed partial class Launcher {
         const long UpdateMax=512L*1024*1024;
         bool updateBusy,startupUpdateScheduled;
+        string offeredUpdate;
         async void ScheduleLauncherUpdate(){
             if(startupUpdateScheduled||!localDesktopShell)return;
             startupUpdateScheduled=true;
             await Task.Delay(20000);
-            if(!DesktopClosing)await CheckLauncherUpdate(false);
+            while(!DesktopClosing){await CheckLauncherUpdate(false);await Task.Delay(TimeSpan.FromMinutes(15));}
         }
         internal VerifiedLauncherUpdate PendingInstaller;
         static Version ReleaseVersion(string value){
@@ -80,7 +81,7 @@ namespace SysOne.ProjectOne
             if(DesktopClosing)return;
             var keyPath=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"update-key.json");
             if(!File.Exists(keyPath)){if(interactive)MessageBox.Show("Bu Launcher paketida relizning ishonchli ochiq kaliti yo‘q. Yangilanish o‘chirilgan.","SysOne");return;}
-            updateBusy=true;string partial=null;
+            updateBusy=true;string partial=null;RecordDesktopEvent("launcher-update-check");
             try{
                 var key=PackageFormat.Parse<PublicKey>(File.ReadAllBytes(keyPath));
                 using(var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,UseDefaultCredentials=false}){Timeout=TimeSpan.FromSeconds(30)})
@@ -92,6 +93,9 @@ namespace SysOne.ProjectOne
                     if(ReleaseVersion(release.version)<=InstalledVersion()){if(interactive&&!DesktopClosing)MessageBox.Show("Joriy versiya: "+InstalledVersion()+". Yangi versiya yo‘q.","SysOne");return;}
                     if(DesktopClosing)return;
                     if(!interactive){
+                        if(offeredUpdate==release.version)return;
+                        offeredUpdate=release.version;RecordDesktopEvent("launcher-update-available");
+                        if(tray!=null&&hiddenToTray)tray.ShowBalloonTip(5000,"SysOne","Yangilanish mavjud. Trey menyusidan Update ni tanlang.",ToolTipIcon.Info);
                         try{view.CoreWebView2.PostWebMessageAsJson(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new {kind="launcher-update-available",version=release.version}));}catch(InvalidOperationException){}
                         return;
                     }
@@ -106,12 +110,10 @@ namespace SysOne.ProjectOne
                     using(var input=System.IO.File.OpenRead(partial))
                     using(var sha=SHA256.Create()){if(input.Length!=release.bytes||PackageFormat.Hex(await Task.Run(()=>sha.ComputeHash(input)))!=release.sha256)throw new InvalidDataException("Installer SHA-256 mos emas.");}
                     if(DesktopClosing)return;
-                    File.Move(partial,target);partial=null;
+                    File.Move(partial,target);partial=null;RecordDesktopEvent("launcher-update-verified");
                     if(productPanel!=null||queuePumping||activeJob!=null){MessageBox.Show("Installer tekshirildi. Faol mahsulot yoki yuklama tugagach qayta tekshiring.","SysOne");return;}
-                    if(MessageBox.Show("Yangilanish tasdiqlandi. Launcherni yopib installerni ochamizmi?","SysOne · Update",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes){
-                        PendingInstaller=new VerifiedLauncherUpdate{Release=release,File=target};Close();
-                        if(!DesktopClosing)PendingInstaller=null;
-                    }else MessageBox.Show("Installer saqlandi: "+target,"SysOne");
+                    PendingInstaller=new VerifiedLauncherUpdate{Release=release,File=target};Close();
+                    if(!DesktopClosing)PendingInstaller=null;
                 }
             }catch(Exception){if(interactive&&!DesktopClosing)MessageBox.Show("Yangilanish olinmadi yoki tasdiqlanmadi. Joriy Launcher o‘zgartirilmadi.","SysOne");RecordDesktopEvent("launcher-update-failed");}
             finally{if(partial!=null)try{File.Delete(partial);}catch{}updateBusy=false;}

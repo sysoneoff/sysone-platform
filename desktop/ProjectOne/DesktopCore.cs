@@ -65,6 +65,8 @@ namespace SysOne.ProjectOne
             trayMenu.Items.Add(trayStatus);
             trayMenu.Items.Add(new ToolStripMenuItem("Launcherni ochish",null,(_,e)=>RestoreDesktop()));
             trayMenu.Items.Add(new ToolStripMenuItem("Fonda ishlatish",null,(_,e)=>HideDesktop()));
+            trayMenu.Items.Add(new ToolStripMenuItem("Audit terminal (F9)",null,(_,e)=>OpenAuditWindow()));
+            trayMenu.Items.Add(new ToolStripMenuItem("Update",null,async(_,e)=>{RestoreDesktop();await CheckLauncherUpdate(true);}));
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add(new ToolStripMenuItem("SysOne’dan chiqish",null,(_,e)=>Close()));
             tray=new NotifyIcon{Icon=trayIcon,Text="SysOne Project One",ContextMenuStrip=trayMenu,Visible=true};
@@ -89,6 +91,23 @@ namespace SysOne.ProjectOne
             if(tray==null||!hiddenToTray||DesktopClosing)return;
             // No game name, account ID, file path, or credentials in OS notifications.
             tray.ShowBalloonTip(3000,"SysOne","Mahsulot o‘rnatildi.",ToolTipIcon.Info);
+        }
+        static readonly System.Text.RegularExpressions.Regex AuditCode=new System.Text.RegularExpressions.Regex(@"\A(?:shell-start|navigation|home-launch-(?:native|web|external|blocked)|web-runtime-(?:opened|closed)|external-runtime-(?:opened|closed)|ui-error|ui-rejection|product-result-(?:ok|failed)|download-(?:finished|error)|api-(?:auth|catalog|library|runtime|external|distribution|packages|owner|purchases|multiplayer|game-saves|game-achievements|profile|other)-(?:start|ok|http-[1-5][0-9]{2}|failed))\z");
+        Form auditWindow;
+        static string AuditFile()=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SysOne","ProjectOne","Diagnostics","desktop.log");
+        void ReceiveAudit(string code){if(code!=null&&code.Length<=100&&AuditCode.IsMatch(code))RecordDesktopEvent("ui-"+code);}
+        void OpenAuditWindow(){
+            if(auditWindow!=null&&!auditWindow.IsDisposed){auditWindow.Activate();return;}
+            var form=new Form{Text="SYSONE · Audit terminal",Size=new Size(850,500),StartPosition=FormStartPosition.CenterScreen};
+            var log=new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Both,WordWrap=false,Dock=DockStyle.Fill,BackColor=Color.FromArgb(15,20,27),ForeColor=Color.WhiteSmoke,Font=new Font("Consolas",10)};
+            var bar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=42};
+            var copy=new Button{Text="Nusxalash",AutoSize=true};copy.Click+=(_,e)=>{if(log.Text.Length>0)try{Clipboard.SetText(log.Text);}catch(System.Runtime.InteropServices.ExternalException){}};
+            var save=new Button{Text="Logni saqlash",AutoSize=true};save.Click+=(_,e)=>{using(var dialog=new SaveFileDialog{FileName="sysone-audit.log",Filter="Log|*.log"})if(dialog.ShowDialog(form)==DialogResult.OK)try{File.WriteAllText(dialog.FileName,log.Text);}catch(IOException){}catch(UnauthorizedAccessException){}};
+            bar.Controls.Add(copy);bar.Controls.Add(save);form.Controls.Add(log);form.Controls.Add(bar);
+            var timer=new System.Windows.Forms.Timer{Interval=1000};
+            Action refresh=()=>{try{var file=AuditFile();var value=File.Exists(file)?File.ReadAllText(file):"";if(value!=log.Text){log.Text=value;log.SelectionStart=log.TextLength;log.ScrollToCaret();}}catch(IOException){}catch(UnauthorizedAccessException){}};
+            timer.Tick+=(_,e)=>refresh();form.FormClosed+=(_,e)=>{timer.Stop();timer.Dispose();auditWindow=null;};
+            auditWindow=form;refresh();timer.Start();form.Show(this);
         }
         void RecordDesktopEvent(string eventName)
         {

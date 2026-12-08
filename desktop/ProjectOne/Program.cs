@@ -223,6 +223,8 @@ namespace SysOne.ProjectOne
                 );
                 if (data == null || !data.ContainsKey("kind"))
                     return;
+                if(data["kind"]=="audit-event"&&localDesktopShell&&IsShellDocument(new Uri(e.Source))){if(data.TryGetValue("code",out var code))ReceiveAudit(code);return;}
+                if(data["kind"]=="audit-open"&&localDesktopShell&&IsShellDocument(new Uri(e.Source))){OpenAuditWindow();return;}
                 if(data["kind"]=="publisher-native"&&IsShellDocument(new Uri(e.Source))){await NativePublisher(data);return;}
                 if(data["kind"]=="launcher-update"&&IsShellDocument(new Uri(e.Source))){await CheckLauncherUpdate(true);return;}
                 if(data["kind"]=="desktop-auth-open"&&IsShellDocument(new Uri(e.Source))){
@@ -289,7 +291,9 @@ namespace SysOne.ProjectOne
                     try
                     {
                         if(queuePumping&&action!="pause")throw new InvalidOperationException("Yuklash navbati faol. Avval uni pauza qiling.");
+                        RecordDesktopEvent("product-"+action+"-start");
                         await ProductAction(action, product);
+                        RecordDesktopEvent("product-"+action+"-ok");
                         view.CoreWebView2.PostWebMessageAsJson(
                             new JavaScriptSerializer().Serialize(
                                 new
@@ -304,6 +308,7 @@ namespace SysOne.ProjectOne
                     }
                     catch (Exception error)
                     {
+                        RecordDesktopEvent("product-"+action+"-failed-"+error.GetType().Name);
                         view.CoreWebView2.PostWebMessageAsJson(
                             new JavaScriptSerializer().Serialize(
                                 new

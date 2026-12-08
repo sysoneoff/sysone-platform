@@ -1,4 +1,6 @@
 import {profilePage} from './profile-menu.mjs';
+import {auditEvent,auditSnapshot} from './audit.mjs';
+import {openExternalProduct,openWebProduct} from './runtime.mjs';
 import {isSectionRoute,sectionMotion,homeDownloadVisible} from './section-layout.mjs';
 import {sanitizeInstalledPackages,productUpdate} from './product-update.mjs';
 import {launcherDownloadButton,launcherDownloadPanel,webDownloadVisible} from './launcher-download.mjs';
@@ -199,6 +201,38 @@ function shell(name) {
   if (!shell.timer) shell.timer = setInterval(tick,20000);
   if(!section)animateShell(before);else{shellAnimations.forEach(a=>a.cancel());shellAnimations=[];}
 }
+let homeOpening=false,nativeOpenTimer=0;
+async function launchHomeProduct(p){
+  if(homeOpening||$('#productRuntime'))return;
+  const account=state.me?.profile?.id,owned=state.lib.find(x=>x.product===p.product);
+  if(!account||!owned){auditEvent('home-launch-blocked');return go('signin');}
+  const host=window.chrome?.webview;
+  if(owned.runtime==='external/web'){
+    homeOpening=true;auditEvent('home-launch-external');
+    try{await openExternalProduct(owned.product);}finally{homeOpening=false;}
+  }else if(!host&&owned.runtime==='web/1'){
+    homeOpening=true;auditEvent('home-launch-web');
+    try{await openWebProduct(owned.product);}finally{homeOpening=false;}
+  }else if(host&&owned.installable&&inventory.account===account&&inventory.ids.includes(owned.product)){
+    homeOpening=true;auditEvent('home-launch-native');
+    try{host.postMessage({kind:'product',action:'open',product:owned.product});notify('Ishga tushirilmoqda…');nativeOpenTimer=setTimeout(()=>{homeOpening=false;},45000);}
+    catch(error){homeOpening=false;throw error;}
+  }else{auditEvent('home-launch-blocked');notify('Mahsulot o‘rnatilmagan yoki bu qurilmaga mos emas.');}
+}
+function openAudit(){
+  if(window.chrome?.webview){window.chrome.webview.postMessage({kind:'audit-open'});return;}
+  if($('#sheet').open)return;
+  const box=el('textarea',{readOnly:true,ariaLabel:'Diagnostika loglari',rows:18,style:'width:100%;box-sizing:border-box;font-family:monospace;resize:vertical'});
+  const refreshLog=()=>{box.value=auditSnapshot();box.scrollTop=box.scrollHeight;};
+  const save=()=>{const url=URL.createObjectURL(new Blob([auditSnapshot()],{type:'text/plain'}));const a=el('a',{href:url,download:'sysone-audit.log'});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+  sheet('SYSONE · Audit terminal',el('p',{},'Vaqtinchalik diagnostika. Maxfiy ma’lumotlar yozilmaydi.'),box,btn('Yangilash',refreshLog),btn('Logni yuklash',save));
+  refreshLog();
+  const timer=setInterval(()=>{if(!box.isConnected||!$('#sheet').open){clearInterval(timer);return;}if(document.activeElement!==box)refreshLog();},1000);
+}
+document.addEventListener('sysone:audit-open',openAudit);
+window.addEventListener('error',()=>auditEvent('ui-error'));
+window.addEventListener('unhandledrejection',()=>auditEvent('ui-rejection'));
+auditEvent('shell-start');
 function home(main, filter = 'home', previousKey = null) {
   const account = state.me?.profile?.id || null;
   const products = homeProducts(state.lib, inventory.account === account ? inventory.ids : [], filter, Boolean(window.chrome?.webview));
@@ -249,7 +283,7 @@ function home(main, filter = 'home', previousKey = null) {
   function activate() {
     const x = items[state.index];
     cue('confirm');
-    return x.product ? detail(x.product,go) : go(x.k);
+    return x.product ? launchHomeProduct(x.product) : go(x.k);
   }
   function position() {
     const active = tiles[state.index];
@@ -270,7 +304,7 @@ function home(main, filter = 'home', previousKey = null) {
     title.textContent = x.title;
     showWallpaper(x.product ? (readMedia(x.product).wallpaper || readMedia(x.product).banner || '') : '');
     category.textContent=x.product?(x.product.kind==='GAME'?'O‘YIN':'DASTUR')+' / '+(x.product.runtime==='windows.exe/1'?'WINDOWS':x.product.runtime==='web/1'||x.product.runtime==='external/web'?'WEB':'SYSONE'):(meta[x.k]||'SYSONE');
-    summary.replaceChildren(el('span',{class:'homeDescription'},x.product?(x.product.about||''):(info[x.k]||'')),btn([x.product?'Batafsil':x.k==='store'?'Store’ni ochish':x.k==='support'?'Yordam markazi':tr('open'),glyph('right')],activate,{class:'railOpen homeAction'}));
+    summary.replaceChildren(el('span',{class:'homeDescription'},x.product?(x.product.about||''):(info[x.k]||'')),btn([x.product?'Ishga tushirish':x.k==='store'?'Store’ni ochish':x.k==='support'?'Yordam markazi':tr('open'),glyph('right')],activate,{class:'railOpen homeAction'}),x.product?btn('Batafsil',()=>detail(x.product,go)):null);
     position();
     if(focus) tiles[i].focus({preventScroll:true});
   }
@@ -434,6 +468,7 @@ async function navigate(name, params = {}, navigation = {}) {
   close();
   const load = ++state.sequence;
   state.route = name;
+  auditEvent('navigation');
   browserBack?.sync();
   state.move = null;
   state.resize = null;
@@ -526,6 +561,7 @@ async function navigate(name, params = {}, navigation = {}) {
 $('#homeBrand').onclick = () => go('home');
 $('#sheetClose').onclick = close;
 document.addEventListener('keydown', (e) => {
+  if(e.key==='F9'){e.preventDefault();if(!e.repeat)openAudit();return;}
   if (dockShortcut(e,devicePrefs().shortcut)) {
     if (transitioning || document.body.classList.contains('booting') || !$('#boot').hidden || $('#sheet').open ||
         e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return;
@@ -551,6 +587,9 @@ document.addEventListener('keydown', (e) => {
     const first = $('.libraryCard') || $('.libraryPanel button');
     if (first) { e.preventDefault(); first.focus(); }
     return;
+  }
+  if(e.key==='Enter'&&homeRoutes.has(state.route)&&(document.activeElement===document.body||document.activeElement===$('#page')||e.target?.closest?.('.tile'))){
+    e.preventDefault();if(!e.repeat){const tile=e.target?.closest?.('.tile')||$('.tile.active');tile?.click();}return;
   }
   if (state.move && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
     e.preventDefault();
@@ -580,8 +619,10 @@ $('#page').addEventListener('wheel', e => {
 
 window.chrome?.webview?.addEventListener('message', (e) => {
   const d = e.data;
+  if(d?.kind==='download-error')auditEvent('download-error');
+  if(d?.kind==='download-finished')auditEvent('download-finished');
   if(receiveDownload(d))return;
-  if(d?.kind==='launcher-update-available'&&typeof d.version==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(d.version)){notify('SysOne '+d.version+' mavjud. Settings → System orqali yangilang.');return;}
+  if(d?.kind==='launcher-update-available'&&typeof d.version==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(d.version)){notify('SysOne '+d.version+' mavjud.');let offer=document.querySelector('#sysoneUpdateOffer');if(!offer){offer=el('aside',{id:'sysoneUpdateOffer',role:'status',style:'position:fixed;right:20px;top:84px;z-index:80;max-width:320px;padding:14px;background:#17202c;border:1px solid #ffffff30;border-radius:12px'});document.body.append(offer);}offer.replaceChildren(el('p',{},'SysOne '+d.version+' yangilanishi mavjud.'),btn('Update',()=>window.chrome.webview.postMessage({kind:'launcher-update'})),btn('Keyinroq',()=>offer.remove()));return;}
   if(d?.kind==='download-finished'){if(d.account===state.me?.profile?.id){requestInventory();notify('Mahsulot o‘rnatildi.');cue('installed');}return;}
   if (d?.kind === 'installed-inventory') {
     if (d.request !== String(inventoryRequest) || d.account !== state.me?.profile?.id || !Array.isArray(d.ids)) return;
@@ -601,6 +642,8 @@ window.chrome?.webview?.addEventListener('message', (e) => {
     return;
   }
   if (d?.kind === 'product-result') {
+    auditEvent(d.ok?'product-result-ok':'product-result-failed');
+    if(d.action==='open'){clearTimeout(nativeOpenTimer);homeOpening=false;}
     window.__soDownloadPercent=-1;
     if (d.ok && ['install','uninstall','rollback'].includes(d.action)) requestInventory();
     notify(d.ok ? 'Launcher amali yakunlandi.' : d.error);

@@ -1,4 +1,5 @@
 import { glyphs } from '../icons.mjs';
+import {auditEvent,apiAuditKind} from './audit.mjs';
 import {createCatalogCache,isCatalogUnavailable} from './offline-catalog.mjs';
 import {guestPrefs,saveGuestPrefs,applyAccountPrefs} from './settings-prefs.mjs';
 export const $ = (s) => document.querySelector(s);
@@ -216,6 +217,8 @@ export async function api(path, body, options = {}) {
   return result;
 }
 async function requestApi(path, body, options = {}) {
+  const kind=apiAuditKind(path);auditEvent('api-'+kind+'-start');
+  try{
   const r = await fetch('/api/v1/' + path, {
     credentials: 'same-origin',
     cache: 'no-store',
@@ -234,7 +237,8 @@ async function requestApi(path, body, options = {}) {
   if (!r.ok){
     const error=Error(reasons[data.error] || data.error || 'Serverga ulanib bo‘lmadi.');error.status=r.status;throw error;
   }
-  return data;
+  auditEvent('api-'+kind+'-ok');return data;
+  }catch(error){const status=error?.status;auditEvent('api-'+kind+'-'+(Number.isInteger(status)&&status>=100&&status<=599?'http-'+status:'failed'));throw error;}
 }
 export function notify(message) {
   const target = $('#notice');

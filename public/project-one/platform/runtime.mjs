@@ -1,4 +1,5 @@
 import { $, api, state, btn, el, notify, uid } from './ui.mjs';
+import {auditEvent} from './audit.mjs';
 let externalOpening = false;
 export async function openExternalProduct(product) {
   if (externalOpening || document.querySelector('#productRuntime')) throw Error('Avval faol mahsulotni yoping.');
@@ -6,6 +7,7 @@ export async function openExternalProduct(product) {
   let layer, timer, shell, prev, ended = false;
   const account = state.me?.profile?.id;
   function shutdown() {
+    if(!ended&&layer)auditEvent('external-runtime-closed');
     ended = true;
     clearInterval(timer);
     layer?.remove();
@@ -19,13 +21,13 @@ export async function openExternalProduct(product) {
     shell = document.querySelector('.workspace');
     const frame = el('iframe', {title:product, name:'external-' + uid(), referrerPolicy:'no-referrer'});
     frame.setAttribute('allow', "camera 'none'; microphone 'none'; geolocation 'none'; display-capture 'none'");
-    layer = el('section', {id:'productRuntime', ariaLabel:product}, frame, el('div',{class:'runtimeDockTools'},btn('Boshqaruv markazi',()=>document.dispatchEvent(new Event('sysone:control-center'))),btn('Yopish ×',shutdown,{ariaLabel:'Mahsulotni yopish'})));
+    layer = el('section', {id:'productRuntime', ariaLabel:product}, frame, el('div',{class:'runtimeDockTools'},btn('Boshqaruv markazi',()=>document.dispatchEvent(new Event('sysone:control-center'))),btn('Audit (F9)',()=>document.dispatchEvent(new Event('sysone:audit-open'))),btn('Yopish ×',shutdown,{ariaLabel:'Mahsulotni yopish'})));
     const form = el('form', {method:'POST', action:'/api/v1/external/frame', target:frame.name});
     form.hidden = true;
     for (const [name,value] of Object.entries({product,ticket:permit.ticket})) form.append(el('input', {type:'hidden',name,value}));
     shell.inert = true;
     document.body.append(layer,form);
-    try { form.submit(); } finally { form.remove(); }
+    try { form.submit(); auditEvent('external-runtime-opened'); } finally { form.remove(); }
     timer = setInterval(async () => {
       try {
         const check = await api('external/status', {product});
@@ -66,6 +68,7 @@ export async function openWebProduct(product) {
     send({ type: toolbar.hidden ? 'resume' : 'overlay' });
   }
   function shutdown() {
+    if(layer.isConnected)auditEvent('web-runtime-closed');
     clearInterval(life);
     channel.port1.close();
     layer.remove();
@@ -73,6 +76,7 @@ export async function openWebProduct(product) {
   }
   toolbar.append(
     btn('Boshqaruv markazi',()=>document.dispatchEvent(new Event('sysone:control-center'))),
+    btn('Audit (F9)',()=>document.dispatchEvent(new Event('sysone:audit-open'))),
     btn('Mahsulotga qaytish', toggle),
     btn('Mahsulotni yopish', shutdown),
   );
@@ -136,6 +140,7 @@ export async function openWebProduct(product) {
     '?ticket=' +
     encodeURIComponent(permit.token);
   document.body.append(layer);
+  auditEvent('web-runtime-opened');
   life = setInterval(async () => {
     try {
       const e = await api('packages/' + product);

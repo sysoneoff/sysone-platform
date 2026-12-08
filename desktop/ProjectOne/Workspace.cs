@@ -420,6 +420,7 @@ namespace SysOne.ProjectOne
                 productBar.Controls.Add(button);
             };
             add("Qaytish", ToggleProductBar);
+            add("Audit (F9)", OpenAuditWindow);
             if (native != null)
             {
                 add("Saqlash", SaveNative);
@@ -653,6 +654,7 @@ namespace SysOne.ProjectOne
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)
         {
+            if(keys==Keys.F9){OpenAuditWindow();return true;}
             if(tray!=null&&keys==(Keys.Control|Keys.Shift|Keys.M)){HideDesktop();return true;}
             if (productPanel != null && keys == (Keys.Control | Keys.K))
             {

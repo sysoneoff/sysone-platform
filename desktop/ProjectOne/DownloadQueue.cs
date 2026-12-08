@@ -150,6 +150,7 @@ namespace SysOne.ProjectOne
                     try{if(await QueueAccount()!=queueAccount){StopQueue("paused");break;}}
                     catch{StopQueue("paused");break;}
                     if(job.state!="queued")continue;
+                    RecordDesktopEvent("download-start");
                     activeJob=job;queueCancel=new CancellationTokenSource();
                     job.state="running";job.phase="authorize";job.error=null;job.done=0;job.total=0;job.speed=0;job.reused=0;job.deltaPlanned=false;job.StopState=null;
                     job.NetworkBytes=job.SampleBytes=0;job.SampleTime=DateTime.UtcNow;nextAccountCheck=DateTime.UtcNow.AddSeconds(15);
@@ -160,6 +161,7 @@ namespace SysOne.ProjectOne
                     }catch(OperationCanceledException){job.state=job.StopState??"paused";job.phase="stopped";}
                     catch(Exception error){job.state=queueCancel.IsCancellationRequested?(job.StopState??"paused"):"failed";job.error=job.state=="failed"?error.Message:null;}
                     finally{
+                        RecordDesktopEvent("download-"+job.state);
                         queueTimer.Stop();job.speed=0;job.updated=DateTime.UtcNow.ToString("o");
                         queueCancel.Dispose();queueCancel=null;activeJob=null;SaveQueue();PublishQueue();
                         if(job.state=="completed"){QueueMessage(new {kind="download-finished",account=queueAccount,product=job.product});NotifyDesktopDownload();}
