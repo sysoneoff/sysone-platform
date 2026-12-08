@@ -31,3 +31,16 @@ test('Single spotlight does not append a literal null and desktop filters stay c
  assert.match(c,/#page \.storeObsidian \.storeFilters > :is\(select,button\)\{width:auto;flex:0 1 auto;min-width:0;max-width:100%\}/);
  assert.match(c,/#page \.storeObsidian \.storeFilters > select\{flex:1 1 130px;min-width:0\}/);
 });
+
+test('Store visual refinement keeps artwork separate, compact controls and motion gates',()=>{
+ const s=read('store.mjs'),c=read('platform.css');
+ assert.ok(s.includes("revealStore(heroBody,220)"));assert.ok(s.includes("revealStore(grid,180)"));
+ assert.ok(s.includes("motionReduced()||document.body.dataset.quality==='eco'"));
+ assert.ok(s.includes("storeAnimations.get(node)?.cancel()"));
+ assert.ok(s.includes("runtimeBadge(p.runtime)"));
+ const layer=c.slice(c.indexOf('/* UI-005 — Store and Library artwork:'));
+ assert.ok(layer.includes('grid-template-areas:"copy art"'));assert.ok(layer.includes('object-fit:contain'));
+ assert.ok(layer.includes('border-radius:var(--product-card-radius)!important'));
+ assert.ok(layer.includes('body:is(.reduced,[data-quality=eco])'));
+ assert.ok(layer.includes('max-width:650px'));
+});

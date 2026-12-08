@@ -4,6 +4,7 @@ import {sanitizeInstalledPackages,productUpdate} from './product-update.mjs';
 import {launcherDownloadButton,launcherDownloadPanel,webDownloadVisible} from './launcher-download.mjs';
 import {receiveDownload} from './downloads.mjs';
 import {readMedia} from './product-media.mjs';
+import {runtimeBadge,productKinds} from './store.mjs';
 import {
   $,
   state,
@@ -277,7 +278,7 @@ function home(main, filter = 'home', previousKey = null) {
 function selectedRailKey() {
   return $('#page .consoleRow .tile.active')?.dataset.railKey || null;
 }
-function renderLibrary(main) {
+function renderLibrary(main, preferredKey = null) {
   const panel = el('section',{class:'libraryPanel',ariaLabel:tr('library')});
   const account = state.me?.profile?.id;
   const owned = account ? state.lib : [];
@@ -290,7 +291,21 @@ function renderLibrary(main) {
       account ? 'Do‘kondan olingan mahsulotlaringiz shu yerda ko‘rinadi.' : 'Shaxsiy mahsulotlaringizni ko‘rish uchun hisobga kiring.'),
       btn(account ? tr('store') : tr('signin'),()=>go(account ? 'store' : 'signin'),{class:'primary'}));
   } else {
-    const grid = el('div',{class:'libraryGrid'});
+    const grid = el('div',{class:'libraryGrid',role:'group',ariaLabel:'Kutubxona mahsulotlari'});
+    const title=el('h3',{class:'libraryPreviewTitle'}),meta=el('div',{class:'libraryPreviewMeta'}),description=el('p',{class:'libraryPreviewDescription'});
+    const preview=el('section',{class:'libraryPreview',ariaLabel:'Tanlangan mahsulot'},el('span',{class:'storeKicker'},'TANLANGAN MAHSULOT'),title,meta,description);
+    const cards=[],entries=[];
+    let selected=null;
+    const open=btn(['Mahsulotni ko‘rish',glyph('right')],()=>selected&&detail(selected,go),{class:'primary libraryPreviewAction'});
+    preview.append(open);
+    function selectProduct(i){
+      const entry=entries[i];if(!entry)return;
+      selected=entry.p;
+      cards.forEach((card,j)=>card.setAttribute('aria-pressed',String(i===j)));
+      title.textContent=entry.p.name;
+      meta.replaceChildren(el('span',{},productKinds[entry.p.kind]||entry.p.kind),runtimeBadge(entry.p.runtime),el('span',{class:'libraryStatus','data-status':entry.update?'update':entry.status},entry.badge));
+      description.textContent=entry.p.about||'';description.hidden=!description.textContent;
+    }
     for (const p of owned) {
       const status = libraryStatus(p,ids,Boolean(window.chrome?.webview));
       const update=status==='installed'&&inventory.account===account&&productUpdate(p,inventory.packages[p.product]);
@@ -299,11 +314,16 @@ function renderLibrary(main) {
       const cover = readMedia(p).cover || readMedia(p).icon || asset(state.edition?.products.find(x=>x.id===p.product)?.cover);
       if (cover) {
         art.classList.add('hasCover');
-        art.style.backgroundImage = 'linear-gradient(0deg,#06101c90,transparent 65%),url("' + cover + '")';
+        art.style.backgroundImage = 'url("' + cover + '")';
       }
-      grid.append(btn([art,el('strong',{},p.name),el('small',{class:'libraryStatus', 'data-status':update?'update':status},badge)],()=>detail(p,go),{class:'libraryCard',ariaLabel:p.name + ' · ' + badge,'data-product-key':p.product}));
+      const i=entries.length;entries.push({p,status,update,badge});
+      const card=btn([art,el('strong',{},p.name),runtimeBadge(p.runtime),el('small',{class:'libraryStatus','data-status':update?'update':status},badge)],()=>{selectProduct(i);},{class:'libraryCard',ariaLabel:p.name+' · '+badge,'aria-pressed':'false','data-product-key':p.product,title:p.name});
+      card.addEventListener('focus',()=>selectProduct(i));
+      card.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();detail(p,go);}});
+      cards.push(card);grid.append(card);
     }
-    panel.append(grid);
+    panel.append(el('div',{class:'libraryCollection'},grid,preview));
+    selectProduct(Math.max(0,owned.findIndex(p=>p.product===preferredKey)));
   }
   main.append(panel);
 }
@@ -339,9 +359,10 @@ function redrawConsole() {
   if (!isConsoleRoute(state.route)) return;
   const main = $('#page'), key = selectedRailKey(), scroll = main.scrollTop;
   const focused = document.activeElement?.dataset.productKey;
+  const selectedLibrary=main.querySelector('.libraryCard[aria-pressed="true"]')?.dataset.productKey;
   state.move = state.resize = null;
   main.replaceChildren();
-  if (state.route === 'library') renderLibrary(main);
+  if (state.route === 'library') renderLibrary(main,selectedLibrary);
   else home(main,state.route,key);
   main.scrollTop = scroll;
   if (focused) [...main.querySelectorAll('.libraryCard')].find(n=>n.dataset.productKey===focused)?.focus({preventScroll:true});
@@ -504,7 +525,7 @@ document.addEventListener('keydown', (e) => {
     const cards = [...document.querySelectorAll('.libraryCard')];
     const i = cards.indexOf(document.activeElement);
     if (i >= 0) {
-      const cols = Math.max(1,Math.round(cards[0].parentElement.clientWidth / (cards[0].offsetWidth + 12)));
+      const cols = Math.max(1,cards.filter(card=>card.offsetTop===cards[0].offsetTop).length);
       const step = {ArrowLeft:-1,ArrowRight:1,ArrowUp:-cols,ArrowDown:cols}[e.key];
       if (e.key==='ArrowUp' && i<cols) $('#navigation [aria-current="page"]')?.focus({preventScroll:true});
       else cards[Math.max(0,Math.min(cards.length-1,i+step))]?.focus();

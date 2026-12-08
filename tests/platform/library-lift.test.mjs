@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runtimeIcons} from '../../public/project-one/platform/store.mjs';
 import { isConsoleRoute, railLift, libraryStatus } from '../../public/project-one/platform/scene.mjs';
 test('Home and Library share the console rail while other pages do not',()=>{
   for(const route of ['home','apps','games','library']) assert.equal(isConsoleRoute(route),true);
@@ -16,4 +18,14 @@ test('Library distinguishes owned web, installed and uninstalled native products
   assert.equal(libraryStatus(p,[],true),'not-installed');
   assert.equal(libraryStatus({...p,runtime:'external/web'},[],false),'web');
   assert.equal(libraryStatus({...p,installable:0},[],true),'unavailable');
+});
+
+test('Library selection uses owned product, real status, keyboard and responsive columns',()=>{
+ const a=readFileSync(new URL('../../public/project-one/platform/app.mjs',import.meta.url),'utf8');
+ assert.ok(a.includes('const owned = account ? state.lib : []'));
+ assert.ok(a.includes('libraryStatus(p,ids,Boolean(window.chrome?.webview))'));
+ assert.ok(a.includes("cards.forEach((card,j)=>card.setAttribute('aria-pressed',String(i===j)))"));
+ assert.ok(a.includes('()=>selected&&detail(selected,go)'));
+ assert.ok(a.includes('cards.filter(card=>card.offsetTop===cards[0].offsetTop).length'));
+ assert.deepEqual(runtimeIcons('web/1'),['pc','browser']);assert.deepEqual(runtimeIcons('windows.exe/1'),['pc']);assert.deepEqual(runtimeIcons('external/web'),['browser']);assert.deepEqual(runtimeIcons('unknown'),[]);
 });
