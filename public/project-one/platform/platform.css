@@ -2062,39 +2062,6 @@ body:not(.contrast) #shellBack[hidden]{display:none!important}
  body[data-section-screen="true"] #page.windowsDownloadPage>.pane{height:auto;min-height:100%}
 }
 
-/* Download CTA — the only glass surface on this page. */
-@media (forced-colors:none){
- body:not(.contrast) #page.windowsDownloadPage .downloadCentered .launcherReleaseActions>a.launcherDownloadLink{
-  box-sizing:border-box;padding:10px 22px;min-height:48px;
-  background:linear-gradient(150deg,rgba(255,255,255,.11),rgba(255,255,255,.045))!important;
-  border:1px solid #ffffff30!important;border-radius:12px!important;
-  box-shadow:inset 0 1px 0 #ffffff14,0 5px 18px #0002!important;
-  color:var(--ink)!important;text-decoration:none!important;
-  transition:background-color 140ms,border-color 140ms;
- }
- body:not(.contrast) #page.windowsDownloadPage .downloadCentered .launcherReleaseActions>a.launcherDownloadLink:hover{
-  background-color:#ffffff0d!important;border-color:#ffffff60!important;color:var(--ink)!important;
- }
- body:not(.contrast) #page.windowsDownloadPage .downloadCentered .launcherReleaseActions>a.launcherDownloadLink:active{
-  box-shadow:inset 0 2px 5px #0004!important;
- }
- @supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
-  body:not(.contrast):not([data-quality=eco]) #page.windowsDownloadPage .downloadCentered .launcherReleaseActions>a.launcherDownloadLink{
-   backdrop-filter:blur(min(var(--glass-blur,8px),12px));
-   -webkit-backdrop-filter:blur(min(var(--glass-blur,8px),12px));
-  }
- }
- body:not(.contrast)[data-quality=eco] #page.windowsDownloadPage .downloadCentered .launcherReleaseActions>a.launcherDownloadLink{
-  background:#242830!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;
- }
- @media(prefers-reduced-transparency:reduce){
-  body:not(.contrast) #page.windowsDownloadPage .downloadCentered .launcherReleaseActions>a.launcherDownloadLink{
-   background:#242830!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;
-  }
- }
-}
-
-
 /* UI-005 — Store and Library artwork: scoped exceptions to OPEN surface reset. */
 :root{--product-card-radius:12px}
 #page :is(.storeShell,.storeProductPage){gap:clamp(16px,2vw,24px)}
@@ -2179,5 +2146,43 @@ body:not(.contrast) #shellBack[hidden]{display:none!important}
  #page .libraryCard[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px}
  #page .libraryPreview{border:1px solid CanvasText}
 }
-@media(prefers-reduced-motion:reduce){body:not([data-motion-mode="full"]) #page :is(.storeCard,.libraryCard,.storeCategories button,.storeFilters button,.storeSpotlightNav button){transition:none!important}}
+@media(prefers-reduced-motion:reduce){
+ body:not([data-motion-mode="full"]) #page .storeCard,
+ body:not([data-motion-mode="full"]) #page .libraryCard,
+ body:not([data-motion-mode="full"]) #page .storeCategories button,
+ body:not([data-motion-mode="full"]) #page .storeFilters button,
+ body:not([data-motion-mode="full"]) #page .storeSpotlightNav button{transition:none!important}
+}
 body:is(.reduced,[data-quality=eco]) #page :is(.storeCard,.libraryCard,.storeCategories button,.storeFilters button,.storeSpotlightNav button){transition:none!important}
+
+/* Download CTA — the only glass surface on this page. */
+@media (forced-colors:none){
+ body:not(.contrast) #page.windowsDownloadPage .downloadCentered .launcherReleaseActions>a.launcherDownloadLink{
+  box-sizing:border-box;padding:10px 22px;min-height:48px;
+  background:linear-gradient(150deg,rgba(255,255,255,.11),rgba(255,255,255,.045))!important;
+  border:1px solid #ffffff30!important;border-radius:12px!important;
+  box-shadow:inset 0 1px 0 #ffffff14,0 5px 18px #0002!important;
+  color:var(--ink)!important;text-decoration:none!important;
+  transition:background-color 140ms,border-color 140ms;
+ }
+ body:not(.contrast) #page.windowsDownloadPage .downloadCentered .launcherReleaseActions>a.launcherDownloadLink:hover{
+  background-color:#ffffff0d!important;border-color:#ffffff60!important;color:var(--ink)!important;
+ }
+ body:not(.contrast) #page.windowsDownloadPage .downloadCentered .launcherReleaseActions>a.launcherDownloadLink:active{
+  box-shadow:inset 0 2px 5px #0004!important;
+ }
+ @supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
+  body:not(.contrast):not([data-quality=eco]) #page.windowsDownloadPage .downloadCentered .launcherReleaseActions>a.launcherDownloadLink{
+   backdrop-filter:blur(min(var(--glass-blur,8px),12px));
+   -webkit-backdrop-filter:blur(min(var(--glass-blur,8px),12px));
+  }
+ }
+ body:not(.contrast)[data-quality=eco] #page.windowsDownloadPage .downloadCentered .launcherReleaseActions>a.launcherDownloadLink{
+  background:#242830!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;
+ }
+ @media(prefers-reduced-transparency:reduce){
+  body:not(.contrast) #page.windowsDownloadPage .downloadCentered .launcherReleaseActions>a.launcherDownloadLink{
+   background:#242830!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;
+  }
+ }
+}
