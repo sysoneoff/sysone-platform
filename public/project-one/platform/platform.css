@@ -1965,6 +1965,48 @@ body:not(.contrast) .storeObsidian .storeLibraryLink:hover{background:#ffffff18}
 }
 
 
+/* Owner Studio V2 — isolated, opaque in Eco; global OPEN surfaces unchanged. */
+#page.ownerV2Page{padding:clamp(12px,2vw,28px);max-width:none}
+#page.ownerV2Page>.pane{max-width:none;width:100%;padding:0;margin:0}
+.ownerV2{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;width:100%;max-width:1600px;margin:auto;align-items:start}
+.ownerV2Side{position:sticky;top:0;min-width:0;display:grid;gap:16px;max-height:calc(100dvh - 112px);overflow:auto;scrollbar-width:thin}
+.ownerV2Brand{padding:12px;display:grid;gap:4px;letter-spacing:.12em}
+.ownerV2Brand strong{font-size:18px}.ownerV2Brand small{font-size:10px;color:var(--muted)}
+.ownerV2Rail{display:grid;gap:3px}
+#page .ownerV2Rail .ownerV2Nav{display:flex;align-items:center;justify-content:flex-start;gap:10px;text-align:left;width:100%;min-height:38px;padding:7px 12px;font-size:13px;border-radius:9px}
+.ownerV2Nav .glyph,.ownerV2Account .glyph{width:20px;height:20px;flex:none}
+.ownerV2Body{min-width:0;display:grid;gap:20px;align-content:start}
+.ownerV2Top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:10px}
+.ownerV2Top h1{font-size:clamp(24px,3vw,38px);font-weight:600;letter-spacing:-.035em;margin:4px 0}
+.ownerV2Account{display:flex;align-items:center;gap:8px;max-width:100%;overflow-wrap:anywhere;font-size:13px}
+.ownerV2 .ownerDashboard{margin:0;max-width:none;gap:12px}
+.ownerV2 .ownerMetricSections{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
+.ownerV2 .ownerModuleGrid{grid-template-columns:1fr;gap:12px}
+.ownerV2 .ownerMetricGrid{gap:8px}
+.ownerV2 .ownerMetric{padding:10px;gap:4px}
+.ownerV2 .ownerMetric strong{font-size:clamp(18px,2vw,26px)}
+.ownerV2 .ownerModuleActions{display:flex;flex-wrap:wrap;gap:8px}
+#page .ownerV2 .ownerModuleActions>button{width:fit-content;max-width:100%;min-height:36px;text-align:left}
+.ownerV2 .sectionArticle .item{min-height:42px;padding:8px 0}
+.ownerV2Search{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ownerV2Search input{flex:1;min-width:140px;max-width:420px}
+@media(forced-colors:none){
+ body:not(.contrast) #page .ownerV2Rail .ownerV2Nav{background:transparent!important;border:1px solid transparent!important;text-decoration:none!important}
+ body:not(.contrast) #page .ownerV2Rail .ownerV2Nav[aria-current=page]{background:#ffffff15!important;border-color:#ffffff20!important}
+ body:not(.contrast) #page .ownerV2Rail .ownerV2Nav:hover{background:#ffffff0c!important}
+ body:not(.contrast) .ownerV2Side{background:#141518c9;border-radius:12px;padding:8px}
+ body:not(.contrast) .ownerV2 .ownerMetricGroup{padding:14px;background:#141518!important;border:1px solid #ffffff12!important;border-radius:10px!important}
+ body[data-quality=eco] .ownerV2Side{background:#141518;backdrop-filter:none!important}
+}
+@media(max-width:1000px){.ownerV2{grid-template-columns:180px minmax(0,1fr);gap:16px}}
+@media(max-width:720px){.ownerV2{grid-template-columns:1fr;gap:12px}.ownerV2Side{position:static;max-height:none;overflow:visible}.ownerV2Brand{padding:4px 8px}.ownerV2Rail{display:flex;overflow-x:auto;gap:4px}.ownerV2Rail .ownerV2Nav{flex:none;width:auto!important;white-space:nowrap}.ownerV2Top{padding:0}.ownerV2Body{gap:12px}}
+
+/* Nested editors adapt to the available studio content width, not screen width. */
+.ownerV2Body{container-type:inline-size}
+@container(max-width:780px){.ownerV2Body .ownerStudioGrid,.ownerV2Body .publisherWorkspace{grid-template-columns:minmax(0,1fr)}.ownerV2Body .ownerStudioRail{position:static;display:flex;overflow-x:auto}.ownerV2Body .ownerStudioTab{flex:none}.ownerV2Body .publisherRail{position:static}.ownerV2Body .publisherEntries{max-height:220px}}
+body[data-section-screen="true"] #page.ownerV2Page{padding:clamp(12px,2vw,28px)}
+.ownerV2 .ownerDashboardHead:has(+[role=status]:empty){min-height:0}
+
 /* Download Center — single-screen centered composition, no inherited columns. */
 body[data-section-screen="true"] #page.windowsDownloadPage{
  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);
@@ -2049,45 +2091,3 @@ body:not(.contrast) #shellBack[hidden]{display:none!important}
   }
  }
 }
-
-/* Owner Studio V2 — isolated, opaque in Eco; global OPEN surfaces unchanged. */
-#page.ownerV2Page{padding:clamp(12px,2vw,28px);max-width:none}
-#page.ownerV2Page>.pane{max-width:none;width:100%;padding:0;margin:0}
-.ownerV2{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;width:100%;max-width:1600px;margin:auto;align-items:start}
-.ownerV2Side{position:sticky;top:0;min-width:0;display:grid;gap:16px;max-height:calc(100dvh - 112px);overflow:auto;scrollbar-width:thin}
-.ownerV2Brand{padding:12px;display:grid;gap:4px;letter-spacing:.12em}
-.ownerV2Brand strong{font-size:18px}.ownerV2Brand small{font-size:10px;color:var(--muted)}
-.ownerV2Rail{display:grid;gap:3px}
-#page .ownerV2Rail .ownerV2Nav{display:flex;align-items:center;justify-content:flex-start;gap:10px;text-align:left;width:100%;min-height:38px;padding:7px 12px;font-size:13px;border-radius:9px}
-.ownerV2Nav .glyph,.ownerV2Account .glyph{width:20px;height:20px;flex:none}
-.ownerV2Body{min-width:0;display:grid;gap:20px;align-content:start}
-.ownerV2Top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:10px}
-.ownerV2Top h1{font-size:clamp(24px,3vw,38px);font-weight:600;letter-spacing:-.035em;margin:4px 0}
-.ownerV2Account{display:flex;align-items:center;gap:8px;max-width:100%;overflow-wrap:anywhere;font-size:13px}
-.ownerV2 .ownerDashboard{margin:0;max-width:none;gap:12px}
-.ownerV2 .ownerMetricSections{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
-.ownerV2 .ownerModuleGrid{grid-template-columns:1fr;gap:12px}
-.ownerV2 .ownerMetricGrid{gap:8px}
-.ownerV2 .ownerMetric{padding:10px;gap:4px}
-.ownerV2 .ownerMetric strong{font-size:clamp(18px,2vw,26px)}
-.ownerV2 .ownerModuleActions{display:flex;flex-wrap:wrap;gap:8px}
-#page .ownerV2 .ownerModuleActions>button{width:fit-content;max-width:100%;min-height:36px;text-align:left}
-.ownerV2 .sectionArticle .item{min-height:42px;padding:8px 0}
-.ownerV2Search{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.ownerV2Search input{flex:1;min-width:140px;max-width:420px}
-@media(forced-colors:none){
- body:not(.contrast) #page .ownerV2Rail .ownerV2Nav{background:transparent!important;border:1px solid transparent!important;text-decoration:none!important}
- body:not(.contrast) #page .ownerV2Rail .ownerV2Nav[aria-current=page]{background:#ffffff15!important;border-color:#ffffff20!important}
- body:not(.contrast) #page .ownerV2Rail .ownerV2Nav:hover{background:#ffffff0c!important}
- body:not(.contrast) .ownerV2Side{background:#141518c9;border-radius:12px;padding:8px}
- body:not(.contrast) .ownerV2 .ownerMetricGroup{padding:14px;background:#141518!important;border:1px solid #ffffff12!important;border-radius:10px!important}
- body[data-quality=eco] .ownerV2Side{background:#141518;backdrop-filter:none!important}
-}
-@media(max-width:1000px){.ownerV2{grid-template-columns:180px minmax(0,1fr);gap:16px}}
-@media(max-width:720px){.ownerV2{grid-template-columns:1fr;gap:12px}.ownerV2Side{position:static;max-height:none;overflow:visible}.ownerV2Brand{padding:4px 8px}.ownerV2Rail{display:flex;overflow-x:auto;gap:4px}.ownerV2Rail .ownerV2Nav{flex:none;width:auto!important;white-space:nowrap}.ownerV2Top{padding:0}.ownerV2Body{gap:12px}}
-
-/* Nested editors adapt to the available studio content width, not screen width. */
-.ownerV2Body{container-type:inline-size}
-@container(max-width:780px){.ownerV2Body .ownerStudioGrid,.ownerV2Body .publisherWorkspace{grid-template-columns:minmax(0,1fr)}.ownerV2Body .ownerStudioRail{position:static;display:flex;overflow-x:auto}.ownerV2Body .ownerStudioTab{flex:none}.ownerV2Body .publisherRail{position:static}.ownerV2Body .publisherEntries{max-height:220px}}
-body[data-section-screen="true"] #page.ownerV2Page{padding:clamp(12px,2vw,28px)}
-.ownerV2 .ownerDashboardHead:has(+[role=status]:empty){min-height:0}
