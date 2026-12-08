@@ -245,26 +245,54 @@ async function catalogEditor(go) {
 }
 async function multiplayerEditor(go) {
   const {items}=await api('owner/multiplayer');
-  return el('section',{class:'sectionArticle'},el('h2',{},'O‘yin rejimlari · Singleplayer / Multiplayer'),el('p',{class:'muted'},'Singleplayer — standart rejim, EOS yoki lobby kerak emas. Multiplayer uchun alohida konfiguratsiya yaratiladi; haqiqiy tarmoq ulanishi hali tasdiqlanmagan. Maxfiy client secret kiritmang.'),
+  const modes=[['singleplayer','Singleplayer'],['multiplayer','Multiplayer'],['both','Both']];
+  const types=[['sysone','SysOne'],['external','Tashqi developer']];
+  const providers=[['none','None'],['eos','Epic Online Services'],['custom','Custom']];
+  const label=(choices,k)=>choices.find(x=>x[0]===k)?.[1]||k;
+  return el('section',{class:'sectionArticle'},el('h2',{},'O‘yin integratsiyalari'),el('p',{class:'muted'},'Har bir o‘yin mustaqil developer va multiplayer konfiguratsiyasiga ega. Singleplayer uchun EOS kerak emas. EOS va Custom tarmoq kodi o‘yin buildida ishlaydi; bu yerda faqat konfiguratsiya saqlanadi. Parol yoki maxfiy kalit kiritmang.'),
     el('a',{class:'link',href:'https://dev.epicgames.com/portal/',target:'_blank',rel:'noopener noreferrer'},'Epic Developer Portal'),
-    items.length ? list(...items.map(g=>item(g.name,g.configuration ? (g.configuration.enabled ? 'Multiplayer · sozlangan, transport tekshirilmagan' : 'Multiplayer · vaqtincha o‘chirilgan') : 'Singleplayer · multiplayer SDK talab qilinmaydi',[
-      btn(g.configuration?'Multiplayer sozlamalari':'Multiplayer qo‘shish',()=>{
-        const c=g.configuration||{};
-        sheet(g.name,form([
+    items.length?list(...items.map(g=>{
+      const c=g.integration||g.configuration||{},provider=c.provider||'none';
+      const description=[label(modes,g.mode),g.integration?c.developerName:'Developer hali tasdiqlanmagan',label(providers,provider),provider==='none'?'SDK talab qilinmaydi':c.enabled?'Sozlangan · transport tasdiqlanmagan':'Multiplayer o‘chirilgan'].join(' · ');
+      return item(g.name,description,[btn('Integratsiya sozlamalari',()=>{
+        const editor=form([
+          ['developerType','Developer turi','select',c.developerType||'sysone',types],
+          ['developerName','Developer nomi','text',c.developerName||'SysOne'],
+          ['mode','O‘yin rejimi','select',g.mode,modes],
+          ['provider','Multiplayer provider','select',provider,providers],
+          ['eosOwnership','EOS tashkiloti egasi','select',c.eosOwnership||'sysone',types],
           ['eosProductId','EOS Product ID','text',c.eosProductId||''],
           ['sandboxId','Sandbox ID','text',c.sandboxId||''],
           ['deploymentId','Deployment ID','text',c.deploymentId||''],
           ['clientId','Restricted game Client ID','text',c.clientId||''],
           ['protocol','Multiplayer protokol versiyasi','text',c.protocol||'1'],
           ['maxPlayers','O‘yinchilar soni','number',c.maxPlayers||6],
-          ['enabled','SDK konfiguratsiyasini berish','checkbox',c.enabled||false]
+          ['enabled','Multiplayer konfiguratsiyasi faol','checkbox',!!c.enabled]
         ],'Saqlash',async v=>{
-          await api('owner/multiplayer',{...v,product:g.product,base:c.revision||0});
-          notify('EOS konfiguratsiyasi saqlandi. Ulanish hali tasdiqlanmagan.');
+          const payload={product:g.product,base:g.integration?.revision||0,legacyBase:g.legacyRevision||0,developerType:v.developerType,developerName:v.developerType==='sysone'?'SysOne':v.developerName,mode:v.mode,provider:v.mode==='singleplayer'?'none':v.provider,enabled:v.mode==='singleplayer'?false:v.enabled};
+          if(payload.provider!=='none')Object.assign(payload,{protocol:v.protocol,maxPlayers:v.maxPlayers});
+          if(payload.provider==='eos')for(const k of ['eosOwnership','eosProductId','sandboxId','deploymentId','clientId'])payload[k]=v[k];
+          await api('owner/game-integration',payload);
+          notify('Integratsiya saqlandi. O‘yin buildi va real multiplayer alohida tekshiriladi.');
           await go('owner',{section:'multiplayer'});
-        }));
-      })
-    ]))) : empty('O‘yinlar mavjud emas','Avval GAME turidagi mahsulotni katalogda nashr qiling.'));
+        });
+        const input=k=>editor.querySelector('[name="'+k+'"]');
+        function sync(){
+          const solo=input('mode').value==='singleplayer',p=input('provider');
+          if(solo)p.value='none';else if(p.value==='none')p.value='eos';
+          p.disabled=solo;
+          const eos=p.value==='eos'&&!solo;
+          for(const k of ['eosOwnership','eosProductId','sandboxId','deploymentId','clientId','protocol','maxPlayers','enabled']){
+            const n=input(k),show=['protocol','maxPlayers','enabled'].includes(k)?!solo:eos;
+            n.closest('label').hidden=!show;n.disabled=!show;n.required=show&&n.type!=='checkbox';
+          }
+          const name=input('developerName');name.readOnly=input('developerType').value==='sysone';
+          if(name.readOnly)name.value='SysOne';
+        }
+        for(const k of ['developerType','mode','provider'])input(k).addEventListener('change',sync);
+        sync();sheet(g.name,editor);
+      })]);
+    })):empty('O‘yinlar mavjud emas','Avval GAME turidagi mahsulotni katalogda nashr qiling.'));
 }
 
 const adminScopes={
@@ -411,7 +439,7 @@ async function ownerContent(go, params = {}) {
       btn('Distribution Server Manager', () => go('owner',{section:'distribution'})),
       btn('Achievement Manager', () => go('owner',{section:'achievements'})),
       btn('Ichki paketlar · Moslik vositasi', () => go('owner',{section:'legacy-catalog'})),
-      btn('O‘yin rejimlari · Singleplayer / Multiplayer', () => go('owner',{section:'multiplayer'})),
+      btn('O‘yin integratsiyalari · EOS / Custom', () => go('owner',{section:'multiplayer'})),
 
     );
   group('catalog','Mahsulotlar','Katalog, tarqatish va multiplayer.');

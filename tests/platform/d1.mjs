@@ -41,6 +41,7 @@ try {
     'database/migrations/project_one_external.sql',
     'database/migrations/project_one_multiplayer.sql',
     'database/migrations/project_one_game_lobbies.sql',
+    'database/migrations/project_one_game_integrations.sql',
   ]) {
     const lines = (await readFile(f, 'utf8'))
       .replace(/^--.*$/gm, '')

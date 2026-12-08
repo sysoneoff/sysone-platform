@@ -1,6 +1,6 @@
 import {asUser,owned,family,guard,sql,id,uuid,limit,fail,active} from './common.mjs';
 const login=(c)=>guard("EXISTS(SELECT 1 FROM sessions WHERE id=? AND user_id=? AND datetime(expires_at)>datetime('now'))",c.user.session,c.user.id);
-const current=(p,config,edition)=>guard("EXISTS(SELECT 1 FROM so_multiplayer_products m JOIN so_catalog g ON g.product=m.product WHERE m.product=? AND m.enabled=1 AND m.revision=? AND g.revision=? AND g.kind='GAME')",p,config,edition);
+const current=(p,config,edition)=>guard("EXISTS(SELECT 1 FROM so_multiplayer_products m JOIN so_catalog g ON g.product=m.product WHERE m.product=? AND NOT EXISTS(SELECT 1 FROM so_game_integrations i WHERE i.product=m.product) AND m.enabled=1 AND m.revision=? AND g.revision=? AND g.kind='GAME')",p,config,edition);
 const liveHost="EXISTS(SELECT 1 FROM sessions s WHERE s.id=l.host_session AND datetime(s.expires_at)>datetime('now'))";
 const eligible="EXISTS(SELECT 1 FROM sessions s WHERE s.id=n.session_id AND s.user_id=n.user_id AND datetime(s.expires_at)>datetime('now')) AND EXISTS(SELECT 1 FROM entitlements e WHERE e.user_id=n.user_id AND e.product_id=l.product AND "+active+") AND (NOT EXISTS(SELECT 1 FROM so_children WHERE user_id=n.user_id) OR EXISTS(SELECT 1 FROM so_approvals WHERE child=n.user_id AND product=l.product AND purpose='launch' AND amount=0 AND state='approved' AND expires>unixepoch()))";
 export async function gameLobbies(c){
@@ -13,7 +13,7 @@ export async function gameLobbies(c){
  if(Object.keys(b).some(k=>!allowed.includes(k)))fail(400,'invalid_lobby_request');
  await limit(db,'game-lobby:'+u,30,60);
  if(action==='create'){
-  const p=id(b.product),row=await db.first("SELECT m.revision,m.max_players,g.revision AS edition FROM so_multiplayer_products m JOIN so_catalog g ON g.product=m.product WHERE m.product=? AND m.enabled=1 AND g.kind='GAME'",p);
+  const p=id(b.product),row=await db.first("SELECT m.revision,m.max_players,g.revision AS edition FROM so_multiplayer_products m JOIN so_catalog g ON g.product=m.product WHERE m.product=? AND NOT EXISTS(SELECT 1 FROM so_game_integrations i WHERE i.product=m.product) AND m.enabled=1 AND g.kind='GAME'",p);
   if(!row)fail(404,'multiplayer_not_configured');
   const l=uuid();
   await db.batch([login(c),owned(u,p),family(u,p,'launch',0),current(p,row.revision,row.edition),

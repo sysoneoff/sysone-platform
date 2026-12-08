@@ -26,3 +26,6 @@ https://onlineservices.epicgames.com/licensing
 
 ## V20.1 coordination increment
 See ../../docs/platform/V20.1-GAME-ARCHITECTURE.md for the optional product-scoped lobby API. No native SDK bridge or EOS data transport yet. Singleplayer games do not call multiplayer APIs.
+
+## V20.4 architecture decision
+The universal multiplayer adapter plan above is superseded. Each first-party or external game owns its independently built EOS or custom SDK integration, lobby, matchmaking and gameplay transport. SysOne Runtime SDK remains common for launcher identity and license context only. No Epic credentials are transferred to SysOne. See docs/platform/V20.1-GAME-ARCHITECTURE.md for the explicit integration registry and compatibility rules.
