@@ -15,3 +15,30 @@ The 1.0.5 draft uploaded before Owner Studio V2 is retained as historical eviden
 
 ## V18.1 checkout integrity correction
 Windows QA run 47993994184 stopped during shell verification because Git checkout converted text shell files to CRLF. Pin LF for hashed text assets in repository .gitattributes, preserving binary bytes. Continue to hash raw files and retain the committed hash diff gate. Do not bypass checks or regenerate an alternative platform-specific manifest. A new CI run and physical acceptance are mandatory before any draft replacement.
+
+## V19.2 — Release readiness record (2026-12-08, operator logs)
+Status: **HOLD — physical acceptance and real product integration pending.** This record supersedes older candidate references above, not the publication gates.
+
+| Component | Evidence | Status |
+| --- | --- | --- |
+| Windows 1.0.5 trusted candidate | CI run 47994533804, commit 9832f80f32c49f5c0c2c1d7dec82afb94de3e47e; 3858563 bytes; SHA-256 6bd78efaaa4e5742737de4286e447fe5af22c6d067041e1423247e4c2f51197c | CI and local byte verification passed; physical acceptance pending |
+| Android 0.4.1 (code 5) | CI run 47994533806, same commit; signed APK 2127157 bytes; SHA-256 c9e938d800ef345e1b1da78ca541e4f68e9406da0195a00f8d9e3f7f6a501387 | Signed candidate verified locally and recovered from draft; physical acceptance pending |
+| Platform regression | db82edb23df0adcc2694745a419023198d509614, operator reported 194/194 and TypeScript pass | Automated only |
+| Live backend | 60f7fa702cc1f393b449dc6ff83c254de95cb853; deployment b230f3cd-1b18-40e3-aaea-3f07dbc902a2; health returned connected DB on 2026-12-08 | Health only, not full production acceptance |
+| Backup | Encrypted D1 export verified by isolated SQLite replay | No live restore; KV, secrets and external assets not covered |
+| Dependencies | npm audit --omit=dev --audit-level=high reported 0 vulnerabilities on 2026-12-08 | Snapshot, not independent pentest |
+| Trust | Separate RSA 3072-bit product and update keys; live 1.0.4 manifest verified | Existing stable manifest expires 2026-12-21 03:07:14 UTC |
+| Drafts | Both launcher-v1.0.5 and android-store-v0.4.1 still drafts | Do not publish or overwrite |
+
+Candidate-source to regression-source comparison contains distribution publisher CLI, external backend authorization, tests and documentation changes; no embedded shell or Android source changes. Do not relabel candidate binary provenance with the newer test commit. Any future embedded client or relevant build dependency change requires new candidate QA.
+
+Recovered binaries are byte-verified, not a complete evidence bundle. Keep the exact successful CI evidence, APK signature evidence and signed manifest alongside the binaries in protected operator storage. If the signed candidate update envelope is missing or expires, regenerate it with the existing offline release key, never a replacement trust key. Before changing the public stable pointer, compare the public downloaded installer against the signed manifest and complete device acceptance. If promotion is deferred, renew the current 1.0.4 manifest against its exact existing public installer bytes before expiry; do not promote a different version as a workaround.
+
+### Outstanding acceptance
+- [ ] Physical Windows clean installation, 1.0.4 upgrade, login, native runtime install/launch/update/rollback/uninstall and performance.
+- [ ] Physical Android installation, supported API range, lifecycle, free/paid product and signature/refund tests.
+- [ ] Real product-specific SDK/license integration, beginning with one actual product supplied by the operator; no live QA catalog entries.
+- [ ] Independent security review and production IAM review; live CLICK merchant contract and payment/refund reconciliation before enabling paid top-ups.
+- [ ] Operator acceptance tied to exact candidate digests; public release and update pointer verified before enabling downloads.
+
+No automatic publication, deployment, payment activation, database mutation or client rebuild is authorized by this readiness record.
