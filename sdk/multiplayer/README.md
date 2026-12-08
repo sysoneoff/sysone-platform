@@ -29,3 +29,6 @@ See ../../docs/platform/V20.1-GAME-ARCHITECTURE.md for the optional product-scop
 
 ## V20.4 architecture decision
 The universal multiplayer adapter plan above is superseded. Each first-party or external game owns its independently built EOS or custom SDK integration, lobby, matchmaking and gameplay transport. SysOne Runtime SDK remains common for launcher identity and license context only. No Epic credentials are transferred to SysOne. See docs/platform/V20.1-GAME-ARCHITECTURE.md for the explicit integration registry and compatibility rules.
+
+## V20.5 Godot game integration kit
+The common addon supports optional game.integration via the local native host; see ../godot/README.md. Each game's own build pins its public provider configuration and validates it against the current launcher snapshot before initializing its own provider. Do not use a global shared multiplayer implementation, transfer credentials to the launcher, or treat runtimeVerified=false as a successful EOS login. Actual native EOS integration, per-product build and real network testing remain game-specific.

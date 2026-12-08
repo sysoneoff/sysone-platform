@@ -31,3 +31,17 @@ test('Cloud Save transfer is bounded, direct and never writes local files',()=>{
  assert.match(c,/http.max_redirects = 0/);assert.match(c,/http.body_size_limit/);assert.match(c,/http.request_raw/);assert.match(c,/digest\(body\) != t.digest/);
  assert.doesNotMatch(c,/FileAccess|DirAccess|sysone_session/);
 });
+
+test('Godot per-game adapter is optional, bounded and rejects mismatched builds',()=>{
+ const s=read('sdk/godot/addons/sysone/sysone.gd'),t=read('sdk/godot/addons/sysone/transport.gd'),g=read('sdk/godot/addons/sysone/game_integration.gd'),r=read('sdk/godot/tests/run.py');
+ assert.match(t,/"game.integration"/);
+ assert.match(s,/func read_game_integration\(\)/);
+ assert.match(s,/GameIntegration.valid\(response.get\("integration"\), _expected_product\)/);
+ assert.match(s,/func matches_multiplayer_build\(/);
+ assert.match(g,/build\[key\] != snapshot\[key\]/);
+ assert.match(g,/snapshot.status != "configured"/);
+ assert.match(g,/for key in d:/);
+ assert.doesNotMatch(g,/HTTPRequest|FileAccess|sysone_session|clientSecret/);
+ assert.match(r,/"integration-wrong-product"/);
+ assert.match(r,/"integration-denied"/);
+});

@@ -44,3 +44,17 @@ After Owner defines the achievement for this product, call `var confirmed = awai
 
 ## Cloud Save
 Enable the account consent in Profile > Cloud Save. Owner must assign the product to a configured private storage pool. `await SysOne.cloud_upload("main", bytes, last_confirmed_version)` returns a confirmed revision, digest and size. `await SysOne.cloud_download("main")` returns verified bytes and revision, or `missing: true`. Optional version selects the current/previous snapshot. Save locally first; keep the last confirmed cloud revision in your game's local metadata. On a rejected or unconfirmed commit, fetch the cloud copy and resolve the conflict before retrying. Never blindly replace local progress; no automatic merge or filesystem writes. Transfers are asynchronous and directly target the configured storage Worker, not the Launcher API. Game controls checkpoint timing and retries; don't upload every frame. This SDK is not a background autosave service. Live Windows/Godot/R2 testing required.
+
+## V20.5 — Individual game integration
+The common SysOne addon remains a launcher context client, not an EOS SDK. Each game builds its own provider implementation and config. After `connected`, request a live snapshot when entering the multiplayer menu:
+```gdscript
+var result := await SysOne.read_game_integration()
+if not result.get("ok", false):
+    # Old Launcher, busy, disconnected or server rejection: multiplayer unavailable.
+    return
+if not SysOne.matches_multiplayer_build(result.integration, GAME_BUILD_CONFIG):
+    # Disabled, wrong provider/IDs/protocol/cap, legacy or mismatched product.
+    return
+# Only now initialize the game's own EOS or custom integration.
+```
+Define GAME_BUILD_CONFIG inside your own game. Required exact keys: product, mode, provider, protocol, maxPlayers; EOS additionally requires eosOwnership, eosProductId, sandboxId, deploymentId, clientId. Values must match Owner Center. No secrets in this dictionary. The helper does not initialize EOS, authenticate users, create lobbies, prove entitlement independently or implement gameplay. Build-specific IDs and official SDK binaries remain the developer's responsibility. Use a fresh snapshot before starting/joining multiplayer; a previous match does not guarantee ongoing service. Treat connection_lost and provider failures appropriately in your game. Do not call this for standalone singleplayer gameplay. The headless fixture covers success, disabled, legacy, singleplayer, wrong product, wrong protocol/deployment, malformed and denied snapshots using a mock host only.

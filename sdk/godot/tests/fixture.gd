@@ -17,7 +17,32 @@ func _ready() -> void:
 		if SysOne.get_context().get("product") != "sdk-fixture":
 			_fail("context mutation leaked")
 			return
-		# Mock accepts only one request, then closes its listener.
+		var mode := OS.get_environment("SYSONE_TEST_MODE")
+		if mode.begins_with("integration-"):
+			var result := await SysOne.read_game_integration()
+			var valid := mode in ["integration-eos", "integration-custom", "integration-disabled", "integration-solo", "integration-legacy"]
+			if result.get("ok") != valid:
+				_fail("unexpected integration status")
+				return
+			if valid:
+				var snapshot: Dictionary = result.integration
+				var build := {"product": "sdk-fixture", "mode": "both", "provider": "eos", "protocol": "1.0", "maxPlayers": 6, "eosOwnership": "external", "eosProductId": "product-eos1", "sandboxId": "sandbox-eos1", "deploymentId": "deploy-eos1", "clientId": "client-eos1"}
+				if mode == "integration-custom":
+					build = {"product": "sdk-fixture", "mode": "multiplayer", "provider": "custom", "protocol": "1.0", "maxPlayers": 6}
+				if SysOne.matches_multiplayer_build(snapshot, build) != (mode in ["integration-eos", "integration-custom"]):
+					_fail("incorrect build match")
+					return
+				build["protocol"] = "other"
+				if SysOne.matches_multiplayer_build(snapshot, build):
+					_fail("mismatched protocol accepted")
+					return
+				if mode == "integration-eos":
+					build["protocol"] = "1.0"
+					build["deploymentId"] = "other-deploy"
+					if SysOne.matches_multiplayer_build(snapshot, build):
+						_fail("wrong deployment accepted")
+						return
+		# Mock closes its listener after the last expected request.
 		if await SysOne.refresh_context():
 			_fail("closed host still connected")
 			return

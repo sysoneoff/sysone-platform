@@ -6,6 +6,7 @@ signal connection_lost
 
 const Transport = preload("res://addons/sysone/transport.gd")
 const CloudTransfer = preload("res://addons/sysone/cloud_transfer.gd")
+const GameIntegration = preload("res://addons/sysone/game_integration.gd")
 const HEARTBEAT_SECONDS := 15.0
 const DEV_SETTING := "sysone/allow_editor_standalone"
 var _context: Dictionary = {}
@@ -112,6 +113,24 @@ func refresh_context() -> bool:
 	if was_connected:
 		connection_lost.emit()
 	return false
+
+## Read a fresh configuration only when needed. Unavailable is not singleplayer.
+func read_game_integration() -> Dictionary:
+	if not is_connected_to_launcher() or _busy:
+		return {"ok": false, "error": "runtime_unavailable_or_busy"}
+	_busy = true
+	var generation := _generation
+	var response: Dictionary = await Transport.call(get_tree(), _port, _nonce, "game.integration")
+	if generation != _generation:
+		return {"ok": false, "error": "session_closed"}
+	_busy = false
+	if response.get("ok") != true or not is_connected_to_launcher() or not GameIntegration.valid(response.get("integration"), _expected_product):
+		return {"ok": false, "error": "integration_unconfirmed"}
+	return {"ok": true, "integration": response.integration.duplicate(true)}
+
+## Game-owned build metadata contains only public configuration, never secrets.
+func matches_multiplayer_build(snapshot: Dictionary, build: Dictionary) -> bool:
+	return is_connected_to_launcher() and snapshot.get("product") == _expected_product and GameIntegration.matches_build(snapshot, build)
 
 ## Absolute monotonic progress; a failed response can be safely retried.
 func report_achievement(achievement: String, progress: int = 1) -> bool:

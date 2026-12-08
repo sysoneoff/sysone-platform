@@ -3,7 +3,7 @@ extends RefCounted
 const MAX_REQUEST := 4096
 const MAX_RESPONSE := 8192
 const TIMEOUT_MS := 4000
-const METHODS := ["hello", "ping", "context", "achievement.report", "cloud.ticket"]
+const METHODS := ["hello", "ping", "context", "achievement.report", "cloud.ticket", "game.integration"]
 
 static func valid_hex(value: String, length: int) -> bool:
 	if value.length() != length:

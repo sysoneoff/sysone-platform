@@ -14,7 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def run_case(godot, mode):
     env = {k: v for k, v in os.environ.items() if not k.startswith("SYSONE_")}
-    expected = "unavailable" if mode in ("absent", "malformed") else ("connected" if mode == "fragmented" else "disconnected")
+    integration_case = mode.startswith("integration-")
+    expected = "unavailable" if mode in ("absent", "malformed") else ("connected" if mode == "fragmented" or integration_case else "disconnected")
+    env["SYSONE_TEST_MODE"] = mode
     env["SYSONE_TEST_EXPECTED"] = expected
     listener = None
     worker = None
@@ -36,8 +38,9 @@ def run_case(godot, mode):
                 try:
                     with listener:
                         client, _ = listener.accept()
-                        # Subsequent refresh cannot establish a new connection.
-                        listener.close()
+                        # Integration fixtures accept a second, independent request.
+                        if not integration_case:
+                            listener.close()
                         with client:
                             client.settimeout(5)
                             with client.makefile("rb") as reader:
@@ -58,6 +61,41 @@ def run_case(godot, mode):
                                 if part != raw[81:]:
                                     time.sleep(0.025)
                             # Match the native host: close immediately after the complete response.
+                        if integration_case:
+                            second, _ = listener.accept()
+                            listener.close()
+                            with second:
+                                second.settimeout(5)
+                                with second.makefile("rb") as reader:
+                                    request = json.loads(reader.readline(4097))
+                                assert request["nonce"] == nonce and request["v"] == 1 and request["method"] == "game.integration"
+                                assert set(request) == {"v", "id", "nonce", "method"}
+                                snapshot = {"product": "sdk-fixture", "mode": "both", "provider": "eos", "enabled": True,
+                                            "revision": 1, "status": "configured", "transport": "game-managed", "runtimeVerified": False,
+                                            "protocol": "1.0", "maxPlayers": 6, "eosOwnership": "external",
+                                            "eosProductId": "product-eos1", "sandboxId": "sandbox-eos1",
+                                            "deploymentId": "deploy-eos1", "clientId": "client-eos1"}
+                                if mode in ("integration-custom", "integration-disabled", "integration-solo", "integration-legacy"):
+                                    for key in ("eosOwnership", "eosProductId", "sandboxId", "deploymentId", "clientId"):
+                                        snapshot.pop(key)
+                                if mode == "integration-custom":
+                                    snapshot.update(provider="custom", mode="multiplayer")
+                                if mode in ("integration-disabled", "integration-solo", "integration-legacy"):
+                                    snapshot.pop("protocol")
+                                    snapshot.pop("maxPlayers")
+                                    snapshot["enabled"] = False
+                                if mode == "integration-solo":
+                                    snapshot.update(provider="none", mode="singleplayer")
+                                if mode == "integration-legacy":
+                                    snapshot.update(status="legacy", revision=0, mode="multiplayer")
+                                if mode == "integration-wrong-product":
+                                    snapshot["product"] = "other-game"
+                                if mode == "integration-invalid":
+                                    snapshot["maxPlayers"] = 65
+                                if mode == "integration-extra":
+                                    snapshot["unexpected"] = "fixture"
+                                response = {"v": 1, "id": request["id"], "ok": mode != "integration-denied", "integration": snapshot}
+                                second.sendall(json.dumps(response).encode("utf-8") + b"\n")
                 except (OSError, ValueError, AssertionError) as exc:
                     errors.append(type(exc).__name__)
 
@@ -80,6 +118,8 @@ def main():
     parser.add_argument("--godot", default="godot")
     args = parser.parse_args()
     for mode in ("fragmented", "wrong-id", "wrong-context", "denied", "oversized", "closed", "absent", "malformed"):
+        run_case(args.godot, mode)
+    for mode in ("integration-eos", "integration-custom", "integration-disabled", "integration-solo", "integration-legacy", "integration-wrong-product", "integration-invalid", "integration-extra", "integration-denied"):
         run_case(args.godot, mode)
 
 if __name__ == "__main__":
