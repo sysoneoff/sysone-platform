@@ -87,6 +87,35 @@ namespace SysOne.ProjectOne
                         + " physical install, hosted surface, resize, overlay, close and reinstall"
                 );
             }
+            await ConformanceWindowsChrome();
+        }
+        async Task ConformanceWindowsChrome(){
+            var temp=Path.Combine(Path.GetTempPath(),"sysone-window-chrome-"+Guid.NewGuid().ToString("N"));
+            try{
+                productPanel=new Panel{Dock=DockStyle.Fill,BackColor=Color.Black};
+                Controls.Add(productPanel);productPanel.BringToFront();
+                var surface=new Panel{Dock=DockStyle.Fill,BackColor=Color.Black};
+                productPanel.Controls.Add(surface);
+                windowsRuntime=new WindowsExeHost(surface);
+                await windowsRuntime.Start(System.Reflection.Assembly.GetExecutingAssembly().Location,"qa-window-host",temp,"1.0.0","qa-account");
+                BuildProductBar();
+                productPanel.PerformLayout();
+                if(productBar.Visible||productPanel.Controls.Count!=2||surface.Bounds!=productPanel.ClientRectangle)
+                    throw new Exception("Windows runtime must begin without permanent chrome");
+                ToggleProductBar();
+                productPanel.PerformLayout();
+                if(!productBar.Visible||productBar.Bottom!=productPanel.ClientRectangle.Bottom||
+                   surface.Top!=0||surface.Height+productBar.Height!=productPanel.ClientRectangle.Height)
+                    throw new Exception("Windows Control Center must occupy only the bottom while open");
+                ToggleProductBar();
+                productPanel.PerformLayout();
+                if(productBar.Visible||surface.Bounds!=productPanel.ClientRectangle||!windowsRuntime.Attached)
+                    throw new Exception("Closing Windows Control Center must restore the full game surface");
+                Console.WriteLine("PASS Windows game full surface, hidden chrome, Control Center layout and restoration");
+            }finally{
+                CloseProduct();
+                try{if(Directory.Exists(temp))Directory.Delete(temp,true);}catch(IOException){}
+            }
         }
     }
 

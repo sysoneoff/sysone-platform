@@ -497,6 +497,10 @@ namespace SysOne.ProjectOne
             }
             productPanel.Controls.Add(productBar);
             productBar.BringToFront();
+            // Hosted Windows games own the whole client area while the
+            // Control Center is closed. F8 opens the hidden bottom bar.
+            // Keep the existing compact mouse menu for canvas/web products.
+            if(windowsRuntime!=null)return;
             var menu = new Button
             {
                 Text = "☰",
@@ -506,7 +510,6 @@ namespace SysOne.ProjectOne
                 Location = new Point(productPanel.ClientSize.Width - 54, 10),
                 BackColor = Color.WhiteSmoke,
             };
-            if(windowsRuntime!=null){menu.Dock=DockStyle.Top;menu.Text="Control Center · F8";menu.AccessibleName="Windows Control Center (F8)";}
             menu.Click += (_, e) => ToggleProductBar();
             productPanel.Controls.Add(menu);
             menu.BringToFront();
@@ -520,6 +523,8 @@ namespace SysOne.ProjectOne
             native?.Suspend(productBar.Visible);
             if (productBar.Visible)
                 productBar.Controls[0].Focus();
+            else if (windowsRuntime != null)
+                windowsRuntime.RestoreInputFocus(Handle);
             else if (native != null)
                 native.Surface.Focus();
             else

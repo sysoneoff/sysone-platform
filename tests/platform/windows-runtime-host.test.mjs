@@ -43,3 +43,19 @@ test('window recovery covers restyled existing children and replacement root win
  assert.match(q,/RunWindowHostRecovery/);
  assert.match(q,/replacement HWND/);
 });
+
+test('Windows game surface has no permanently docked header; F8 toggles the hidden controls',()=>{
+ const w=read('desktop/ProjectOne/Workspace.cs'),s=read('desktop/ProjectOne/WindowsExeHost.cs'),q=read('tests/windows/Conformance.cs');
+ const bar=w.slice(w.indexOf('void BuildProductBar()'),w.indexOf('void ToggleProductBar()'));
+ assert.match(bar,/Dock = DockStyle.Bottom/);
+ assert.match(bar,/Visible = false/);
+ assert.match(bar,/if\(windowsRuntime!=null\)return;\s*var menu = new Button/);
+ assert.doesNotMatch(bar,/DockStyle.Top|Control Center · F8/);
+ assert.match(w,/runtime\.OverlayPressed\(Handle\)\)ToggleProductBar\(\)/);
+ assert.match(w,/windowsRuntime\.RestoreInputFocus\(Handle\)/);
+ assert.match(s,/Keys.F8/);
+ assert.match(s,/pressed&&!keyDown&&RuntimeForeground\(launcher\)/);
+ assert.match(s,/foreground==launcher\|\|\(Attached&&foreground==window\)/);
+ assert.match(q,/ConformanceWindowsChrome/);
+ assert.match(q,/surface.Bounds!=productPanel.ClientRectangle/);
+});

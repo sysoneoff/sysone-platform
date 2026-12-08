@@ -60,6 +60,7 @@ namespace SysOne.ProjectOne
         [DllImport("user32.dll",SetLastError=true)] static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int w,int h,uint flags);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd,uint msg,IntPtr w,IntPtr l);
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern IntPtr SetFocus(IntPtr hwnd);
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
         const uint KillOnJobClose=0x2000,CreateSuspended=4,UnicodeEnvironment=0x400;
         readonly Panel surface;
@@ -175,11 +176,20 @@ namespace SysOne.ProjectOne
         }
         void Resized(object sender,EventArgs e){ResizeWindow();}
         void ResizeWindow(){if(Attached)SetWindowPos(window,IntPtr.Zero,0,0,Math.Max(1,surface.ClientSize.Width),Math.Max(1,surface.ClientSize.Height),0x34);}
+        bool RuntimeForeground(IntPtr launcher){
+            var foreground=GetForegroundWindow();
+            return foreground!=IntPtr.Zero&&(foreground==launcher||(Attached&&foreground==window));
+        }
         public bool OverlayPressed(IntPtr launcher)
         {
             bool pressed=(GetAsyncKeyState((int)Keys.F8)&0x8000)!=0;
-            bool trigger=pressed&&!keyDown&&GetForegroundWindow()==launcher;
+            bool trigger=pressed&&!keyDown&&RuntimeForeground(launcher);
             keyDown=pressed;return trigger;
+        }
+        internal void RestoreInputFocus(IntPtr launcher){
+            // Best effort; do not bring an inactive launcher to the foreground,
+            // or manipulate the game's input thread or window attachment.
+            if(Attached&&RuntimeForeground(launcher))SetFocus(window);
         }
         public string Metrics()
         {
