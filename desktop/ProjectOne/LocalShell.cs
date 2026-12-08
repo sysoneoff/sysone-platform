@@ -34,7 +34,14 @@ namespace SysOne.ProjectOne
             var root=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"public","project-one"));
             if(!File.Exists(Path.Combine(root,"platform","index.html"))||!File.Exists(Path.Combine(root,"platform","app.mjs")))throw new FileNotFoundException("Mahalliy Launcher fayllari topilmadi. Installerni qayta o‘rnating.");
             localDesktopShell=true;
-            await core.AddScriptToExecuteOnDocumentCreatedAsync("if(window===window.top&&location.pathname.startsWith('/project-one/platform/'))Object.defineProperty(window,'__SYSONE_DESKTOP_LOCAL__',{value:true,writable:false,configurable:false});");
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(
+                "if(window===window.top&&location.pathname.startsWith('/project-one/platform/')){"+
+                "Object.defineProperty(window,'__SYSONE_DESKTOP_LOCAL__',{value:true,writable:false,configurable:false});"+
+                "const install=()=>{const style=document.createElement('style');"+
+                "style.textContent='html,body{user-select:none;-webkit-user-select:none} input,textarea,[contenteditable]:not([contenteditable=false]),[contenteditable]:not([contenteditable=false]) *{user-select:text;-webkit-user-select:text}';"+
+                "document.head.appendChild(style);};"+
+                "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();"+
+                "}");
             string origin=start.GetLeftPart(UriPartial.Authority);
             foreach(string pattern in new[]{ShellPath+"*","/project-one/assets/*","/project-one/icons.mjs*","/project-one/model.mjs*"})
                 core.AddWebResourceRequestedFilter(origin+pattern,CoreWebView2WebResourceContext.All);

@@ -19,3 +19,20 @@ test('online and isolated staging installers remain separate',()=>{
  assert.match(read('tools/project-one/package-windows.mjs'),/SYSONE_BUILD_MODE==='staging'/);
  assert.match(read('.github/workflows/project-one-windows.yml'),/build.ps1 -Mode Staging/);
 });
+
+test('desktop chrome blocks accidental selection but preserves editable text',()=>{
+ const h=read('desktop/ProjectOne/LocalShell.cs');
+ assert.match(h,/window===window.top/);
+ assert.match(h,/html,body\{user-select:none/);
+ assert.match(h,/input,textarea,\[contenteditable\]/);
+ assert.match(h,/user-select:text/);
+ assert.match(h,/DOMContentLoaded/);
+});
+test('Windows QA versions advance and web source changes rebuild the local installer',()=>{
+ const w=read('.github/workflows/project-one-windows.yml');
+ assert.ok(w.includes('RELEASE_VERSION: 1.1.'+'\x24{{ github.run_number }}'));
+ assert.match(w,/-Version \$env:RELEASE_VERSION/);
+ assert.match(w,/'app\/\*\*'/);
+ assert.match(w,/'!public\/project-one\/updates\/\*\*'/);
+ assert.doesNotMatch(w,/-Version 1\.0\.5/);
+});

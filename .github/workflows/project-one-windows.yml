@@ -7,7 +7,17 @@ on:
     paths:
       - '.github/workflows/project-one-windows.yml'
       - '.github/workflows/project-one-android.yml'
-      - 'public/project-one/**'
+      - 'public/**'
+      - '!public/project-one/updates/**'
+      - 'app/**'
+      - 'src/**'
+      - 'lib/**'
+      - 'database/**'
+      - 'next.config.*'
+      - 'wrangler.jsonc'
+      - 'open-next.config.*'
+      - 'middleware.*'
+      - 'proxy.*'
       - 'tools/project-one/**'
       - 'desktop/ProjectOne/**'
       - 'tests/platform/**'
@@ -29,6 +39,8 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 25
+    env:
+      RELEASE_VERSION: 1.1.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,6 +49,150 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Validate allocated release version
+        shell: pwsh
+        run: |
+          if ($env:RELEASE_VERSION -notmatch '^1\.1\.[1-9][0-9]{0,3}
+        shell: pwsh
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
+          npm run platform:assets
+          if ($LASTEXITCODE -ne 0) { throw "Shell verification failed" }
+          git diff --exit-code -- public/project-one/platform/shell-hashes.js
+          if ($LASTEXITCODE -ne 0) { throw "Committed shell hashes differ from regenerated hashes" }
+          npm run platform:test
+          if ($LASTEXITCODE -ne 0) { throw "Platform tests failed" }
+          npm run typecheck
+          if ($LASTEXITCODE -ne 0) { throw "Typecheck failed" }
+      - name: Check physical package and codec core
+        run: dotnet run --project tests/runtime/PackageTests.csproj -c Release
+      - name: Provision NSIS installer compiler
+        shell: pwsh
+        run: |
+          function Find-NSIS {
+            $c = Get-Command makensis.exe -CommandType Application -ErrorAction SilentlyContinue
+            if ($c) { return $c.Source }
+            foreach ($root in @([Environment]::GetEnvironmentVariable('ProgramFiles(x86)'), $env:ProgramFiles)) {
+              if (!$root) { continue }
+              $candidate = Join-Path $root 'NSIS\makensis.exe'
+              if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+            }
+          }
+          $compiler = Find-NSIS
+          if (!$compiler) {
+            choco install nsis --version=3.12.0 --yes --no-progress --source=https://community.chocolatey.org/api/v2/
+            if ($LASTEXITCODE -notin @(0,1641,3010)) { throw "NSIS installation failed: $LASTEXITCODE" }
+            $compiler = Find-NSIS
+          }
+          if (!$compiler) { throw "NSIS compiler not found after provisioning" }
+          & $compiler /VERSION
+          if ($LASTEXITCODE -ne 0) { throw "NSIS compiler could not run" }
+          Split-Path -Parent $compiler | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "SYSONE_MAKENSIS=$compiler" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Compile launcher and installer
+        shell: pwsh
+        run: |
+          ./desktop/ProjectOne/build.ps1 -Mode Staging -Version $env:RELEASE_VERSION -RequireInstaller
+          if (!(Test-Path desktop/dist/SysOneSetup.exe)) { throw "NSIS installer missing" }
+      - name: Exercise native and web products inside WebView2
+        shell: pwsh
+        run: |
+          dotnet build tests/windows/WindowsConformance.csproj -c Release -o desktop/conformance
+          if ($LASTEXITCODE -ne 0) { throw "Conformance compile failed" }
+          node tests/windows/fixture.mjs "$PWD/desktop/conformance/SysOne.WindowsConformance.exe" "$PWD/desktop/dist/evidence"
+          if ($LASTEXITCODE -ne 0) { throw "Windows surface test failed" }
+      - name: Install and open isolated staging shell
+        shell: pwsh
+        run: |
+          $setup = Start-Process desktop/dist/SysOneSetup.exe -ArgumentList /S -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Installer failed" }
+          $app = Start-Process "$env:LOCALAPPDATA/Programs/SysOne/ProjectOne-Staging/SysOne.exe" -PassThru
+          try {
+            $limit = (Get-Date).AddSeconds(45)
+            do { Start-Sleep -Milliseconds 400; $app.Refresh(); if ($app.HasExited) { throw "Launcher exited" } } until (($app.MainWindowTitle -ceq "SysOne · Project One") -or ((Get-Date) -gt $limit))
+            if ($app.MainWindowTitle -cne "SysOne · Project One") { throw "Shell failed" }
+          } finally {
+            if (!$app.HasExited) {
+              $app.CloseMainWindow() | Out-Null
+              if (!$app.WaitForExit(10000)) { $app.Kill(); $app.WaitForExit() }
+            }
+          }
+          $dir = "$env:LOCALAPPDATA/Programs/SysOne/ProjectOne-Staging"
+          $uninstall = Start-Process "$dir/Uninstall.exe" -ArgumentList /S -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path "$dir/SysOne.exe")) { throw "Staging uninstall failed" }
+      - name: Build online QA installer (not for distribution)
+        shell: pwsh
+        run: |
+          Remove-Item Env:SYSONE_PACKAGE_PUBLIC_KEY_FILE -ErrorAction SilentlyContinue
+          Remove-Item Env:SYSONE_UPDATE_PUBLIC_KEY_FILE -ErrorAction SilentlyContinue
+          ./desktop/ProjectOne/build.ps1 -Mode Online -Output desktop/dist-online-qa -Version $env:RELEASE_VERSION -RequireInstaller
+          $payload = "desktop/dist-online-qa/package/SysOne"
+          if (!(Test-Path desktop/dist-online-qa/SysOneSetup.exe)) { throw "Online installer missing" }
+          if (Test-Path "$payload/runtime/node.exe") { throw "Online bundle contains staging Node" }
+          if (Test-Path "$payload/staging.local") { throw "Online bundle contains staging marker" }
+          if (Test-Path "$payload/tools") { throw "Online bundle contains operator source" }
+          $v = (Get-Item "$payload/SysOne.exe").VersionInfo.FileVersion
+          if ($v -ne "$($env:RELEASE_VERSION).0") { throw "Wrong binary version: $v" }
+          Get-FileHash desktop/dist/SysOneSetup.exe,desktop/dist-online-qa/SysOneSetup.exe -Algorithm SHA256 | Format-List | Out-File desktop/dist/evidence/installer-sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SysOne-${{ env.RELEASE_VERSION }}-Windows-QA-NOT-FOR-RELEASE
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            desktop/dist/SysOneSetup.exe
+            desktop/dist-online-qa/SysOneSetup.exe
+            desktop/dist/evidence
+
+      - name: Build trusted release candidate only with both public keys
+        id: trusted
+        shell: pwsh
+        run: |
+          $product = Test-Path -LiteralPath release-trust/product-key.json -PathType Leaf
+          $update = Test-Path -LiteralPath release-trust/update-key.json -PathType Leaf
+          if (!$product -and !$update) {
+            "ready=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            Write-Host "No release trust configured; QA only."
+            return
+          }
+          if (!$product -or !$update) { throw "Both public trust keys must be provisioned together." }
+          $env:SYSONE_PACKAGE_PUBLIC_KEY_FILE = (Resolve-Path release-trust/product-key.json).Path
+          $env:SYSONE_UPDATE_PUBLIC_KEY_FILE = (Resolve-Path release-trust/update-key.json).Path
+          ./desktop/ProjectOne/build.ps1 -Mode Online -Version $env:RELEASE_VERSION -RequireInstaller -RequireTrust -Output desktop/dist-release-candidate
+          $payload = "desktop/dist-release-candidate/package/SysOne"
+          $shell = "public/project-one/platform"
+          foreach ($name in @("shell-hashes.js","app.mjs","owner.mjs","owner-dashboard.mjs","navigation.mjs","platform.css")) {
+            $source = Join-Path $shell $name
+            $packaged = Join-Path "$payload/$shell" $name
+            if (!(Test-Path -LiteralPath $packaged -PathType Leaf)) { throw "Missing packaged shell file: $name" }
+            if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $packaged -Algorithm SHA256).Hash) { throw "Packaged shell mismatch: $name" }
+          }
+          Write-Host "Owner Studio V2 packaged shell verified against current checkout."
+          foreach ($name in @("product-key.json","update-key.json")) {
+            if ((Get-FileHash "$payload/$name").Hash -ne (Get-FileHash "release-trust/$name").Hash) { throw "Packaged trust key mismatch: $name" }
+          }
+          foreach ($name in @("runtime/node.exe","staging.local","tools","database")) {
+            if (Test-Path "$payload/$name") { throw "Staging data in release candidate: $name" }
+          }
+          $exe = Get-Item "$payload/SysOne.exe"
+          if ($exe.VersionInfo.FileVersion -ne "$($env:RELEASE_VERSION).0") { throw "Wrong release candidate version" }
+          $installer = Get-Item desktop/dist-release-candidate/SysOneSetup.exe
+          $trust = node tools/project-one/validate-public-key.mjs release-trust/product-key.json release-trust/update-key.json | Out-String
+          if ($LASTEXITCODE -ne 0) { throw "Trust evidence generation failed" }
+          $record = [ordered]@{commit=$env:GITHUB_SHA;version=$env:RELEASE_VERSION;bytes=$installer.Length;sha256=(Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant();trust=($trust | ConvertFrom-Json)}
+          $record | ConvertTo-Json -Depth 5 | Set-Content desktop/dist-release-candidate/release-evidence.json -Encoding utf8
+          "ready=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+      - uses: actions/upload-artifact@v4
+        if: steps.trusted.outputs.ready == 'true'
+        with:
+          name: SysOne-${{ env.RELEASE_VERSION }}-TRUSTED-CANDIDATE
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            desktop/dist-release-candidate/SysOneSetup.exe
+            desktop/dist-release-candidate/release-evidence.json
+) { throw "Release version allocation exhausted" }
       - name: Validate platform and shell
         shell: pwsh
         run: |
@@ -78,7 +234,7 @@ jobs:
       - name: Compile launcher and installer
         shell: pwsh
         run: |
-          ./desktop/ProjectOne/build.ps1 -Mode Staging -Version 1.0.5 -RequireInstaller
+          ./desktop/ProjectOne/build.ps1 -Mode Staging -Version $env:RELEASE_VERSION -RequireInstaller
           if (!(Test-Path desktop/dist/SysOneSetup.exe)) { throw "NSIS installer missing" }
       - name: Exercise native and web products inside WebView2
         shell: pwsh
@@ -111,18 +267,18 @@ jobs:
         run: |
           Remove-Item Env:SYSONE_PACKAGE_PUBLIC_KEY_FILE -ErrorAction SilentlyContinue
           Remove-Item Env:SYSONE_UPDATE_PUBLIC_KEY_FILE -ErrorAction SilentlyContinue
-          ./desktop/ProjectOne/build.ps1 -Mode Online -Output desktop/dist-online-qa -Version 1.0.5 -RequireInstaller
+          ./desktop/ProjectOne/build.ps1 -Mode Online -Output desktop/dist-online-qa -Version $env:RELEASE_VERSION -RequireInstaller
           $payload = "desktop/dist-online-qa/package/SysOne"
           if (!(Test-Path desktop/dist-online-qa/SysOneSetup.exe)) { throw "Online installer missing" }
           if (Test-Path "$payload/runtime/node.exe") { throw "Online bundle contains staging Node" }
           if (Test-Path "$payload/staging.local") { throw "Online bundle contains staging marker" }
           if (Test-Path "$payload/tools") { throw "Online bundle contains operator source" }
           $v = (Get-Item "$payload/SysOne.exe").VersionInfo.FileVersion
-          if ($v -ne "1.0.5.0") { throw "Wrong binary version: $v" }
+          if ($v -ne "$($env:RELEASE_VERSION).0") { throw "Wrong binary version: $v" }
           Get-FileHash desktop/dist/SysOneSetup.exe,desktop/dist-online-qa/SysOneSetup.exe -Algorithm SHA256 | Format-List | Out-File desktop/dist/evidence/installer-sha256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: SysOne-1.0.5-Windows-QA-NOT-FOR-RELEASE
+          name: SysOne-${{ env.RELEASE_VERSION }}-Windows-QA-NOT-FOR-RELEASE
           retention-days: 7
           if-no-files-found: error
           path: |
@@ -144,7 +300,7 @@ jobs:
           if (!$product -or !$update) { throw "Both public trust keys must be provisioned together." }
           $env:SYSONE_PACKAGE_PUBLIC_KEY_FILE = (Resolve-Path release-trust/product-key.json).Path
           $env:SYSONE_UPDATE_PUBLIC_KEY_FILE = (Resolve-Path release-trust/update-key.json).Path
-          ./desktop/ProjectOne/build.ps1 -Mode Online -Version 1.0.5 -RequireInstaller -RequireTrust -Output desktop/dist-release-candidate
+          ./desktop/ProjectOne/build.ps1 -Mode Online -Version $env:RELEASE_VERSION -RequireInstaller -RequireTrust -Output desktop/dist-release-candidate
           $payload = "desktop/dist-release-candidate/package/SysOne"
           $shell = "public/project-one/platform"
           foreach ($name in @("shell-hashes.js","app.mjs","owner.mjs","owner-dashboard.mjs","navigation.mjs","platform.css")) {
@@ -161,17 +317,17 @@ jobs:
             if (Test-Path "$payload/$name") { throw "Staging data in release candidate: $name" }
           }
           $exe = Get-Item "$payload/SysOne.exe"
-          if ($exe.VersionInfo.FileVersion -ne "1.0.5.0") { throw "Wrong release candidate version" }
+          if ($exe.VersionInfo.FileVersion -ne "$($env:RELEASE_VERSION).0") { throw "Wrong release candidate version" }
           $installer = Get-Item desktop/dist-release-candidate/SysOneSetup.exe
           $trust = node tools/project-one/validate-public-key.mjs release-trust/product-key.json release-trust/update-key.json | Out-String
           if ($LASTEXITCODE -ne 0) { throw "Trust evidence generation failed" }
-          $record = [ordered]@{commit=$env:GITHUB_SHA;version="1.0.5";bytes=$installer.Length;sha256=(Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant();trust=($trust | ConvertFrom-Json)}
+          $record = [ordered]@{commit=$env:GITHUB_SHA;version=$env:RELEASE_VERSION;bytes=$installer.Length;sha256=(Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant();trust=($trust | ConvertFrom-Json)}
           $record | ConvertTo-Json -Depth 5 | Set-Content desktop/dist-release-candidate/release-evidence.json -Encoding utf8
           "ready=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
       - uses: actions/upload-artifact@v4
         if: steps.trusted.outputs.ready == 'true'
         with:
-          name: SysOne-1.0.5-TRUSTED-CANDIDATE
+          name: SysOne-${{ env.RELEASE_VERSION }}-TRUSTED-CANDIDATE
           retention-days: 7
           if-no-files-found: error
           path: |
