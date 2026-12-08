@@ -22,3 +22,12 @@ test('Store layout hides filtered showcase and adapts to narrow screens without 
  assert.match(layer,/repeat\(2,minmax\(0,1fr\)\)/);
  assert.doesNotMatch(layer,/@keyframes|animation:.*infinite|backdrop-filter:blur|url\(/);
 });
+
+test('Single spotlight does not append a literal null and desktop filters stay compact',()=>{
+ const s=read('store.mjs');
+ assert.match(s,/showcase\.append\(heroBody\);if\(spotlights\.length>1\)showcase\.append\(dots\);drawHero\(\);/);
+ assert.doesNotMatch(s,/showcase\.append\([^;]*:null\)/);
+ const c=read('platform.css');
+ assert.match(c,/#page \.storeObsidian \.storeFilters > :is\(select,button\)\{width:auto;flex:0 1 auto;min-width:0;max-width:100%\}/);
+ assert.match(c,/#page \.storeObsidian \.storeFilters > select\{flex:1 1 130px;min-width:0\}/);
+});

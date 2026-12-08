@@ -50,7 +50,7 @@ export async function storePage(go){
    [...dots.children].forEach((n,i)=>n.setAttribute('aria-pressed',String(i===selected)));
  };
  spotlights.forEach((p,i)=>dots.append(btn([el('span',{class:'spotlightIndex'},String(i+1).padStart(2,'0')),el('span',{class:'spotlightName'},p.name)],()=>{selected=i;drawHero();},{ariaLabel:p.name,'aria-pressed':'false'})));
- showcase.append(heroBody,spotlights.length>1?dots:null);drawHero();
+ showcase.append(heroBody);if(spotlights.length>1)showcase.append(dots);drawHero();
  const categories=el('div',{class:'storeCategories',role:'group',ariaLabel:'Mahsulot kategoriyalari'});
  const search=el('input',{type:'search',placeholder:'Do‘kondan qidirish',ariaLabel:'Do‘kondan qidirish',value:filters.q});
  const select=(label,values,key)=>{const n=el('select',{ariaLabel:label},values.map(([v,t])=>el('option',{value:v},t)));n.value=filters[key];n.addEventListener('change',()=>{filters[key]=n.value;render();});return n;};
