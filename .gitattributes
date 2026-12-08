@@ -1,0 +1,12 @@
+# Shell manifests hash the exact deployed bytes on every OS.
+public/project-one/**/*.mjs text eol=lf
+public/project-one/**/*.js text eol=lf
+public/project-one/**/*.html text eol=lf
+public/project-one/**/*.css text eol=lf
+public/project-one/**/*.svg text eol=lf
+# Binary shell assets retain their original bytes.
+public/project-one/**/*.webp -text
+public/project-one/**/*.png -text
+public/project-one/**/*.ico -text
+public/project-one/**/*.ogg -text
+public/project-one/**/*.gif -text
