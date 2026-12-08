@@ -1,0 +1,40 @@
+name: Console 3 visual QA
+on:
+  workflow_dispatch:
+  push:
+    branches: [development/professional-ui-3.0]
+    paths:
+      - 'public/project-one/**'
+      - 'tests/platform/**'
+      - '.github/workflows/console-3-visual.yml'
+permissions:
+  contents: read
+concurrency:
+  group: console3-visual-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - run: npm ci
+      - run: npx --no-install playwright-core install --with-deps chromium
+      - name: Capture before
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/sysone-before" 70b1d84815b0e46593dfff3ae9a61df2d5b4cc6d
+          SYSONE_UI_ROOT="$RUNNER_TEMP/sysone-before" SYSONE_UI_BASELINE=1 SYSONE_QA_OUTPUT="$PWD/ui-evidence/before" node tests/platform/console-3.browser.mjs
+      - name: Capture after and validate
+        run: |
+          SYSONE_QA_OUTPUT="$PWD/ui-evidence/after" node tests/platform/console-3.browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Console-3-before-after
+          path: ui-evidence
+          if-no-files-found: warn

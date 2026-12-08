@@ -128,7 +128,7 @@ async function productDetail(p, go, offline=null) {
     productHero(p,actions,go,owned),
     el('section',{class:'storeDescription'},el('h2',{},'Mahsulot haqida'),el('p', {}, p.about || p.kind)),
     productMediaView(readMedia(p),p.name,{showHero:false}),
-    p.runtime==='windows.exe/1' ? el('p',{class:'muted'},'Windows Launcher ichida ishga tushiriladi. Windowed rejimdagi mos EXE talab etiladi; litsenziya onlayn tekshiriladi.') : null,
+    p.runtime==='windows.exe/1' ? el('p',{class:'muted'},'Windows Launcher orqali mustaqil o‘yin oynasida ishga tushiriladi. Mos EXE va onlayn litsenziya tekshiruvi talab etiladi.') : null,
     owned && !host && p.installable
       ? el(
           'p',
