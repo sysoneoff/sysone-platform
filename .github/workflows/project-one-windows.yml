@@ -6,6 +6,9 @@ on:
       - development/product-integration-1.0.4
     paths:
       - '.github/workflows/project-one-windows.yml'
+      - '.github/workflows/project-one-android.yml'
+      - 'public/project-one/**'
+      - 'tools/project-one/**'
       - 'desktop/ProjectOne/**'
       - 'tests/platform/**'
       - 'sdk/godot/**'
@@ -41,6 +44,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
           npm run platform:assets
           if ($LASTEXITCODE -ne 0) { throw "Shell verification failed" }
+          git diff --exit-code -- public/project-one/platform/shell-hashes.js
+          if ($LASTEXITCODE -ne 0) { throw "Committed shell hashes differ from regenerated hashes" }
           npm run platform:test
           if ($LASTEXITCODE -ne 0) { throw "Platform tests failed" }
           npm run typecheck
@@ -141,6 +146,14 @@ jobs:
           $env:SYSONE_UPDATE_PUBLIC_KEY_FILE = (Resolve-Path release-trust/update-key.json).Path
           ./desktop/ProjectOne/build.ps1 -Mode Online -Version 1.0.5 -RequireInstaller -RequireTrust -Output desktop/dist-release-candidate
           $payload = "desktop/dist-release-candidate/package/SysOne"
+          $shell = "public/project-one/platform"
+          foreach ($name in @("shell-hashes.js","app.mjs","owner.mjs","owner-dashboard.mjs","navigation.mjs","platform.css")) {
+            $source = Join-Path $shell $name
+            $packaged = Join-Path "$payload/$shell" $name
+            if (!(Test-Path -LiteralPath $packaged -PathType Leaf)) { throw "Missing packaged shell file: $name" }
+            if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $packaged -Algorithm SHA256).Hash) { throw "Packaged shell mismatch: $name" }
+          }
+          Write-Host "Owner Studio V2 packaged shell verified against current checkout."
           foreach ($name in @("product-key.json","update-key.json")) {
             if ((Get-FileHash "$payload/$name").Hash -ne (Get-FileHash "release-trust/$name").Hash) { throw "Packaged trust key mismatch: $name" }
           }

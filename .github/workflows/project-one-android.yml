@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [development/product-integration-1.0.4]
-    paths: ['mobile/android/**', '.github/workflows/project-one-android.yml', 'tools/platform/**', 'tools/project-one/**', 'tests/platform/**', 'public/project-one/platform/**', 'release-trust/*.json']
+    paths: ['mobile/android/**', '.github/workflows/project-one-android.yml', '.github/workflows/project-one-windows.yml', 'tools/platform/**', 'tools/project-one/**', 'tests/platform/**', 'public/project-one/platform/**', 'release-trust/*.json']
 permissions:
   contents: read
 jobs:
