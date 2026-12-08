@@ -87,31 +87,29 @@ namespace SysOne.ProjectOne
                         + " physical install, hosted surface, resize, overlay, close and reinstall"
                 );
             }
-            await ConformanceWindowsChrome();
+            await ConformanceWindowsStandalone();
         }
-        async Task ConformanceWindowsChrome(){
-            var temp=Path.Combine(Path.GetTempPath(),"sysone-window-chrome-"+Guid.NewGuid().ToString("N"));
+        async Task ConformanceWindowsStandalone(){
+            var temp=Path.Combine(Path.GetTempPath(),"sysone-standalone-session-"+Guid.NewGuid().ToString("N"));
             try{
                 productPanel=new Panel{Dock=DockStyle.Fill,BackColor=Color.Black};
                 Controls.Add(productPanel);productPanel.BringToFront();
-                var surface=new Panel{Dock=DockStyle.Fill,BackColor=Color.Black};
-                productPanel.Controls.Add(surface);
-                windowsRuntime=new WindowsExeHost(surface);
-                await windowsRuntime.Start(System.Reflection.Assembly.GetExecutingAssembly().Location,"qa-window-host",temp,"1.0.0","qa-account");
-                BuildProductBar();
-                productPanel.PerformLayout();
-                if(productBar.Visible||productPanel.Controls.Count!=2||surface.Bounds!=productPanel.ClientRectangle)
-                    throw new Exception("Windows runtime must begin without permanent chrome");
-                ToggleProductBar();
-                productPanel.PerformLayout();
-                if(!productBar.Visible||productBar.Bottom!=productPanel.ClientRectangle.Bottom||
-                   surface.Top!=0||surface.Height+productBar.Height!=productPanel.ClientRectangle.Height)
-                    throw new Exception("Windows Control Center must occupy only the bottom while open: surface="+surface.Bounds+" bar="+productBar.Bounds+" client="+productPanel.ClientRectangle+" visible="+productBar.Visible);
-                ToggleProductBar();
-                productPanel.PerformLayout();
-                if(productBar.Visible||surface.Bounds!=productPanel.ClientRectangle||!windowsRuntime.Attached)
-                    throw new Exception("Closing Windows Control Center must restore the full game surface");
-                Console.WriteLine("PASS Windows game full surface, hidden chrome, Control Center layout and restoration");
+                windowsRuntime=new WindowsExeHost();
+                PrepareWindowsGameControls();
+                MinimizeForWindowsGame();
+                var host=windowsRuntime;
+                await host.Start(System.Reflection.Assembly.GetExecutingAssembly().Location,"qa-window-host",temp,"1.0.0","qa-account");
+                if(WindowState!=FormWindowState.Minimized&&!hiddenToTray)
+                    throw new Exception("Launcher must minimize during standalone game");
+                nextRuntimeMetrics=DateTime.UtcNow;exeTimer.Start();
+                if(!host.Running||host.GameWindow==IntPtr.Zero)
+                    throw new Exception("Independent game window missing");
+                await host.RequestClose();
+                var deadline=DateTime.UtcNow.AddSeconds(5);
+                while(windowsRuntime!=null&&DateTime.UtcNow<deadline)await Task.Delay(100);
+                if(windowsRuntime!=null||productPanel!=null||hiddenToTray||WindowState==FormWindowState.Minimized)
+                    throw new Exception("Game exit must restore launcher and clear session");
+                Console.WriteLine("PASS standalone game session, launcher minimize and restore on process exit");
             }finally{
                 CloseProduct();
                 try{if(Directory.Exists(temp))Directory.Delete(temp,true);}catch(IOException){}
@@ -122,46 +120,51 @@ namespace SysOne.ProjectOne
     internal static class WindowsConformance
     {
         [DllImport("user32.dll",EntryPoint="GetWindowLongW")] static extern int FixtureGetStyle(IntPtr hwnd,int index);
-        [DllImport("user32.dll",EntryPoint="SetWindowLongW")] static extern int FixtureSetStyle(IntPtr hwnd,int index,int value);
-        [DllImport("user32.dll")] static extern IntPtr SetParent(IntPtr child,IntPtr parent);
+        [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd,uint flags);
+        [DllImport("user32.dll")] static extern IntPtr GetDesktopWindow();
+        static bool IsTopLevel(IntPtr hwnd){
+            if(hwnd==IntPtr.Zero||(FixtureGetStyle(hwnd,-16)&0x40000000)!=0)return false;
+            var parent=GetAncestor(hwnd,1);
+            return parent==IntPtr.Zero||parent==GetDesktopWindow();
+        }
         static int RunWindowFixture(){
             Application.EnableVisualStyles();
             using(var first=new Form{Text="QA bootstrap window",ClientSize=new Size(520,360)})
             using(var replacement=new Form{Text="QA replacement window",ClientSize=new Size(740,460)})
             using(var timer=new Timer{Interval=5000})
             using(var context=new ApplicationContext()){
+                first.FormClosed+=(_,e)=>context.ExitThread();
+                replacement.FormClosed+=(_,e)=>context.ExitThread();
                 first.Show();
                 timer.Tick+=(_,e)=>{timer.Stop();first.Hide();replacement.Show();};
                 timer.Start();Application.Run(context);
             }
             return 0;
         }
-        static int RunWindowHostRecovery(){
+        static int RunStandaloneRuntime(){
             Application.EnableVisualStyles();
             int result=1;
-            var temp=Path.Combine(Path.GetTempPath(),"sysone-window-recovery-"+Guid.NewGuid().ToString("N"));
-            using(var form=new Form{Text="QA window host",ClientSize=new Size(860,640)})
-            using(var surface=new Panel{Dock=DockStyle.Fill})
-            using(var host=new WindowsExeHost(surface)){
-                form.Controls.Add(surface);
+            var temp=Path.Combine(Path.GetTempPath(),"sysone-standalone-runtime-"+Guid.NewGuid().ToString("N"));
+            using(var form=new Form{Text="QA launcher",ClientSize=new Size(860,640)})
+            using(var host=new WindowsExeHost()){
                 form.Shown+=async(_,e)=>{
                     try{
+                        form.WindowState=FormWindowState.Minimized;
                         await host.Start(System.Reflection.Assembly.GetExecutingAssembly().Location,"qa-window-host",temp,"1.0.0","qa-account");
-                        var first=host.AttachedWindow;if(first==IntPtr.Zero)throw new Exception("Initial HWND missing");
-                        // Engine-like restyle. If the platform normalizes it,
-                        // detach explicitly to exercise same-PID recovery.
-                        FixtureSetStyle(first,-16,(FixtureGetStyle(first,-16)&~0x40000000)|unchecked((int)0x80000000));
-                        if(host.Attached)SetParent(first,IntPtr.Zero);
-                        if(host.Attached||!host.TryAttach()||host.AttachedWindow!=first)throw new Exception("Restyled HWND recovery failed: "+host.AttachDiagnostic);
+                        var first=host.GameWindow;
+                        if(!IsTopLevel(first))throw new Exception("Initial game window must stay top-level");
                         var until=DateTime.UtcNow.AddSeconds(18);
                         while(DateTime.UtcNow<until){
                             if(!host.Running)throw new Exception("Fixture exited");
-                            if(!host.Attached)host.TryAttach();
-                            if(host.AttachedWindow!=IntPtr.Zero&&host.AttachedWindow!=first)break;
+                            if(host.GameWindow!=IntPtr.Zero&&host.GameWindow!=first)break;
                             await Task.Delay(100);
                         }
-                        if(!host.Attached||host.AttachedWindow==first)throw new Exception("Replacement HWND recovery failed: "+host.AttachDiagnostic);
-                        Console.WriteLine("PASS restyled HWND and replacement HWND recovered inside host");
+                        if(!IsTopLevel(host.GameWindow)||host.GameWindow==first)throw new Exception("Replacement game window must stay top-level");
+                        form.WindowState=FormWindowState.Normal;
+                        if(!host.Running||!IsTopLevel(host.GameWindow))throw new Exception("Restoring launcher must not change game parent");
+                        await host.RequestClose();
+                        if(host.Running)throw new Exception("Standalone game did not close gracefully");
+                        Console.WriteLine("PASS independent root and replacement HWND, launcher minimize/restore and graceful exit");
                         result=0;
                     }catch(Exception error){Console.Error.WriteLine(error);}
                     finally{host.Dispose();form.Close();}
@@ -174,7 +177,7 @@ namespace SysOne.ProjectOne
         [STAThread]
         static int Main(string[] args)
         {
-            if(args.Length==1&&args[0]=="--host-recovery")return RunWindowHostRecovery();
+            if(args.Length==1&&args[0]=="--standalone-runtime")return RunStandaloneRuntime();
             if(args.Length==0&&Environment.GetEnvironmentVariable("SYSONE_RUNTIME")=="windows.exe/1"&&Environment.GetEnvironmentVariable("SYSONE_PRODUCT")=="qa-window-host")return RunWindowFixture();
             if (args.Length != 2)
                 return 2;

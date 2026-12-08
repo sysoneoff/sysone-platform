@@ -24,9 +24,7 @@ namespace SysOne.ProjectOne
         Label runtimeMetrics;
         readonly Timer exeTimer=new Timer{Interval=80};
         DateTime nextRuntimeMetrics;
-        DateTime? runtimeDetachedSince;
-        static readonly TimeSpan RuntimeReattachLimit=TimeSpan.FromSeconds(25);
-        DateTime nextRuntimeAttachDiagnostic;
+        bool windowsGameMinimized;
         bool verifyingRuntime;
         WebView2 productView;
         string userFolder,
@@ -282,12 +280,14 @@ namespace SysOne.ProjectOne
                 Controls.Add(productPanel);
                 productPanel.BringToFront();
                 if(m.runtime=="windows.exe/1"){
-                    var surface=new Panel{Dock=DockStyle.Fill,BackColor=Color.Black};productPanel.Controls.Add(surface);
-                    windowsRuntime=new WindowsExeHost(surface);
+                    windowsRuntime=new WindowsExeHost();
                     var host=windowsRuntime;var account=envelope.account;
+                    PrepareWindowsGameControls();
+                    MinimizeForWindowsGame();
                     await host.Start(Path.Combine(files,m.entry),id,Path.Combine(folder,"Saves",id),m.version,envelope.account,(achievement,progress)=>ReportAchievement(host,id,account,achievement,progress),request=>RequestSaveTicket(host,id,account,request),()=>RequestGameIntegration(host,id,account));
-                    runtimeDetachedSince=null;nextRuntimeMetrics=DateTime.UtcNow;exeTimer.Start();
-                    RecordDesktopEvent("runtime-attached");
+                    if(windowsRuntime!=host||!host.Running)throw new InvalidOperationException("O‘yin ishga tushmadi.");
+                    nextRuntimeMetrics=DateTime.UtcNow;exeTimer.Start();
+                    RecordDesktopEvent("runtime-standalone-started");
                 }
                 else if (m.runtime == "native.canvas/1")
                 {
@@ -372,7 +372,7 @@ namespace SysOne.ProjectOne
                     core.Navigate(origin + "/" + m.entry);
                     productView.Focus();
                 }
-                BuildProductBar();
+                if(windowsRuntime==null)BuildProductBar();
                 verifyTimer.Start();
             }
             catch
@@ -387,6 +387,24 @@ namespace SysOne.ProjectOne
             }
         }
 
+        void PrepareWindowsGameControls()
+        {
+            // This is a launcher-only session screen, never an overlay on the game.
+            productPanel.Controls.Add(new Label{
+                Dock=DockStyle.Fill,Text="O‘yin alohida oynada ishlamoqda.\nAlt+Tab orqali o‘yinga qayting.",
+                TextAlign=ContentAlignment.MiddleCenter,ForeColor=Color.WhiteSmoke,Font=new Font(Font.FontFamily,16)
+            });
+            BuildProductBar();
+        }
+
+        void MinimizeForWindowsGame()
+        {
+            if(DesktopClosing)return;
+            windowsGameMinimized=true;
+            if(tray!=null)HideDesktop();
+            else WindowState=FormWindowState.Minimized;
+        }
+
         void BuildProductBar()
         {
             productBar = new FlowLayoutPanel
@@ -396,7 +414,7 @@ namespace SysOne.ProjectOne
                 Padding = new Padding(10),
                 BackColor = Color.FromArgb(24, 40, 62),
                 AccessibleName = LayerName,
-                Visible = false,
+                Visible = windowsRuntime != null,
             };
             Action<string, Action> add = (name, fn) =>
             {
@@ -420,7 +438,8 @@ namespace SysOne.ProjectOne
                 };
                 productBar.Controls.Add(button);
             };
-            add("Qaytish", ToggleProductBar);
+            if(windowsRuntime!=null)add("Fonga o‘tish", MinimizeForWindowsGame);
+            else add("Qaytish", ToggleProductBar);
             add("Audit (F9)", OpenAuditWindow);
             if (native != null)
             {
@@ -447,7 +466,6 @@ namespace SysOne.ProjectOne
             }
             if(windowsRuntime!=null){
                 runtimeMetrics=new Label{Text="CPU / RAM",AutoSize=true,ForeColor=Color.WhiteSmoke,Margin=new Padding(8,12,8,0)};productBar.Controls.Add(runtimeMetrics);
-                add("Oyna / fullscreen",()=>{fullScreen=!fullScreen;WindowState=FormWindowState.Normal;FormBorderStyle=fullScreen?FormBorderStyle.None:FormBorderStyle.Sizable;if(fullScreen)WindowState=FormWindowState.Maximized;else Size=new Size(1100,700);});
             }else{
             var shot = new Button
             {
@@ -496,8 +514,8 @@ namespace SysOne.ProjectOne
                 exit.Click+=async(_,e)=>{exit.Enabled=false;var current=windowsRuntime;try{if(current!=null)await current.RequestClose();}finally{if(windowsRuntime==current)CloseProduct();}};productBar.Controls.Add(exit);
             }
             productPanel.Controls.Add(productBar);
-            // WinForms docks siblings in reverse z-order. Reserve the bottom
-            // strip before the Fill surface is laid out, only when visible.
+            // Keep the controls visible in the restored launcher, not the game.
+            // Dock the bottom bar before laying out the status label.
             if(windowsRuntime!=null){
                 productBar.SendToBack();
                 productPanel.PerformLayout();
@@ -521,15 +539,12 @@ namespace SysOne.ProjectOne
 
         void ToggleProductBar()
         {
-            if (productBar == null)
+            if (productBar == null || windowsRuntime != null)
                 return;
             productBar.Visible = !productBar.Visible;
-            if(windowsRuntime!=null)productPanel.PerformLayout();
             native?.Suspend(productBar.Visible);
             if (productBar.Visible)
                 productBar.Controls[0].Focus();
-            else if (windowsRuntime != null)
-                windowsRuntime.RestoreInputFocus(Handle);
             else if (native != null)
                 native.Surface.Focus();
             else
@@ -612,24 +627,17 @@ namespace SysOne.ProjectOne
             var runtime=windowsRuntime;if(runtime==null)return;
             try{
                 if(!runtime.Running){RecordDesktopEvent("runtime-process-exited-"+runtime.ExitCodeDiagnostic);CloseProduct();return;}
-                if(!runtime.Attached){
-                    var now=DateTime.UtcNow;
-                    if(!runtimeDetachedSince.HasValue){runtimeDetachedSince=now;nextRuntimeAttachDiagnostic=now;RecordDesktopEvent("runtime-window-detached");}
-                    if(runtime.TryAttach()){runtimeDetachedSince=null;RecordDesktopEvent("runtime-window-reattached");}
-                    else {
-                        if(now>=nextRuntimeAttachDiagnostic){nextRuntimeAttachDiagnostic=now.AddSeconds(2);RecordDesktopEvent("runtime-window-retry-"+runtime.AttachDiagnostic);}
-                        if(now-runtimeDetachedSince.Value>=RuntimeReattachLimit){RecordDesktopEvent("runtime-window-attach-timeout-"+runtime.AttachDiagnostic);CloseProduct();}
-                        return;
-                    }
-                }else runtimeDetachedSince=null;
-                if(runtime.OverlayPressed(Handle))ToggleProductBar();
+                // A game may minimize, recreate its window or switch display mode.
+                // Only process exit and authorization govern the active session.
                 if(DateTime.UtcNow>=nextRuntimeMetrics){nextRuntimeMetrics=DateTime.UtcNow.AddSeconds(1);if(runtimeMetrics!=null)runtimeMetrics.Text=runtime.Metrics();}
             }catch(Exception ex){RecordDesktopEvent("runtime-tick-failed-"+ex.GetType().Name);CloseProduct();}
         }
 
         void CloseProduct()
         {
-            verifyTimer.Stop();exeTimer.Stop();runtimeDetachedSince=null;
+            verifyTimer.Stop();exeTimer.Stop();
+            bool restoreLauncher=windowsGameMinimized&&!DesktopClosing&&(hiddenToTray||WindowState==FormWindowState.Minimized);
+            windowsGameMinimized=false;
             try
             {
                 StopRecording();
@@ -650,7 +658,8 @@ namespace SysOne.ProjectOne
                 }
                 activeProduct = null;
                 activeAccount = null;
-                view.Focus();
+                if(restoreLauncher)RestoreDesktop();
+                if(Visible&&!DesktopClosing)view.Focus();
             }
         }
 
@@ -670,7 +679,7 @@ namespace SysOne.ProjectOne
         {
             if(keys==Keys.F9){OpenAuditWindow();return true;}
             if(tray!=null&&keys==(Keys.Control|Keys.Shift|Keys.M)){HideDesktop();return true;}
-            if (productPanel != null && keys == (Keys.Control | Keys.K))
+            if (productPanel != null && windowsRuntime == null && keys == (Keys.Control | Keys.K))
             {
                 ToggleProductBar();
                 return true;

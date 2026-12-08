@@ -101,8 +101,8 @@ jobs:
         run: |
           dotnet build tests/windows/WindowsConformance.csproj -c Release -o desktop/conformance
           if ($LASTEXITCODE -ne 0) { throw "Conformance compile failed" }
-          & "$PWD/desktop/conformance/SysOne.WindowsConformance.exe" --host-recovery
-          if ($LASTEXITCODE -ne 0) { throw "Native window recovery conformance failed" }
+          & "$PWD/desktop/conformance/SysOne.WindowsConformance.exe" --standalone-runtime
+          if ($LASTEXITCODE -ne 0) { throw "Standalone Windows runtime conformance failed" }
           node tests/windows/fixture.mjs "$PWD/desktop/conformance/SysOne.WindowsConformance.exe" "$PWD/desktop/dist/evidence"
           if ($LASTEXITCODE -ne 0) { throw "Windows surface test failed" }
       - name: Install and open isolated staging shell
