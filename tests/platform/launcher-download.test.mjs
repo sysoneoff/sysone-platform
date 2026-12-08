@@ -26,7 +26,17 @@ test('Download center keeps the action centered in a single screen and moves ext
 
 test('Glass download CTA is scoped to the verified link and disabled in Eco mode',()=>{
  const css=readFileSync(new URL('../../public/project-one/platform/platform.css',import.meta.url),'utf8');
- const layer=css.slice(css.indexOf('/* Download CTA —'));
+ const start=css.indexOf('/* Download CTA —'),end=css.indexOf('/* UI-006',start);
+ assert.ok(start>=0&&end>start);
+ const layer=css.slice(start,end);
+ // The following shared refinement is a separate layer; keep CTA selectors and blur rules scoped.
+ const refinement=css.slice(end);
+ const ctaRules=[...refinement.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m=>m[1].includes('launcherDownloadLink'));
+ assert.ok(ctaRules.length>0);
+ for(const rule of ctaRules){
+   assert.ok(rule[1].includes('#page.windowsDownloadPage .downloadCentered .launcherReleaseActions>a.launcherDownloadLink'));
+   assert.doesNotMatch(rule[2],/backdrop-filter|text-decoration|border-radius/);
+ }
  const selectors=[...layer.matchAll(/^\s*body[^\n{]+\{/gm)].map(m=>m[0]);
  assert.ok(selectors.length>=5);
  assert.ok(selectors.every(s=>s.includes('#page.windowsDownloadPage .downloadCentered .launcherReleaseActions>a.launcherDownloadLink')));
