@@ -37,7 +37,8 @@ namespace SysOne.ProjectOne
     public sealed class DistributionSpec
     {
         [DataMember] public string provider;
-        [DataMember] public string[] repositories;
+        [DataMember(EmitDefaultValue=false)] public string[] repositories;
+        [DataMember(EmitDefaultValue=false)] public string[] origins;
     }
 
     [DataContract]
@@ -176,7 +177,15 @@ namespace SysOne.ProjectOne
             }
             var m = Parse<PackageManifest>(raw);
             bool direct = m.runtime == "windows.exe/1";
-            if (direct && (m.distribution == null || m.distribution.provider != "github-releases" || m.distribution.repositories == null || m.distribution.repositories.Length < 1 || m.distribution.repositories.Length > 4 || m.distribution.repositories.Any(r => r == null || !Regex.IsMatch(r, @"\A[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}\z") || r.EndsWith(".")) || m.distribution.repositories.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=m.distribution.repositories.Length)) throw new InvalidDataException("Tarqatish manzili yaroqsiz.");
+            if(direct){
+                var d=m.distribution;
+                if(d==null)throw new InvalidDataException("Tarqatish manzili yaroqsiz.");
+                if(d.provider=="https-objects"){
+                    if(d.repositories!=null||d.origins==null||d.origins.Length<1||d.origins.Length>4||d.origins.Any(x=>!HttpsObjectTransport.ValidOrigin(x))||d.origins.Distinct(StringComparer.Ordinal).Count()!=d.origins.Length)throw new InvalidDataException("HTTPS tarqatish manzili yaroqsiz.");
+                }else{
+            if ((m.distribution.origins != null || m.distribution.provider != "github-releases" || m.distribution.repositories == null || m.distribution.repositories.Length < 1 || m.distribution.repositories.Length > 4 || m.distribution.repositories.Any(r => r == null || !Regex.IsMatch(r, @"\A[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}\z") || r.EndsWith(".")) || m.distribution.repositories.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=m.distribution.repositories.Length)) throw new InvalidDataException("Tarqatish manzili yaroqsiz.");
+                }
+            }
             if (!direct && m.distribution != null) throw new InvalidDataException("Tarqatish formati mos emas.");
             if (
                 m.schema != 1

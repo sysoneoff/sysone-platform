@@ -1,0 +1,39 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Security.Cryptography;
+using SysOne.ProjectOne;
+
+static class HttpsObjectFixture
+{
+    static void Check(bool ok){if(!ok)throw new Exception("HTTPS fixture assertion failed");}
+    static async Task Reject(Func<Task> action){
+        try{await action();}catch(InvalidDataException){return;}
+        throw new Exception("Expected HTTPS rejection");
+    }
+    public static async Task Run(){
+        foreach(string host in new[]{"https://game.example.com","https://mirror.example.com"})Check(HttpsObjectTransport.ValidOrigin(host));
+        foreach(string host in new[]{"http://game.example.com","https://GAME.example.com","https://game.example.com/","https://game.example.com:443","https://a@game.example.com","https://127.0.0.1","https://[::1]","https://game.local","https://game.example.com?x=1","https://game.example.com#x","https://game.example.com/path","https://sysone.top","https://www.sysone.top","https://sysone-launcher-staging.sysoneoff.workers.dev","https://github.com","https://a..example.com","https://-a.example.com"})Check(!HttpsObjectTransport.ValidOrigin(host));
+        foreach(string ip in new[]{"0.0.0.0","10.0.0.1","127.0.0.1","100.64.0.1","169.254.169.254","172.16.0.1","192.168.0.1","192.0.2.1","198.18.0.1","198.51.100.1","203.0.113.1","224.0.0.1","255.255.255.255","::1","::ffff:127.0.0.1"})Check(!HttpsObjectTransport.PublicIPv4(IPAddress.Parse(ip)));
+        Check(HttpsObjectTransport.PublicIPv4(IPAddress.Parse("8.8.8.8")));
+        byte[] body=Encoding.ASCII.GetBytes("test");
+        string hash=PackageFormat.Digest(body);
+        Task<byte[]> Read(string header,string data="test")=>HttpsObjectTransport.ReadObject(new MemoryStream(Encoding.ASCII.GetBytes(header+data)),4,hash,null,CancellationToken.None);
+        Check((await Read("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n")).SequenceEqual(body));
+        foreach(string header in new[]{"HTTP/1.1 302 Found\r\nContent-Length: 4\r\n\r\n","HTTP/1.1 200 OK\r\n\r\n","HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n","HTTP/1.1 200 OK\r\nContent-Length: 4\r\nContent-Length: 4\r\n\r\n","HTTP/1.1 200 OK\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\n\r\n","HTTP/1.1 200 OK\r\nContent-Length: 4\r\nContent-Encoding: gzip\r\n\r\n","HTTP/1.1 200 OK\r\nX-Large: "+new string('a',17000)+"\r\nContent-Length: 4\r\n\r\n"})await Reject(()=>Read(header));
+        await Reject(()=>Read("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n","bad!"));
+        await Reject(()=>Read("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n","te"));
+        using(var rsa=RSA.Create(2048)){
+            var p=rsa.ExportParameters(false);var key=new PublicKey{modulus=Convert.ToBase64String(p.Modulus),exponent=Convert.ToBase64String(p.Exponent)};
+            var m=new PackageManifest{schema=1,product="fixture",version="1.0",runtime="windows.exe/1",entry="Game.exe",files=new[]{new PackageFile{path="Game.exe",bytes=4,sha256=hash,chunks=new[]{new Chunk{sha256=hash,bytes=4}}}},distribution=new DistributionSpec{provider="https-objects",origins=new[]{"https://game.example.com"}}};
+            Envelope Sign(){var raw=PackageFormat.Serialize(m);return new Envelope{manifest=Convert.ToBase64String(raw),signature=Convert.ToBase64String(rsa.SignData(raw,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1))};}
+            Check(PackageFormat.Verify(Sign(),"fixture",key).distribution.origins.Length==1);
+            await Reject(()=>Task.Run(()=>NativeReleaseUploader.Plan(Sign(),key)));
+            m.distribution.origins=new[]{"https://127.0.0.1"};await Reject(()=>Task.Run(()=>PackageFormat.Verify(Sign(),"fixture",key)));
+        }
+    }
+}

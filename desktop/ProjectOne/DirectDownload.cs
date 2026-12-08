@@ -20,13 +20,18 @@ namespace SysOne.ProjectOne
             var expected=manifest.files.SelectMany(f=>f.chunks).FirstOrDefault(c=>c.sha256==hash);
             if(expected==null)throw new InvalidDataException("Bo‘lak manifestda mavjud emas.");
             bool encrypted=manifest.encryption!=null;string wireHash=encrypted?expected.cipherSha256:hash;int wireSize=encrypted?expected.cipherBytes:expected.bytes;
-            foreach(var repo in manifest.distribution.repositories)
+            bool https=manifest.distribution.provider=="https-objects";
+            foreach(var repo in https?manifest.distribution.origins:manifest.distribution.repositories)
                 for(int retry=0;retry<2;retry++)
                 {
                     token.ThrowIfCancellationRequested();
                     using(var attempt=CancellationTokenSource.CreateLinkedTokenSource(token))
                     try {
                         attempt.CancelAfter(TimeSpan.FromMinutes(5));
+                        if(https){
+                            var wire=await HttpsObjectTransport.Get(repo,wireHash,wireSize,received,attempt.Token);
+                            return encrypted?PackageFormat.DecryptPart(wire,expected,contentKey):wire;
+                        }
                         var uri=new Uri("https://github.com/"+repo+"/releases/download/"+manifest.product+"-"+manifest.version+"-p"+wireHash[0]+"/"+wireHash);
                         for(int redirects=0;redirects<5;redirects++){
                             using(var request=new HttpRequestMessage(HttpMethod.Get,uri))
@@ -55,7 +60,7 @@ namespace SysOne.ProjectOne
                             }
                         }
                     }catch(OperationCanceledException){token.ThrowIfCancellationRequested();}
-                     catch(HttpRequestException){} catch(InvalidDataException){} catch(IOException){}
+                     catch(HttpRequestException){} catch(System.Net.Sockets.SocketException){} catch(InvalidDataException){} catch(IOException){}
                     await Task.Delay(300,token);
                 }
             throw new IOException("Yuklash serverlari javob bermadi yoki fayl buzilgan. Davom ettirishni qayta bosing.");

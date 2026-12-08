@@ -25,7 +25,7 @@ namespace SysOne.ProjectOne
             var raw=Convert.FromBase64String(envelope.manifest);
             var parsed=PackageFormat.Parse<PackageManifest>(raw);
             var m=PackageFormat.Verify(envelope,parsed.product,trust);
-            if(m.runtime!="windows.exe/1"||(m.encryption!=null)!=paid||!m.entry.EndsWith(".exe",StringComparison.Ordinal))
+            if(m.runtime!="windows.exe/1"||m.distribution.provider!="github-releases"||(m.encryption!=null)!=paid||!m.entry.EndsWith(".exe",StringComparison.Ordinal))
                 throw new InvalidDataException("Paket tarqatish rejimi mos emas.");
             var unique=new Dictionary<string,int>();
             foreach(var f in m.files)foreach(var p in f.chunks){

@@ -41,6 +41,8 @@ class Suite
 
     static async Task Main()
     {
+        await HttpsObjectFixture.Run();
+        Pass("HTTPS origin, public IPv4 policy, signed provider and bounded HTTP response fixture");
         // Native signing uses only an ephemeral test key; no game or GitHub publication.
         string pubRoot=Path.Combine(Path.GetTempPath(),"sysone-native-publisher-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(pubRoot);
