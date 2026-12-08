@@ -59,6 +59,29 @@ test('external product publication, purchase and one-time server exchange', asyn
   const expired=await issue(); await db.batch([['UPDATE so_external_tickets SET expires=unixepoch()-1 WHERE digest=?',hash(expired.ticket)]]); assert.equal((await redeem(expired.ticket)).status,403);
   const revoked=await issue(); await db.batch([["UPDATE entitlements SET status='REVOKED' WHERE user_id='buyer'"]]); assert.notEqual((await redeem(revoked.ticket)).status,200); assert.notEqual((await call('external/status',{product:draft.product},'buyer')).status,200);
   await db.batch([["UPDATE entitlements SET status='ACTIVE' WHERE user_id='buyer'"]]);
+  // Simulate expiry after dispatcher authentication but before the guarded transaction.
+  const raceTicket=await issue();
+  const originalBatch=db.batch;
+  const expireBeforeGuard=async (fn)=>{
+    let injected=false;
+    db.batch=async statements=>{
+      if(!injected&&statements.some(([q])=>q.includes('EXISTS(SELECT 1 FROM so_catalog WHERE product=? AND revision=?)'))){
+        injected=true;
+        await originalBatch([["UPDATE sessions SET expires_at=datetime('now','-1 minute') WHERE id=?",'buyer-session']]);
+      }
+      return originalBatch(statements);
+    };
+    try{
+      const r=await fn();assert.ok(injected,'expiry must occur inside the authorization race');assert.notEqual(r.status,200);
+    }finally{
+      db.batch=originalBatch;
+      await originalBatch([["UPDATE sessions SET expires_at=datetime('now','+1 hour') WHERE id=?",'buyer-session']]);
+    }
+  };
+  await expireBeforeGuard(()=>call('external/issue',{product:draft.product},'buyer'));
+  await expireBeforeGuard(()=>call('external/status',{product:draft.product},'buyer'));
+  await expireBeforeGuard(()=>frame(raceTicket.ticket));
+  assert.equal((await redeem(raceTicket.ticket)).status,200);
   const stale=await issue(); await ok('owner/catalog',{...draft,base:1,state:'hidden',external:null},'owner'); assert.equal((await redeem(stale.ticket)).status,403); assert.equal((await call('external/issue',{product:draft.product},'buyer')).status,404);
 });
 

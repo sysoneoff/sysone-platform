@@ -7,7 +7,7 @@ export async function externalFrame(c) {
   const user = asUser(c), product = id(b.product);
   const revision = await db.first('SELECT x.revision,x.launch_url FROM so_external_products x JOIN so_catalog e ON e.product=x.product AND e.revision=x.revision WHERE x.product=?', product);
   if (!revision) fail(404, 'external_unavailable');
-  const guards = [owned(user, product), family(user, product, 'launch', 0), guard('EXISTS(SELECT 1 FROM so_catalog WHERE product=? AND revision=?)', product, revision.revision)];
+  const guards = [owned(user, product), family(user, product, 'launch', 0), guard("EXISTS(SELECT 1 FROM sessions WHERE id=? AND user_id=? AND datetime(expires_at)>datetime('now'))", c.user.session, user), guard('EXISTS(SELECT 1 FROM so_catalog WHERE product=? AND revision=?)', product, revision.revision)];
   if (path === 'external/status') {
     await db.batch(guards);
     return { product, account: user, revision: revision.revision };

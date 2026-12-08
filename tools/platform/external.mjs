@@ -24,6 +24,7 @@ export async function external(c) {
     const ticket = token();
     await db.batch([
       owned(user, p), family(user, p, 'launch', 0),
+      guard("EXISTS(SELECT 1 FROM sessions WHERE id=? AND user_id=? AND datetime(expires_at)>datetime('now'))", c.user.session, user),
       guard('EXISTS(SELECT 1 FROM so_catalog WHERE product=? AND revision=?)', p, row.revision),
       sql('DELETE FROM so_external_tickets WHERE expires<=unixepoch()'),
       sql('INSERT INTO so_external_tickets VALUES(?,?,?,?,?)', hash(ticket), c.user.session, p, row.revision, now()+60),
