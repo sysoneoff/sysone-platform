@@ -45,3 +45,16 @@ test('Godot per-game adapter is optional, bounded and rejects mismatched builds'
  assert.match(r,/"integration-wrong-product"/);
  assert.match(r,/"integration-denied"/);
 });
+
+test('Godot harness exposes parser and timeout diagnostics without leaking launch nonce',()=>{
+ const r=read('sdk/godot/tests/run.py'),t=read('sdk/godot/addons/sysone/transport.gd'),s=read('sdk/godot/addons/sysone/sysone.gd');
+ assert.match(t,/static func request_runtime\(/);
+ assert.doesNotMatch(t,/static func call\(/);
+ assert.doesNotMatch(s,/Transport\.call\(/);
+ assert.match(r,/except subprocess\.TimeoutExpired as exc:/);
+ assert.match(r,/safe_output\(exc.stderr, nonce\)/);
+ assert.match(r,/value.replace\(nonce, '\[REDACTED\]'\)/);
+ assert.match(r,/--quit-after/);
+ assert.match(r,/--case/);
+ assert.match(r,/Failed to load script/);
+});

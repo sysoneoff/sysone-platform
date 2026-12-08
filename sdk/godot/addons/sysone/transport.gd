@@ -33,7 +33,7 @@ static func parse_reply(raw: PackedByteArray, request_id: String) -> Dictionary:
 		return {"ok": false, "error": "request_rejected"}
 	return reply
 
-static func call(tree: SceneTree, port: int, nonce: String, method: String, payload: Dictionary = {}) -> Dictionary:
+static func request_runtime(tree: SceneTree, port: int, nonce: String, method: String, payload: Dictionary = {}) -> Dictionary:
 	if port < 1 or port > 65535 or not valid_hex(nonce, 64) or not method in METHODS:
 		return {"ok": false, "error": "invalid_request"}
 	var request_id := Crypto.new().generate_random_bytes(16).hex_encode()

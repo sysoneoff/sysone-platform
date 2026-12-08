@@ -94,7 +94,7 @@ func refresh_context() -> bool:
 		return false
 	_busy = true
 	var generation := _generation
-	var result: Dictionary = await Transport.call(get_tree(), _port, _nonce, "context")
+	var result: Dictionary = await Transport.request_runtime(get_tree(), _port, _nonce, "context")
 	if generation != _generation:
 		return false
 	_busy = false
@@ -120,7 +120,7 @@ func read_game_integration() -> Dictionary:
 		return {"ok": false, "error": "runtime_unavailable_or_busy"}
 	_busy = true
 	var generation := _generation
-	var response: Dictionary = await Transport.call(get_tree(), _port, _nonce, "game.integration")
+	var response: Dictionary = await Transport.request_runtime(get_tree(), _port, _nonce, "game.integration")
 	if generation != _generation:
 		return {"ok": false, "error": "session_closed"}
 	_busy = false
@@ -138,7 +138,7 @@ func report_achievement(achievement: String, progress: int = 1) -> bool:
 		return false
 	_busy = true
 	var generation := _generation
-	var response: Dictionary = await Transport.call(get_tree(), _port, _nonce, "achievement.report", {"achievement": achievement, "progress": progress})
+	var response: Dictionary = await Transport.request_runtime(get_tree(), _port, _nonce, "achievement.report", {"achievement": achievement, "progress": progress})
 	if generation != _generation:
 		return false
 	_busy = false
@@ -163,7 +163,7 @@ func _cloud_request(payload: Dictionary, data: PackedByteArray = PackedByteArray
 		return {"ok": false, "error": "runtime_unavailable_or_busy"}
 	_busy = true
 	var generation := _generation
-	var response: Dictionary = await Transport.call(get_tree(), _port, _nonce, "cloud.ticket", payload)
+	var response: Dictionary = await Transport.request_runtime(get_tree(), _port, _nonce, "cloud.ticket", payload)
 	if generation != _generation:
 		return {"ok": false, "error": "session_closed"}
 	var result := {"ok": false, "error": "ticket_unavailable"}

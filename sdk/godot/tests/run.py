@@ -12,6 +12,18 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 
+BASE_CASES = ("fragmented", "wrong-id", "wrong-context", "denied", "oversized", "closed", "absent", "malformed")
+INTEGRATION_CASES = ("integration-eos", "integration-custom", "integration-disabled", "integration-solo", "integration-legacy", "integration-wrong-product", "integration-invalid", "integration-extra", "integration-denied")
+
+
+def safe_output(value, nonce):
+    if isinstance(value, bytes):
+        value = value.decode('utf-8', errors='replace')
+    value = value or ''
+    if nonce:
+        value = value.replace(nonce, '[REDACTED]')
+    return value[-16000:]
+
 def run_case(godot, mode):
     env = {k: v for k, v in os.environ.items() if not k.startswith("SYSONE_")}
     integration_case = mode.startswith("integration-")
@@ -21,6 +33,8 @@ def run_case(godot, mode):
     listener = None
     worker = None
     errors = []
+    nonce = ''
+    print('RUN', mode, flush=True)
     with tempfile.TemporaryDirectory() as directory:
         if mode == "malformed":
             env["SYSONE_SDK_VERSION"] = "1"
@@ -102,25 +116,38 @@ def run_case(godot, mode):
             worker = threading.Thread(target=serve, daemon=True)
             worker.start()
         try:
-            result = subprocess.run([godot, "--headless", "--path", str(ROOT)], env=env,
-                                    capture_output=True, text=True, timeout=20)
+            # Bound frame rate and lifetime even when the fixture script cannot parse.
+            result = subprocess.run([godot, "--headless", "--path", str(ROOT), "--max-fps", "60", "--quit-after", "1200"], env=env,
+                                    capture_output=True, text=True, errors="replace", timeout=35)
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(
+                f"{mode}: Godot timed out; no test pass recorded.\n"
+                f"STDOUT:\n{safe_output(exc.stdout, nonce)}\nSTDERR:\n{safe_output(exc.stderr, nonce)}"
+            ) from None
         finally:
             if listener:
                 listener.close()
             if worker:
                 worker.join(timeout=6)
-        if result.returncode != 0 or "SYSONE_GODOT_PASS " + expected not in result.stdout or "SCRIPT ERROR" in result.stderr or errors:
-            raise RuntimeError(f"{mode}: test failed; mock errors={errors}\n{result.stdout}\n{result.stderr}")
-        print("PASS", mode)
+        combined = result.stdout + "\n" + result.stderr
+        if result.returncode != 0 or "SYSONE_GODOT_PASS " + expected not in result.stdout or any(marker in combined for marker in ("SCRIPT ERROR", "Parse Error", "Failed to load script")) or errors:
+            raise RuntimeError(f"{mode}: test failed; exit={result.returncode}; mock errors={errors}\nSTDOUT:\n{safe_output(result.stdout, nonce)}\nSTDERR:\n{safe_output(result.stderr, nonce)}")
+        print("PASS", mode, flush=True)
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--godot", default="godot")
+    parser.add_argument("--case", action="append", choices=BASE_CASES + INTEGRATION_CASES,
+                        help="Run a selected fixture; repeat to select multiple")
     args = parser.parse_args()
-    for mode in ("fragmented", "wrong-id", "wrong-context", "denied", "oversized", "closed", "absent", "malformed"):
+    version_env = {k: v for k, v in os.environ.items() if not k.startswith("SYSONE_")}
+    version = subprocess.run([args.godot, "--version"], env=version_env, capture_output=True,
+                             text=True, errors="replace", timeout=10, check=True)
+    print("GODOT VERSION:", version.stdout.strip(), flush=True)
+    selected = args.case or (BASE_CASES + INTEGRATION_CASES)
+    for mode in selected:
         run_case(args.godot, mode)
-    for mode in ("integration-eos", "integration-custom", "integration-disabled", "integration-solo", "integration-legacy", "integration-wrong-product", "integration-invalid", "integration-extra", "integration-denied"):
-        run_case(args.godot, mode)
+    print(f"GODOT FIXTURES: {len(selected)}/{len(selected)} PASS", flush=True)
 
 if __name__ == "__main__":
     main()
