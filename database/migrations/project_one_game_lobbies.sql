@@ -2,3 +2,5 @@
 CREATE TABLE IF NOT EXISTS so_game_lobbies(id TEXT PRIMARY KEY,product TEXT NOT NULL REFERENCES products(id),host_session TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,config_revision INTEGER NOT NULL,catalog_revision INTEGER NOT NULL,capacity INTEGER NOT NULL CHECK(capacity BETWEEN 2 AND 64),expires INTEGER NOT NULL,state TEXT NOT NULL CHECK(state IN('waiting','started')));
 CREATE INDEX IF NOT EXISTS so_game_lobbies_expiry ON so_game_lobbies(expires);
 CREATE TABLE IF NOT EXISTS so_game_lobby_members(lobby TEXT NOT NULL REFERENCES so_game_lobbies(id) ON DELETE CASCADE,session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,ready INTEGER NOT NULL DEFAULT 0 CHECK(ready IN(0,1)),PRIMARY KEY(lobby,user_id),UNIQUE(session_id));
+-- Permanent catalog publication claims; no binary assets are stored in this table.
+CREATE TABLE IF NOT EXISTS so_distribution_claims(repository TEXT NOT NULL COLLATE NOCASE,product TEXT NOT NULL REFERENCES products(id),dedicated INTEGER NOT NULL CHECK(dedicated IN(0,1)),PRIMARY KEY(repository,product));

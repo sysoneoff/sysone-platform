@@ -31,6 +31,8 @@ test('distribution registry enforces live scope, revisions, and read-only planni
   const plan=await request(admin,'POST',{bytes:17},'/plan');
   assert.equal(plan.advisory,true);assert.equal(plan.selection.repository,'sysone/fixture');
   assert.equal(plan.selection.remainingBytes,input.capacityBytes-input.usedBytes-17);
+  const gamePlan=await request(admin,'POST',{bytes:17,kind:'GAME'},'/plan');
+  assert.equal(gamePlan.dedicated,true);assert.equal(gamePlan.selection,null);
   assert.equal((await request(owner)).items[0].used_bytes,input.usedBytes);
   await request(admin,'POST',{...input,enabled:false,base:1});
   assert.equal((await request(owner,'POST',{bytes:17},'/plan')).selection,null);
@@ -52,4 +54,24 @@ test('package placement verifies the registered digest against signed content',a
   assert.equal(packagePlacement(row,config).digest,digest);
   assert.throws(()=>packagePlacement({...row,digest:'0'.repeat(64)},config),/invalid_distribution/);
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+import {distributionClaims} from '../../tools/platform/distribution-claims.mjs';
+test('published game storage is exclusive across products, mirrors and versions',async()=>{
+ const dir=mkdtempSync(path.join(tmpdir(),'sysone-claims-'));let db;
+ try{
+  db=localDB(dir);
+  for(const p of ['game-a','game-b','app-a','app-b'])await db.batch([['INSERT INTO products(id,slug,name) VALUES(?,?,?)',p,p,p]]);
+  const d=(...repositories)=>({provider:'github-releases',repositories});
+  const claim=(p,kind,...r)=>db.batch(distributionClaims(p,kind,d(...r)));
+  await claim('game-a','GAME','sysone/a','sysone/a-mirror');
+  await claim('game-a','GAME','SYSONE/A');
+  await assert.rejects(()=>claim('game-b','GAME','sysone/b','sysone/a-mirror'));
+  assert.equal((await db.first("SELECT COUNT(*) AS n FROM so_distribution_claims WHERE product='game-b'")).n,0);
+  await assert.rejects(()=>claim('app-a','SOFTWARE','sysone/a'));
+  await claim('app-a','SOFTWARE','sysone/shared');await claim('app-b','SOFTWARE','sysone/shared');
+  await assert.rejects(()=>claim('game-b','GAME','sysone/shared'));
+  await claim('game-b','GAME','sysone/b');
+  assert.equal((await db.first("SELECT COUNT(*) AS n FROM so_distribution_claims WHERE dedicated=1")).n,3);
+ }finally{if(db)db.conn.close();rmSync(dir,{recursive:true,force:true});}
 });

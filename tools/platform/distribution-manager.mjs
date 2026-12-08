@@ -35,7 +35,9 @@ export async function distributionManager(c){
  }
  if(path===base+'/plan'&&method==='POST'){
   const bytes=number(b.bytes,1,DIRECT_TOTAL),rows=await db.all('SELECT * FROM so_distribution_targets ORDER BY repository LIMIT 100');
-  return {selection:selectTarget(bytes,targetPolicy(rows)),dedicated:bytes>=DEDICATED_AT,advisory:true};
+  if(b.kind!==undefined&&!['GAME','SOFTWARE','THEME'].includes(b.kind))fail(400,'invalid_product_kind');
+  const policy=targetPolicy(rows),game=b.kind==='GAME';
+  return {selection:selectTarget(bytes,game?{...policy,dedicatedAtBytes:1}:policy),dedicated:game||bytes>=DEDICATED_AT,advisory:true};
  }
  if(path===base+'/packages'&&method==='GET'){
   const offset=number(Number(c.url.searchParams.get('offset')||0),0,1000000);

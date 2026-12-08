@@ -3,6 +3,7 @@ import {validateEncryption,transportChunks,wrapContentKey,unwrapContentKey} from
 import { validateMedia } from '../../public/project-one/platform/product-media.mjs';
 import { DIRECT_RUNTIME, DIRECT_CHUNK, DIRECT_FILE, DIRECT_TOTAL, directSpec, checkShards } from './distribution.mjs';
 import { documentForProduct } from './web-document.mjs';
+import {distributionClaims} from './distribution-claims.mjs';
 import { externalSpec } from './external.mjs';
 import { createPublicKey, verify } from 'node:crypto';
 import {
@@ -354,10 +355,11 @@ export async function catalog(c) {
       ext=externalSpec({url:old.launch_url,keyHash:old.key_hash},c.url.origin);
     }
     if (digest && ext) fail(400, 'ambiguous_runtime');
+    let targetClaims=[];
     if(state==='live' && digest){
       const pkg=await db.first('SELECT runtime,version,envelope FROM so_packages WHERE product=? AND digest=?',p,digest);
       if(!pkg)fail(409,'package_missing');
-      if(pkg.runtime===DIRECT_RUNTIME){const {m}=verifiedDistribution(pkg,config,p,digest);if(m.encryption){if(!config.encryptedDistribution)fail(503,'encrypted_distribution_disabled');if(price===0)fail(409,'encrypted_distribution_paid_only');const stored=await db.first('SELECT wrapped_key FROM so_distribution_keys WHERE digest=? AND commitment=?',digest,m.encryption.keyCommitment);if(!stored)fail(409,'distribution_key_missing');unwrapContentKey(config,m,digest,stored.wrapped_key);}else if(price!==0)fail(409,'public_distribution_free_only');}
+      if(pkg.runtime===DIRECT_RUNTIME){const {m}=verifiedDistribution(pkg,config,p,digest);targetClaims=distributionClaims(p,kind,m.distribution);if(m.encryption){if(!config.encryptedDistribution)fail(503,'encrypted_distribution_disabled');if(price===0)fail(409,'encrypted_distribution_paid_only');const stored=await db.first('SELECT wrapped_key FROM so_distribution_keys WHERE digest=? AND commitment=?',digest,m.encryption.keyCommitment);if(!stored)fail(409,'distribution_key_missing');unwrapContentKey(config,m,digest,stored.wrapped_key);}else if(price!==0)fail(409,'public_distribution_free_only');}
       else if(pkg.runtime===ANDROID_RUNTIME){if(!config.androidDistribution)fail(503,'android_distribution_disabled');const {m}=androidRegistry(pkg,config,p,digest);if(m.encryption){await checkAccess(c,'owner');await androidPaidReady(db,config,p,digest,price);}else if(price!==0)fail(409,'android_free_only');
         const previous=await db.first("SELECT k.* FROM so_editions e JOIN so_packages k ON k.digest=e.package_digest WHERE e.product=? AND e.state='live' AND k.runtime='android.apk/1' ORDER BY e.revision DESC LIMIT 1",p);
         if(previous){const prior=androidRegistry(previous,config,p,previous.digest).m;
@@ -391,6 +393,7 @@ export async function catalog(c) {
           digest,
         ),
       );
+    ops.push(...targetClaims);
     ops.push(
       sql(
         'INSERT INTO so_editions(product,revision,name,about,kind,price,state,package_digest,author) VALUES(?,?,?,?,?,?,?,?,?)',

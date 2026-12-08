@@ -36,6 +36,7 @@ test('encrypted release stores no plaintext assets and grants key only to entitl
   const publish={path:'owner/catalog',method:'POST',b:{product:'paid-game',base:0,state:'live',kind:'GAME',price:100,name:'Paid game',about:'',package:digest}};
   await assert.rejects(()=>catalog({...base,...publish,config:{...config,encryptedDistribution:false}}),/encrypted_distribution_disabled/);
   await catalog({...base,...publish});
+  assert.equal((await db.first("SELECT dedicated FROM so_distribution_claims WHERE repository='sysoneoff/paid-test' AND product='paid-game'")).dedicated,1);
   const get={path:'distribution-key/paid-game',method:'POST',b:{digest}};
   await assert.rejects(()=>catalog({...base,...get,user:guest}));
   await assert.rejects(()=>catalog({...base,...get,user:null}));
