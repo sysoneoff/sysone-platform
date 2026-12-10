@@ -1,6 +1,6 @@
 // Real local backend, real shell modules and browser; no fake production statistics.
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,rm,readFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -73,5 +73,24 @@ try{
  assert.equal(await rail.getByRole('button',{name:'Mahsulotlar',exact:true}).count(),1);
  await admin.screenshot({path:path.join(output,'delegated-admin.png')});
  await delegate.close();
+ if(!baseline){
+  // Verify actual computed cascade rather than just checking that CSS contains a declaration.
+  const fixture=await browser.newPage({viewport:{width:1366,height:768}});
+  const css=await readFile(path.join(root,'public/project-one/platform/platform.css'),'utf8');
+  await fixture.setContent('<style>'+css+'</style><main id="page"><section class="sectionArticle"><div class="actions"><button id="primary" class="primary">Play</button><button id="secondary">Repair</button></div><nav class="settingsNav"><button id="nav" class="settingsNavItem">Network</button></nav></section></main>');
+  await fixture.evaluate(()=>{document.body.dataset.quality='quality';document.documentElement.style.setProperty('--glass-blur','8px');});
+  const computed=id=>fixture.locator('#'+id).evaluate(e=>{const s=getComputedStyle(e);return {border:s.borderTopWidth,radius:s.borderTopLeftRadius,background:s.backgroundColor,blur:s.backdropFilter,width:e.getBoundingClientRect().width};});
+  const p=await computed('primary'),q=await computed('secondary'),n=await computed('nav');
+  assert.equal(p.border,'1px',JSON.stringify(p));assert.equal(p.radius,'8px');assert.equal(p.blur,'blur(6px)');
+  assert.equal(q.border,'1px',JSON.stringify(q));assert.equal(q.radius,'8px');assert.notEqual(q.background,'rgba(0, 0, 0, 0)');
+  assert.equal(n.border,'0px',JSON.stringify(n));
+  assert.ok(p.width<200&&q.width<200,JSON.stringify({p,q}));
+  await fixture.locator('#secondary').hover();assert.equal((await computed('secondary')).blur,'blur(6px)');
+  await fixture.screenshot({path:path.join(output,'minimal-glass-buttons.png')});
+  await fixture.evaluate(()=>{document.body.dataset.quality='eco';});
+  assert.equal((await computed('primary')).blur,'none');assert.equal((await computed('secondary')).blur,'none');
+  await fixture.close();
+  console.log('PASS compact semantic glass, open navigation, hover blur and Eco fallback');
+ }
  console.log('PASS real Owner/Admin scope visibility and responsive shell captures');
 }finally{await browser?.close();await server.close();await rm(dir,{recursive:true,force:true});}

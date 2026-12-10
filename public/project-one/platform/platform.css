@@ -1895,15 +1895,15 @@ body:not(.contrast) .storeObsidian .storeLibraryLink:hover{background:#ffffff18}
  body:not(.contrast) :is(.accountAction,.ownerStudioTab,.publisherEntry,.settingsNavItem){text-align:left}
  body:not(.contrast) :is(.downloadPrimary,.storeDescription){padding-inline:0}
  body:not(.contrast) :is(.publisherBadge,.downloadAccess,.storeHeroMeta span,.accountConnection,.settingsUnavailable){padding-inline:0;background:transparent!important;border:0!important;box-shadow:none!important}
- /* Open controls. Real inputs, select, checkbox, toggles and range retain affordances. */
- body:not(.contrast) :is(#page,#sheetBody,#commandDock,.workspace>header,#navigation,#sectionNav,#footer) :is(button,a.link):not(.tile):not(.continueOrb):not(.roundProfile):not(.profileChoice):not(.storeCard):not(.libraryCard):not(.productScreenshot):not(.authProvider){
+ /* Open navigation only. Semantic action buttons are excluded from this high-specificity reset. */
+ body:not(.contrast) :is(#page,#sheetBody,#commandDock,.workspace>header,#navigation,#sectionNav,#footer) :is(button,a.link):not(.tile):not(.continueOrb):not(.roundProfile):not(.profileChoice):not(.storeCard):not(.libraryCard):not(.productScreenshot):not(.authProvider):not(:where(button.primary,.homeAction,.primaryDockAction,.storeFeatureAction,.settingsButton,.ownerModuleActions>button,.publisherActions>button,.actions>button,.actions>a.link,.controls>button,.sectionArticle>button,.list>button,.authProvider,.dockPanel .dockAction,.storeRefresh,.launcherDownloadLink,.dockPowerOff,.accountDanger)){
  background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;color:var(--ink)!important;
  }
- body:not(.contrast) :is(#page,#sheetBody,#commandDock,.workspace>header,#navigation,#sectionNav,#footer) :is(button,a.link):not(.tile):not(.continueOrb):not(.roundProfile):not(.profileChoice):not(.storeCard):not(.libraryCard):not(.productScreenshot):not(.authProvider):not(:disabled):hover{
+ body:not(.contrast) :is(#page,#sheetBody,#commandDock,.workspace>header,#navigation,#sectionNav,#footer) :is(button,a.link):not(.tile):not(.continueOrb):not(.roundProfile):not(.profileChoice):not(.storeCard):not(.libraryCard):not(.productScreenshot):not(.authProvider):not(:where(button.primary,.homeAction,.primaryDockAction,.storeFeatureAction,.settingsButton,.ownerModuleActions>button,.publisherActions>button,.actions>button,.actions>a.link,.controls>button,.sectionArticle>button,.list>button,.authProvider,.dockPanel .dockAction,.storeRefresh,.launcherDownloadLink,.dockPowerOff,.accountDanger)):not(:disabled):hover{
  color:var(--focus)!important;text-decoration:none;
  }
  body:not(.contrast) :is(#page,#sheetBody,#commandDock) :is(button.primary,.homeAction,.primaryDockAction,.launcherDownloadLink,.storeFeatureAction,.storeRefresh){
- color:var(--ink)!important;font-weight:700;text-decoration:none;background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important
+ color:var(--ink)!important;font-weight:700;text-decoration:none
  }
  body:not(.contrast) :is(#page,#sheetBody,#commandDock) :is(button.primary,.homeAction,.primaryDockAction,.launcherDownloadLink):not(:disabled):hover{color:var(--focus)!important}
  body:not(.contrast) :is(#page,#sheetBody) .accountDanger{color:#ffc5c5!important}
@@ -2219,7 +2219,7 @@ body:is(.reduced,[data-quality=eco]) #page :is(.storeCard,.libraryCard,.storeCat
 }
 
 /* UI-006 — Console 3.0: compact, role-based controls and consistent spacing. */
-:root{--ui3-surface:#171a20;--ui3-border:#ffffff18;--ui3-radius:12px;--ui3-pad:16px;--ui3-gap:12px;--ui3-control:38px}
+:root{--ui3-surface:#171a20;--ui3-border:#ffffff18;--ui3-radius:12px;--ui3-pad:16px;--ui3-gap:12px;--ui3-control:38px;--ui3-button-radius:8px;--ui3-button-glass:#ffffff0c;--ui3-button-edge:#ffffff26;--ui3-button-strong:#ffffff24;--ui3-button-blur:min(var(--glass-blur,6px),6px)}
 
 body:not(.contrast){font-size:clamp(13px,.82vw,15px);line-height:1.5}
 body:not(.contrast) #page :is(.sectionArticle,.settingsBody,.publisherPanel,.ownerDashboard){gap:var(--ui3-gap)}
@@ -2258,12 +2258,13 @@ body:not(.contrast) .downloadCentered .launcherReleaseActions button{font-size:1
  body:not(.contrast) #notice{border-radius:12px;border:1px solid #ffffff20;background:#20242bea}
  body:not(.contrast) #commandDock button.dockPowerOff{background:#dc696918!important;border:1px solid #dc696947!important;border-radius:8px!important;color:#ffc7c7!important}
  body:not(.contrast) #commandDock button.dockPowerOff:hover{background:#dc69692b!important;border-color:#dc696980!important}
- /* Action affordance belongs to the operation, not every navigation label. */
- body:not(.contrast) :is(#page,#sheetBody) :is(.settingsButton,.ownerModuleActions>button,.publisherActions>button,.item .actions>button,.controls>button,.downloadCard .actions>button,.authProvider):not(.primary){
-  background:#ffffff08!important;border:1px solid #ffffff24!important;border-radius:8px!important;min-height:var(--ui3-control);padding:7px 12px;box-shadow:none!important;text-align:center;
+ /* Minimal glass — one semantic treatment for operational actions. No size changes to cards or navigation. */
+ body:not(.contrast) :is(#page,#sheetBody,#commandDock) :is(.settingsButton,.ownerModuleActions>button,.publisherActions>button,.actions>button,.actions>a.link,.controls>button,.sectionArticle>button,.list>button,.authProvider,.dockPanel .dockAction,.storeRefresh):not(:where(button.primary,.homeAction,.primaryDockAction,.storeFeatureAction,.dockPowerOff,.accountDanger,.tile,.storeCard,.libraryCard,.settingsNavItem,.ownerStudioTab,.publisherEntry,.ownerV2Nav)){
+  background:var(--ui3-button-glass)!important;border:1px solid var(--ui3-button-edge)!important;border-radius:var(--ui3-button-radius)!important;min-height:var(--ui3-control);padding:7px 12px;box-shadow:none!important;text-align:center;color:var(--ink)!important;
  }
- body:not(.contrast) :is(#page,#sheetBody) :is(.settingsButton,.ownerModuleActions>button,.publisherActions>button,.item .actions>button,.controls>button,.downloadCard .actions>button,.authProvider):not(.primary):not(:disabled):hover{background:#ffffff12!important;border-color:#ffffff48!important;color:var(--ink)!important}
- body:not(.contrast) #page .ownerModuleActions>button:first-child{background:#ffffff12!important;border-color:#ffffff38!important}
+ body:not(.contrast) :is(#page,#sheetBody,#commandDock) :is(.settingsButton,.ownerModuleActions>button,.publisherActions>button,.actions>button,.actions>a.link,.controls>button,.sectionArticle>button,.list>button,.authProvider,.dockPanel .dockAction,.storeRefresh):not(:where(button.primary,.homeAction,.primaryDockAction,.storeFeatureAction,.dockPowerOff,.accountDanger,.tile,.storeCard,.libraryCard,.settingsNavItem,.ownerStudioTab,.publisherEntry,.ownerV2Nav)):not(:disabled):hover{
+  background:#ffffff18!important;border-color:#ffffff45!important;color:var(--ink)!important;
+ }
  body:not(.contrast) #page .accountDanger{border:1px solid #d7757545!important;border-radius:8px!important;color:#ffc5c5!important}
  body:not(.contrast) :is(#page,#sheetBody) :is(button,a.link)[aria-disabled=true],body:not(.contrast) :is(#page,#sheetBody) button:disabled{opacity:.48;cursor:not-allowed}
  body:not(.contrast) #page .authPanel{padding:24px;max-width:420px;gap:12px}
@@ -2279,12 +2280,27 @@ body:not(.contrast) .downloadCentered .launcherReleaseActions button{font-size:1
  }
  body:not(.contrast) :is(#page,#sheetBody) :is(input,textarea,select):focus-visible{outline-offset:2px}
  body:not(.contrast) :is(#page,#sheetBody,#commandDock) :is(button.primary,.homeAction,.primaryDockAction,.storeFeatureAction){
-  background:#eef0f3!important;color:#161a20!important;border:1px solid #ffffff22!important;border-radius:10px!important;
-  box-shadow:none!important;font-weight:550;min-height:40px;
+  background:var(--ui3-button-strong)!important;color:var(--ink)!important;border:1px solid #ffffff48!important;border-radius:var(--ui3-button-radius)!important;
+  box-shadow:none!important;font-weight:600;min-height:var(--ui3-control);
  }
- body:not(.contrast) :is(#page,#sheetBody,#commandDock) :is(button.primary,.homeAction,.primaryDockAction,.storeFeatureAction):not(:disabled):hover{background:#fff!important;color:#161a20!important}
+ body:not(.contrast) :is(#page,#sheetBody,#commandDock) :is(button.primary,.homeAction,.primaryDockAction,.storeFeatureAction):not(:disabled):hover{background:#ffffff36!important;border-color:#ffffff70!important;color:var(--ink)!important}
+ /* Keep GPU compositor work bounded: primary controls and the interacted secondary only. */
+ @supports(backdrop-filter:blur(1px)){
+  body:not(.contrast):not([data-quality=eco]) :is(#page,#sheetBody,#commandDock) :is(button.primary,.homeAction,.primaryDockAction,.storeFeatureAction),
+  body:not(.contrast):not([data-quality=eco]) :is(#page,#sheetBody,#commandDock) :is(.settingsButton,.ownerModuleActions>button,.publisherActions>button,.actions>button,.actions>a.link,.controls>button,.sectionArticle>button,.list>button,.authProvider,.dockPanel .dockAction,.storeRefresh):not(:where(.dockPowerOff,.accountDanger,.tile,.storeCard,.libraryCard,.settingsNavItem,.ownerStudioTab,.publisherEntry,.ownerV2Nav)):is(:hover,:focus-visible){
+   backdrop-filter:blur(var(--ui3-button-blur))!important;-webkit-backdrop-filter:blur(var(--ui3-button-blur))!important;
+  }
+ }
+ body:not(.contrast)[data-quality=eco] :is(#page,#sheetBody,#commandDock) :is(button.primary,.homeAction,.primaryDockAction,.storeFeatureAction,.settingsButton,.ownerModuleActions>button,.publisherActions>button,.actions>button,.actions>a.link,.controls>button,.sectionArticle>button,.list>button,.authProvider,.dockPanel .dockAction,.storeRefresh){
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+ }
+ @media(prefers-reduced-transparency:reduce){
+  body:not(.contrast) :is(#page,#sheetBody,#commandDock) :is(button.primary,.homeAction,.primaryDockAction,.storeFeatureAction,.settingsButton,.ownerModuleActions>button,.publisherActions>button,.actions>button,.actions>a.link,.controls>button,.sectionArticle>button,.list>button,.authProvider,.dockPanel .dockAction,.storeRefresh){
+   backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  }
+ }
  body:not(.contrast) .homeEditorial .selectionSummary>button:not(.homeAction){
-  color:var(--muted)!important;font-size:13px;font-weight:500;min-height:40px;padding:8px 12px;
+  color:var(--muted)!important;font-size:13px;font-weight:500;min-height:38px;padding:7px 12px;
  }
  body:not(.contrast) #navigation button.active,
  body:not(.contrast) #page :is(.settingsNavItem,.ownerStudioTab,.publisherEntry,.storeCategories button)[aria-pressed=true],
