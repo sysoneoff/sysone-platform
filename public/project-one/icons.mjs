@@ -37,6 +37,7 @@ export const glyphs = {
   grid: 'M3 4h18v16H3zM3 10h18M15 10v10',
   collection: 'M3 6h7l2 2h9v12H3z',
   exit: 'M11 4H4v16h7m-1-8h11m-5-5 5 5-5 5',
+  power: 'M12 2v10M6.3 5.6a8.5 8.5 0 1 0 11.4 0',
   target: 'M12 3v3m9 6h-3m-6 9v-3m-9-6h3m12 0a6 6 0 1 1-12 0 6 6 0 0 1 12 0z',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 6v6l4 2',
   wifi: 'M2 8a16 16 0 0 1 20 0M5.5 11.5a10 10 0 0 1 13 0M9 15a4.5 4.5 0 0 1 6 0M12 19h.02',

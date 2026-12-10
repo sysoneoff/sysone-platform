@@ -2256,6 +2256,8 @@ body:not(.contrast) .downloadCentered .launcherReleaseActions button{font-size:1
   box-shadow:0 12px 38px #0005!important;
  }
  body:not(.contrast) #notice{border-radius:12px;border:1px solid #ffffff20;background:#20242bea}
+ body:not(.contrast) #commandDock button.dockPowerOff{background:#dc696918!important;border:1px solid #dc696947!important;border-radius:8px!important;color:#ffc7c7!important}
+ body:not(.contrast) #commandDock button.dockPowerOff:hover{background:#dc69692b!important;border-color:#dc696980!important}
  /* Action affordance belongs to the operation, not every navigation label. */
  body:not(.contrast) :is(#page,#sheetBody) :is(.settingsButton,.ownerModuleActions>button,.publisherActions>button,.item .actions>button,.controls>button,.downloadCard .actions>button,.authProvider):not(.primary){
   background:#ffffff08!important;border:1px solid #ffffff24!important;border-radius:8px!important;min-height:var(--ui3-control);padding:7px 12px;box-shadow:none!important;text-align:center;

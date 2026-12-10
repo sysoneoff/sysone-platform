@@ -30,7 +30,7 @@ import { cue } from './sound.mjs';
 import {devicePrefs,applyDevicePrefs,setAdaptiveQuality,motionReduced} from './settings-prefs.mjs';
 import {startAdaptivePerformance} from './adaptive-performance.mjs';
 import {routeSnapshot,recordRoute,previousRoute,railIndex,createBrowserBackBridge} from './navigation.mjs';
-import { toggleDock, closeDock, dockOpen, dockShortcut, moveDock } from './command-dock.mjs';
+import { toggleDock, closeDock, dockOpen, dockShortcut, moveDock, desktopPowerAvailable, powerTitle } from './command-dock.mjs';
 import { carouselOffset, startScene, homeProducts, wheelPixels, isConsoleRoute, libraryStatus, SHELL_MOTION, shellBoxTransform, navigationMotion } from './scene.mjs';
 const homeRoutes = new Set(['home','apps','games']);
 let routeHistory=[], routeParams={}, historyAccount;
@@ -100,9 +100,9 @@ function label(k) {
 function profileMenu() {
  return go(state.me?.profile?'profile':'signin');
 }
-function center() {
+function center(initial=null) {
   if(transitioning)return;
-  toggleDock({go,afterLogout:async()=>{stopMusic();state.index=0;await refresh();}});
+  toggleDock({go,afterLogout:async()=>{stopMusic();state.index=0;await refresh();}},initial==='power'?'power':null);
 }
 document.addEventListener('sysone:control-center',center);
 // Stable shell nodes retain focus and active-state transitions between screens.
@@ -146,6 +146,7 @@ function shell(name) {
       ...(state.me?.localStaging ? [el('span',{class:'stageName'},'Mahalliy sinov')] : []),
       btn(glyph('search'),()=>go('search'),{ariaLabel:tr('search'),title:tr('search'),'data-shell-key':'search'}),
       btn(glyph('studio'),center,{ariaLabel:tr('center'),title:tr('center'),'data-shell-key':'center'}),
+      ...(desktopPowerAvailable()?[btn(glyph('power'),()=>center('power'),{ariaLabel:powerTitle(),title:powerTitle(),'data-shell-key':'power'})]:[]),
       btn([glyph('profile'),el('span',{class:'label'},profileName)],profileMenu,
         {ariaLabel:'Profil',class:'topProfile','data-shell-key':'profile'}),
       el('time',{class:'clock','data-shell-key':'clock'})

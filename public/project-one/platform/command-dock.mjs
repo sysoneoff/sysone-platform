@@ -1,4 +1,4 @@
-import { $, state, el, btn, glyph, tr, api, fmt,changePreferences } from './ui.mjs';
+import { $, state, el, btn, glyph, tr, api, fmt,changePreferences,desktopLocal } from './ui.mjs';
 import {devicePrefs,isDockKey,saveDevicePrefs,PRESETS,motionReduced} from './settings-prefs.mjs';
 import { cue } from './sound.mjs';
 export function dockShortcut(e,shortcut='F8') {return isDockKey(e,shortcut);}
@@ -12,8 +12,24 @@ const copy={
  en:{return:'Return to product',audio:'Audio',network:'Network',downloads:'Downloads',multiplayer:'Multiplayer',profile:'Profile',power:'Exit',notifications:'Notifications',online:'Server reachable',offline:'Server unavailable',checking:'Checking…',check:'Check again',mute:'Mute Launcher',unmute:'Unmute Launcher',muted:'Muted',audible:'Sound on',motion:'Reduce motion',fullMotion:'Enable animations',close:'Close',signout:'Sign out',confirm:'Confirm sign out',downloadInfo:'Download queue and installation status.',multiInfo:'Lobbies and invites require EOS runtime integration. Shared lobbies are not active yet.',powerInfo:'Return to welcome. The device stays on.',localAudio:'Launcher sounds only; game and Windows audio are unchanged.',guestSettings:'Local settings',select:'Select',failed:'Action failed.'},
  ru:{return:'Вернуться в приложение',audio:'Звук',network:'Сеть',downloads:'Загрузки',multiplayer:'Мультиплеер',profile:'Профиль',power:'Выход',notifications:'Уведомления',online:'Сервер доступен',offline:'Сервер недоступен',checking:'Проверка…',check:'Проверить снова',mute:'Выключить звук лаунчера',unmute:'Включить звук лаунчера',muted:'Без звука',audible:'Звук включён',motion:'Уменьшить движение',fullMotion:'Включить анимации',close:'Закрыть',signout:'Выйти из аккаунта',confirm:'Подтвердите выход',downloadInfo:'Очередь загрузок и состояние установки.',multiInfo:'Для лобби и приглашений нужна интеграция EOS. Общие лобби пока недоступны.',powerInfo:'Вернуться на экран приветствия. Устройство не выключается.',localAudio:'Только звук лаунчера; звук игры и Windows не меняется.',guestSettings:'Локальные настройки',select:'Выбор',failed:'Не удалось выполнить действие.'}
 };
-const icons={return:'left',home:'home',store:'store',library:'library',multiplayer:'games',audio:'sound',network:'wifi',downloads:'download',notifications:'bell',wallet:'wallet',family:'family',plans:'membership',settings:'gear',profile:'profile',support:'info',owner:'adminShield',power:'exit'};
+const icons={return:'left',home:'home',store:'store',library:'library',multiplayer:'games',audio:'sound',network:'wifi',downloads:'download',notifications:'bell',wallet:'wallet',family:'family',plans:'membership',settings:'gear',profile:'profile',support:'info',owner:'adminShield',power:'power'};
 export const dockIcon=key=>icons[key];
+// Native power actions are available only in the verified local desktop shell.
+export function desktopPowerAvailable(host=globalThis.window?.chrome?.webview,local=desktopLocal()){
+ return local===true&&typeof host?.postMessage==='function';
+}
+export function desktopPowerAction(kind,host=globalThis.window?.chrome?.webview,local=desktopLocal()){
+ if(!desktopPowerAvailable(host,local)||!['launcher-exit','minimize-to-tray'].includes(kind))return false;
+ host.postMessage({kind});return true;
+}
+const powerCopy={
+ uz:{title:'Quvvat',off:'Turn off · Launcherni yopish',minimize:'Tray’ga minimallash',welcome:'Kirish ekraniga qaytish',info:'Faqat SysOne Launcher yopiladi. Windows o‘chirilmaydi va hisobdan chiqilmaydi.',confirm:'Launcherni butunlay yopasizmi?',cancel:'Bekor qilish'},
+ 'uz-Cyrl':{title:'Қувват',off:'Turn off · Лаунчерни ёпиш',minimize:'Трейга кичрайтириш',welcome:'Кириш экранига қайтиш',info:'Фақат SysOne Launcher ёпилади. Windows ўчирилмайди ва ҳисобдан чиқилмайди.',confirm:'Лаунчерни бутунлай ёпасизми?',cancel:'Бекор қилиш'},
+ en:{title:'Power',off:'Turn off Launcher',minimize:'Minimize to tray',welcome:'Return to welcome',info:'Only SysOne Launcher closes. Windows stays on and you remain signed in.',confirm:'Close SysOne Launcher completely?',cancel:'Cancel'},
+ ru:{title:'Питание',off:'Закрыть лаунчер',minimize:'Свернуть в трей',welcome:'На экран приветствия',info:'Закроется только SysOne Launcher. Windows и сеанс аккаунта сохранятся.',confirm:'Полностью закрыть SysOne Launcher?',cancel:'Отмена'}
+};
+const powerWord=k=>(powerCopy[state.locale]||powerCopy.uz)[k];
+export const powerTitle=()=>powerWord('title');
 
 // Route shortcuts activate immediately; quick controls expand inside the dock.
 export function dockAction(key,signed,runtime=false){
@@ -31,7 +47,7 @@ const descriptions={
  ru:{home:'На главный экран',store:'Магазин игр и приложений',library:'Ваша библиотека',audio:'Звук и громкость лаунчера',network:'Связь с сервером',downloads:'Продукты и загрузки',multiplayer:'Состояние EOS и мультиплеера',notifications:'Уведомления',wallet:'SysOne Bucks и покупки',family:'Семейный контроль',plans:'Тарифы подписки',settings:'Быстрые настройки',profile:'Аккаунт и профиль',support:'Техническая помощь',owner:'Управление платформой',power:'Выход и аккаунт',return:'Вернуться в приложение',more:'Все настройки',volume:'Громкость',contrast:'Высокий контраст',dnd:'Не беспокоить',quality:'Качество фона'}
 };
 let dialog,panel,rail,status,caption,previous,selected='home',epoch=0,request=0,actions,entries=[],buttons=[],selection=0,quick=null,closing=null;
-const word=k=>copy[state.locale]?.[k]||copy.uz[k]||tr(k);
+const word=k=>k==='power'?powerTitle():copy[state.locale]?.[k]||copy.uz[k]||tr(k);
 const desc=k=>descriptions[state.locale]?.[k]||descriptions.uz[k]||word(k);
 const signed=()=>Boolean(state.me?.profile);
 const runtime=()=>Boolean($('#productRuntime'));
@@ -131,7 +147,25 @@ function renderPanel(){
    choice.value=devicePrefs().quality;choice.addEventListener('change',()=>{try{if(Object.hasOwn(PRESETS,choice.value))saveDevicePrefs({...PRESETS[choice.value],quality:choice.value});else saveDevicePrefs({quality:choice.value==='auto'?'auto':'custom'});}catch{choice.value=devicePrefs().quality;if(current())status.textContent=word('failed');}});
    body.append(el('label',{class:'dockQuickToggle'},desc('quality'),choice));full('account');break;
   }
-  case 'power':detail.textContent=word('powerInfo');body.append(action(tr('back'),()=>go('welcome')));if(signed())body.append(action(word('signout'),()=>{detail.textContent=word('confirm');body.replaceChildren(action(word('signout'),async()=>{await api('auth/logout',{});await actions.afterLogout();await go('welcome');}),action(word('close'),()=>renderPanel()));body.querySelector('button')?.focus();}));break;
+  case 'power':{
+   const native=desktopPowerAvailable();
+   detail.textContent=native?powerWord('info'):word('powerInfo');
+   if(native){
+    body.append(action([glyph('power'),powerWord('off')],()=>{
+     detail.textContent=powerWord('confirm');
+     body.replaceChildren(action([glyph('power'),powerWord('off')],async()=>{
+      await closeDock(false);if(!desktopPowerAction('launcher-exit'))throw Error('Host unavailable');
+     },{class:'dockAction dockPowerOff'}),action(powerWord('cancel'),()=>renderPanel()));
+     // Default focus on cancel, never on the destructive action.
+     body.lastElementChild?.focus();
+    },{class:'dockAction dockPowerOff'}),action(powerWord('minimize'),async()=>{
+     await closeDock(false);if(!desktopPowerAction('minimize-to-tray'))throw Error('Host unavailable');
+    }));
+   }
+   body.append(action(powerWord('welcome'),()=>go('welcome')));
+   if(signed())body.append(action(word('signout'),()=>{detail.textContent=word('confirm');body.replaceChildren(action(word('signout'),async()=>{await api('auth/logout',{});await actions.afterLogout();await go('welcome');}),action(word('close'),()=>renderPanel()));body.querySelector('button')?.focus();}));
+   break;
+  }
  }
  if(!reduced())panel.animate?.([{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:180,easing:'ease-out'});
 }
@@ -156,7 +190,7 @@ async function activate(index){
  if(a.type==='quick'){quick=quick===a.key?null:a.key;renderPanel();select(index); }
 }
 export function moveDock(delta){if(dockOpen()&&!closing)select(dockMove(selection,delta,entries.length),true);}
-export function toggleDock(callbacks){
+export function toggleDock(callbacks,initial=null){
  if(closing)return;
  if(dockOpen()){closeDock();return;}
  if(document.body.classList.contains('booting')||!$('#boot').hidden||$('#sheet').open)return;
@@ -170,5 +204,9 @@ export function toggleDock(callbacks){
   n.addEventListener('pointerenter',()=>{if(!closing)caption.textContent=desc(k);});
   n.addEventListener('pointerleave',()=>{caption.textContent=desc(selected);});return n;
  });
- rail.replaceChildren(...buttons);dialog.showModal();select(Math.max(0,entries.indexOf(selected)),true);cue('open');
+ rail.replaceChildren(...buttons);dialog.showModal();
+ const initialIndex=entries.indexOf(initial);
+ select(initialIndex>=0?initialIndex:Math.max(0,entries.indexOf(selected)),true);
+ if(initialIndex>=0&&dockAction(initial,signed(),runtime()).type==='quick'){quick=initial;renderPanel();select(initialIndex);}
+ cue('open');
 }

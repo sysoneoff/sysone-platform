@@ -324,6 +324,12 @@ namespace SysOne.ProjectOne
                     }
                     return;
                 }
+                // Only the verified local shell may request native launcher exit.
+                // Reuse FormClosing so pending downloads and active products are handled normally.
+                if(data["kind"]=="launcher-exit"){
+                    if(localDesktopShell&&IsShellDocument(new Uri(e.Source))&&!DesktopClosing)Close();
+                    return;
+                }
                 if(data["kind"]=="minimize-to-tray"&&localDesktopShell&&IsShellDocument(new Uri(e.Source))){HideDesktop();return;}
                 if (data["kind"] == "window-mode")
                 {
