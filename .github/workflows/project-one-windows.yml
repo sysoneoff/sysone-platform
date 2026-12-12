@@ -150,7 +150,7 @@ jobs:
             desktop/dist-online-qa/SysOneSetup.exe
             desktop/dist/evidence
 
-      - name: Build trusted release candidate only with both public keys
+      - name: Check legacy packaging compatibility with both public keys
         id: trusted
         shell: pwsh
         run: |
@@ -191,7 +191,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.trusted.outputs.ready == 'true'
         with:
-          name: SysOne-${{ env.RELEASE_VERSION }}-TRUSTED-CANDIDATE
+          name: SysOne-${{ env.RELEASE_VERSION }}-COMPATIBILITY-ONLY
           retention-days: 7
           if-no-files-found: error
           path: |
@@ -230,3 +230,7 @@ jobs:
           path: |
             SysOne-staging.zip
             SHA256SUMS
+      - name: Exercise unpacked WinUI preview through Windows UI Automation
+        timeout-minutes: 3
+        shell: powershell
+        run: ./tests/windows/NativeSmoke.ps1 -Archive "$PWD/SysOne-staging.zip"
