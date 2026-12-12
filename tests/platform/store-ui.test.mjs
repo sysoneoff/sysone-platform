@@ -14,3 +14,8 @@ test('product navigation retains only a valid product identifier',()=>{
  assert.deepEqual(routeSnapshot('product',{product:'game-a',token:'private'}).params,{product:'game-a'});
  assert.deepEqual(routeSnapshot('product',{product:'../../secret'}).params,{});
 });
+test('Price sorting ignores legacy values and keeps unpriced key products last',()=>{
+ const priced=[...items,{...items[1],product:'c',price:1,priceUzs:52000},{...items[1],product:'d',price:2,priceUzs:12000}];
+ assert.deepEqual(filterCatalog(priced,{sort:'low'}).map(p=>p.product),['a','d','c','b']);
+ assert.deepEqual(filterCatalog(priced,{sort:'high'}).map(p=>p.product),['c','d','a','b']);
+});

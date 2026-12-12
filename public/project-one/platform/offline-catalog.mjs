@@ -9,7 +9,7 @@ export function publicCatalog(data){
  for(const p of data.items){
   if(!p||typeof p.product!=='string'||!/^[A-Za-z0-9][\w-]{0,95}$/.test(p.product)||seen.has(p.product)||typeof p.name!=='string'||!p.name.trim()||p.name.length>120||!['GAME','SOFTWARE','THEME'].includes(p.kind)||!Number.isSafeInteger(p.price)||p.price<0||p.price>100000000||!Number.isSafeInteger(p.revision)||p.revision<1)throw Error('invalid_catalog_row');
   seen.add(p.product);
-  items.push({product:p.product,name:p.name,kind:p.kind,price:p.price,revision:p.revision,about:typeof p.about==='string'?p.about.slice(0,4000):'',created:typeof p.created==='string'?p.created.slice(0,40):Number.isFinite(p.created)?p.created:null,runtime:allowedRuntimes.includes(p.runtime)?p.runtime:null,installable:p.installable===true||p.installable===1,media:readMedia(p)});
+  items.push({product:p.product,name:p.name,kind:p.kind,price:p.price,...(Number.isSafeInteger(p.priceUzs)&&p.priceUzs>0&&p.priceUzs<=1000000000?{priceUzs:p.priceUzs}:{}),revision:p.revision,about:typeof p.about==='string'?p.about.slice(0,4000):'',created:typeof p.created==='string'?p.created.slice(0,40):Number.isFinite(p.created)?p.created:null,runtime:allowedRuntimes.includes(p.runtime)?p.runtime:null,installable:p.installable===true||p.installable===1,media:readMedia(p)});
  }
  return {items};
 }

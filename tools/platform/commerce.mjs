@@ -66,7 +66,7 @@ export async function commerce(c) {
   if (path === 'catalog' && method === 'GET')
     return {
       items: await db.all(
-        `SELECT product,revision,name,about,kind,price,created,(SELECT media_json FROM so_product_media m WHERE m.product=so_catalog.product AND m.revision=so_catalog.revision) AS media_json,package_digest IS NOT NULL AS installable,CASE WHEN EXISTS(SELECT 1 FROM so_external_products x WHERE x.product=so_catalog.product AND x.revision=so_catalog.revision) THEN 'external/web' ELSE (SELECT k.runtime FROM so_packages k WHERE k.digest=so_catalog.package_digest) END AS runtime FROM so_catalog WHERE NOT EXISTS(SELECT 1 FROM so_packages a WHERE a.digest=so_catalog.package_digest AND a.runtime='android.apk/1') ORDER BY name COLLATE NOCASE`,
+        `SELECT product,revision,name,about,kind,price,created,(SELECT amount FROM so_prices_uzs z WHERE z.product=so_catalog.product AND z.revision=so_catalog.revision) AS priceUzs,(SELECT media_json FROM so_product_media m WHERE m.product=so_catalog.product AND m.revision=so_catalog.revision) AS media_json,package_digest IS NOT NULL AS installable,CASE WHEN EXISTS(SELECT 1 FROM so_external_products x WHERE x.product=so_catalog.product AND x.revision=so_catalog.revision) THEN 'external/web' ELSE (SELECT k.runtime FROM so_packages k WHERE k.digest=so_catalog.package_digest) END AS runtime FROM so_catalog WHERE NOT EXISTS(SELECT 1 FROM so_packages a WHERE a.digest=so_catalog.package_digest AND a.runtime='android.apk/1') ORDER BY name COLLATE NOCASE`,
       ),
     };
   if (path === 'library' && method === 'GET') {

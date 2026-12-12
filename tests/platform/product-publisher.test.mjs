@@ -8,7 +8,7 @@ test('Publisher supports draft, signed Windows publication and new revision with
  assert.throws(()=>productPayload(v,1,'windows',null,'live'),/manifest/i);
  const attachment={product:'game',digest:'a'.repeat(64)};
  assert.equal(productPayload(v,1,'windows',attachment,'live').package,attachment.digest);
- assert.throws(()=>productPayload({...v,price:'10'},1,'windows',attachment,'live'),/0 SB/);
+ assert.throws(()=>productPayload({...v,price:'10'},1,'windows',attachment,'live'),/bepul/);
  assert.throws(()=>productPayload(v,1,'windows',{...attachment,product:'other'},'live'));
  assert.equal(productPayload(v,5,'windows',attachment,'hidden').package,undefined);
 });
@@ -90,12 +90,12 @@ test('Android publisher accepts only a signed-descriptor envelope and free match
  assert.throws(()=>parseAndroidEnvelope(publicText()));
  const attachment={product:'game',runtime:'android.apk/1',digest:'a'.repeat(64)};
  assert.equal(productPayload(v,2,'android',attachment,'live').package,attachment.digest);
- assert.throws(()=>productPayload({...v,price:'1'},2,'android',attachment,'live'),/0 SB/);
+ assert.throws(()=>productPayload({...v,price:'1'},2,'android',attachment,'live'),/bepul/);
  assert.throws(()=>productPayload(v,2,'android',{...attachment,runtime:'windows.exe/1'},'live'));
  assert.throws(()=>productPayload(v,2,'android',null,'live'));
 });
 
-test('Android paid registration must be explicit and cannot publish encrypted APK for zero SB',()=>{
+test('Android paid registration must be explicit and cannot publish encrypted APK for free access',()=>{
  const e={manifest:Buffer.from(JSON.stringify({schema:1,runtime:'android.apk/1',product:'game',versionCode:2,encryption:{algorithm:'A256CBC-HS512'}})).toString('base64'),signature:'fixture'};
  const registration={...e,contentKey:'a'.repeat(128)};
  assert.throws(()=>parseAndroidEnvelope(JSON.stringify(registration)));
@@ -113,4 +113,12 @@ test('Native preparation and planning transmit selected kind and reject shared g
  assert.match(native,/Serialize\(new \{bytes,kind\}\)/);
  assert.match(native,/kind=="GAME"&&\(!target\.TryGetValue\("dedicated"/);
  assert.match(native,/await PaidDraft\(product\)\)\["kind"\]/);
+});
+
+test('Publisher requires explicit integer UZS and never converts a historical price',()=>{
+ const draft=input=>productPayload({...v,...input},0,'none',null,'draft');
+ assert.equal(draft({price:'18'}).priceUzs,undefined);
+ assert.equal(draft({price:'1',priceUzs:'18000'}).priceUzs,18000);
+ for(const priceUzs of ['0','1.2','1e4','-1','1000000001'])assert.throws(()=>draft({price:'1',priceUzs}));
+ assert.throws(()=>draft({price:'0',priceUzs:'5000'}));
 });

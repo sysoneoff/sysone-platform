@@ -165,7 +165,7 @@ async function catalogEditor(go) {
               ['THEME', 'Mavzu'],
             ],
           ],
-          ['price', 'Narx (SB)', 'number', x.price ?? 0],
+          ['price', 'Kirish turi', 'select', x.price ? '1' : '0', [['0','Bepul'],['1','Product Key']]],
           ...(external ? [
             ['url', 'Mahsulotning HTTPS launch endpointi', 'url', x.external_url || ''],
             ['keyHash', 'Server maxfiy kalitining SHA-256 hashi (64 hex)', 'text', ''],
@@ -191,6 +191,8 @@ async function catalogEditor(go) {
         'Saqlash',
         async (v) => {
           const {url,keyHash,...record} = v;
+          record.price = Number(record.price);
+          if(record.price && x.priceUzs) record.priceUzs=x.priceUzs;
           if (external && !/^[a-f0-9]{64}$/.test(keyHash)) throw Error('64 belgili SHA-256 hash kiriting, maxfiy kalitni emas.');
           await api('owner/catalog', {...record, package: external ? null : x.package_digest || null, ...(external ? {external:{url,keyHash}} : {})});
           await go('owner',{section:'legacy-catalog'});
@@ -228,7 +230,7 @@ async function catalogEditor(go) {
   };
   return el('section',{class:'sectionArticle'},el('h2',{},'Katalog nashrlari'),
     btn('Windows mahsulot qoralamasi', () => edit()),
-    el('p',{class:'muted'},'GitHub Releases: avval Publisher orqali fayllarni tashqi repositoryga yuklang. Har bir Windows o‘yini uchun alohida repository tanlang. Mustaqil HTTPS nashri hali yopiq. Bepul paket uchun envelope.json; pullik paket uchun maxfiy registration JSON. Maxfiy faylni GitHub’ga yuklamang. Ochiq paketlar 0 SB bo‘lishi shart.'),
+    el('p',{class:'muted'},'GitHub Releases: avval Publisher orqali fayllarni tashqi repositoryga yuklang. Har bir Windows o‘yini uchun alohida repository tanlang. Mustaqil HTTPS nashri hali yopiq. Bepul paket uchun envelope.json; pullik paket uchun maxfiy registration JSON. Maxfiy faylni GitHub’ga yuklamang. Ochiq paketlar bepul bo‘lishi shart.'),
     el('label',{},'Tashqi Windows manifestini biriktirish',distribution),
     btn('Tashqi Web mahsulot qo‘shish', () => edit({}, true)),
     el('p', {class:'muted'}, 'Tashqi mahsulot serveri SysOne ruxsatini tekshirishi shart. Kalitning o‘zi emas, SHA-256 hashi kiritiladi.'),

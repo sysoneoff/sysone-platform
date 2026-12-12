@@ -53,8 +53,8 @@ export function ownerDashboard(sections,go,selected='overview'){
    if(result.status!=='fulfilled')return el('section',{class:'ownerMetricGroup'},head,el('p',{class:'muted'},'Ko‘rsatkichlar mavjud emas. Vakolat va ulanishni tekshiring.'));
    const d=result.value;
    if(s.id==='system')return el('section',{class:'ownerMetricGroup'},head,el('p',{class:'muted'},'Joriy server so‘rovi'),el('div',{class:'ownerMetricGrid'},[['Baza',d.database==='ready'?'Ulangan':'—'],['Zero-cost',d.zeroCost===true?'Faol':d.zeroCost===false?'O‘chiq':'—'],['CLICK',d.paymentMode==='live'?'Live':d.paymentMode==='sandbox'?'Sandbox':d.paymentMode==='disabled'?'O‘chiq':'—']].map(([label,value])=>el('div',{class:'ownerMetric'},el('span',{},label),el('strong',{},value)))));
-   const metrics=dashboardMetrics(s.id,d);
-   return el('section',{class:'ownerMetricGroup'},head,el('p',{class:'muted'},d.period==='30d'?'Oxirgi 30 kun':'Joriy holat'),el('div',{class:'ownerMetricGrid'},metrics.map(m=>el('div',{class:'ownerMetric'},el('span',{},m.label),el('strong',{},m.value===null?'—':fmt(m.value))))),s.id==='finance'?el('p',{class:'muted'},'SB aylanmasi — real puldagi daromad emas.'):null);
+   const metrics=dashboardMetrics(s.id,d).filter(m=>s.id!=='finance'||['purchases','refunds'].includes(m.key));
+   return el('section',{class:'ownerMetricGroup'},head,el('p',{class:'muted'},d.period==='30d'?'Oxirgi 30 kun':'Joriy holat'),el('div',{class:'ownerMetricGrid'},metrics.map(m=>el('div',{class:'ownerMetric'},el('span',{},m.label),el('strong',{},m.value===null?'—':fmt(m.value))))),s.id==='finance'?el('p',{class:'muted'},'Haqiqiy to‘lovlar o‘chirilgan.'):null);
   }));
   status.textContent=results.some(r=>r.status==='rejected')?'Ayrim ko‘rsatkichlar olinmadi.':'Yangilandi · '+new Date().toLocaleTimeString();
  }

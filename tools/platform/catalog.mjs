@@ -309,7 +309,7 @@ export async function catalog(c) {
   if(path==='owner/catalog-products' && method==='GET'){
     await checkAccess(c,'catalog.write');
     const offset=number(Number(c.url.searchParams.get('offset')||0),0,1000000);
-    const rows=await db.all(`SELECT e.*,k.runtime AS package_runtime,k.version AS package_version,EXISTS(SELECT 1 FROM so_distribution_keys d WHERE d.digest=k.digest) AS package_encrypted,x.launch_url AS external_url,
+    const rows=await db.all(`SELECT e.*,(SELECT amount FROM so_prices_uzs z WHERE z.product=e.product AND z.revision=e.revision) AS priceUzs,k.runtime AS package_runtime,k.version AS package_version,EXISTS(SELECT 1 FROM so_distribution_keys d WHERE d.digest=k.digest) AS package_encrypted,x.launch_url AS external_url,
       (SELECT media_json FROM so_product_media m WHERE m.product=e.product AND m.revision=e.revision) AS media_json,
       live.revision AS live_revision,live.name AS live_name,live.price AS live_price
       FROM so_editions e LEFT JOIN so_packages k ON k.digest=e.package_digest
@@ -323,7 +323,7 @@ export async function catalog(c) {
   if(revisions && method==='GET'){
     await checkAccess(c,'catalog.write');
     const product=id(revisions[1]),before=number(Number(c.url.searchParams.get('before')||2147483647),1,2147483647);
-    const rows=await db.all(`SELECT e.*,k.runtime AS package_runtime,k.version AS package_version,EXISTS(SELECT 1 FROM so_distribution_keys d WHERE d.digest=k.digest) AS package_encrypted,x.launch_url AS external_url,
+    const rows=await db.all(`SELECT e.*,(SELECT amount FROM so_prices_uzs z WHERE z.product=e.product AND z.revision=e.revision) AS priceUzs,k.runtime AS package_runtime,k.version AS package_version,EXISTS(SELECT 1 FROM so_distribution_keys d WHERE d.digest=k.digest) AS package_encrypted,x.launch_url AS external_url,
       (SELECT media_json FROM so_product_media m WHERE m.product=e.product AND m.revision=e.revision) AS media_json
       FROM so_editions e LEFT JOIN so_packages k ON k.digest=e.package_digest
       LEFT JOIN so_external_products x ON x.product=e.product AND x.revision=e.revision
@@ -335,7 +335,7 @@ export async function catalog(c) {
     if (method === 'GET')
       return {
         items: await db.all(
-          'SELECT e.*,x.launch_url AS external_url FROM so_editions e LEFT JOIN so_external_products x ON x.product=e.product AND x.revision=e.revision ORDER BY e.rowid DESC LIMIT 100',
+          'SELECT e.*,(SELECT amount FROM so_prices_uzs z WHERE z.product=e.product AND z.revision=e.revision) AS priceUzs,x.launch_url AS external_url FROM so_editions e LEFT JOIN so_external_products x ON x.product=e.product AND x.revision=e.revision ORDER BY e.rowid DESC LIMIT 100',
         ),
       };
     if(method!=='POST')fail(405,'method_not_allowed');
@@ -344,6 +344,7 @@ export async function catalog(c) {
       state = choice(b.state, ['draft', 'live', 'hidden']),
       kind = choice(b.kind, ['GAME', 'SOFTWARE', 'THEME']),
       price = number(b.price, 0, 100000000),
+      priceUzs = b.priceUzs == null ? null : number(b.priceUzs, 1, 1000000000),
       name = str(b.name, 1, 120),
       about = str(b.about || '', 0, 4000),
       digest = b.package || null;
@@ -410,6 +411,10 @@ export async function catalog(c) {
       ),
       audit(u, 'catalog.' + state, p + '/' + rev),
     );
+    if (priceUzs !== null) {
+      if (price === 0) fail(400, 'free_price_conflict');
+      ops.push(sql('INSERT INTO so_prices_uzs(product,revision,amount) VALUES(?,?,?)', p, rev, priceUzs));
+    }
     if (ext) ops.push(sql('INSERT INTO so_external_products VALUES(?,?,?,?)', p, rev, ext.url, ext.keyHash));
     if(b.media!==undefined){
       let media;try{media=validateMedia(b.media);}catch(e){fail(400,e.message);}

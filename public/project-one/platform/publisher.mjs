@@ -8,14 +8,18 @@ export function productPayload(input,base,mode,attachment,stage){
  const product=input.product.trim(),name=input.name.trim(),about=input.about.trim(),price=Number(input.price);
  if(!/^[A-Za-z0-9][\w-]{0,95}$/.test(product)||!name||name.length>120||about.length>4000||!Object.hasOwn(kinds,input.kind)||String(input.price).trim()===''||!Number.isSafeInteger(price)||price<0||price>100000000)throw Error('Mahsulot ma’lumotlari yaroqsiz.');
  const record={product,name,about,kind:input.kind,price,base,state:stage};
+ if(input.priceUzs!=null&&input.priceUzs!==''){
+   if(price===0||!/^([1-9][0-9]{0,8}|1000000000)$/.test(String(input.priceUzs)))throw Error('UZS narxi faqat kalitli mahsulot uchun musbat butun son bo‘lishi kerak.');
+   record.priceUzs=Number(input.priceUzs);
+ }
  if(stage==='hidden')return record;
  if(mode==='android'){
-   if(attachment?.digest&&!attachment.encrypted&&price!==0)throw Error('Ochiq Android paketlari 0 SB bo‘lishi shart.');
+   if(attachment?.digest&&!attachment.encrypted&&price!==0)throw Error('Ochiq Android paketlari bepul bo‘lishi shart.');
    if(attachment?.encrypted&&price===0&&stage==='live')throw Error('Shifrlangan Android paketi pullik bo‘lishi kerak.');
    if(attachment?.digest){if(attachment.runtime!=='android.apk/1'||attachment.product!==product||! /^[a-f0-9]{64}$/.test(attachment.digest))throw Error('Android manifesti mahsulotga mos emas.');record.package=attachment.digest;}
    else if(stage==='live')throw Error('Nashrdan oldin imzolangan Android manifestini biriktiring.');
  }else if(mode==='windows'||mode==='package'){
-   if(mode==='windows'&&attachment?.digest&&price!==0&&!attachment.encrypted)throw Error('Ochiq Windows paketlari 0 SB bo‘lishi shart.');
+   if(mode==='windows'&&attachment?.digest&&price!==0&&!attachment.encrypted)throw Error('Ochiq Windows paketlari bepul bo‘lishi shart.');
    if(mode==='windows'&&attachment?.encrypted&&price===0&&stage==='live')throw Error('Shifrlangan Windows paketi pullik bo‘lishi kerak.');
    if(attachment?.digest){if(!/^[a-f0-9]{64}$/.test(attachment.digest)||attachment.product!==product)throw Error('Manifest boshqa mahsulotga tegishli.');record.package=attachment.digest;}
    else if(stage==='live')throw Error('Nashrdan oldin imzolangan manifestni biriktiring.');
@@ -162,7 +166,7 @@ export async function publisher(go){
        }catch(e){status.textContent=e.message;}finally{importing=false;save.disabled=false;cancel.disabled=false;importButton.disabled=false;}
      },{class:'primary'});
      const cancel=btn('Bekor qilish',close);
-     sheet('Windows paketini import qilish',el('p',{},imported.product+' · '+imported.version+' · 0 SB'),el('p',{},previous?'Mavjud mahsulot uchun yangi qoralama. Joriy Store nashri o‘zgarmaydi.':'Yangi mahsulot uchun qoralama yaratiladi.'),el('label',{},'Nomi',name),el('label',{},'Mahsulot turi',kind),el('label',{},'Tavsif',about),save,cancel,status);
+     sheet('Windows paketini import qilish',el('p',{},imported.product+' · '+imported.version+' · Bepul'),el('p',{},previous?'Mavjud mahsulot uchun yangi qoralama. Joriy Store nashri o‘zgarmaydi.':'Yangi mahsulot uchun qoralama yaratiladi.'),el('label',{},'Nomi',name),el('label',{},'Mahsulot turi',kind),el('label',{},'Tavsif',about),save,cancel,status);
    }catch(e){message(e.message);}finally{importing=false;importButton.disabled=false;}
  };
  const importButton=btn('Manifestni import qilish',()=>importFrom(false));
@@ -225,7 +229,8 @@ export async function publisher(go){
    field(panels[0],'name','Nomi','text',record?.name||'',{maxLength:120});
    field(panels[0],'kind','Mahsulot turi','select',record?.kind||'GAME',{},Object.entries(kinds));
    field(panels[0],'about','Tavsif','textarea',record?.about||'',{maxLength:4000,rows:5});
-   field(panels[0],'price','Narx (SB)','number',record?.price??0,{min:0,max:100000000,step:1});
+   field(panels[0],'price','Kirish turi','select',record?.price?'1':'0',{},[['0','Bepul'],['1','Product Key']]);
+   field(panels[0],'priceUzs','Narx (UZS, ixtiyoriy)','number',record?.priceUzs??'',{min:1,max:1000000000,step:1});
    const modeSelect=el('select',{ariaLabel:'Tarqatish turi'},[['none','Keyin tanlash'],['windows','Windows · GitHub Releases'],['android','Android · APK (QA)'],['external','Tashqi Web'],['package','Imzolangan ichki paket']].map(([value,label])=>el('option',{value},label)));modeSelect.value=mode;
    const attachArea=el('div',{class:'publisherAttachment'}),externalArea=el('div',{class:'publisherPanel'}),attachmentInfo=el('p',{class:'muted'}),file=el('input',{type:'file',accept:'.json,application/json',ariaLabel:'Imzolangan envelope.json'});
    field(externalArea,'url','HTTPS launch endpoint','url',record?.external_url||'',{placeholder:'https://product.example.com/sysone/launch'});
@@ -235,8 +240,8 @@ export async function publisher(go){
      attachArea.hidden=!['windows','android','package'].includes(mode);externalArea.hidden=mode!=='external';
      file.hidden=!['windows','android'].includes(mode)||!latest;
      attachmentInfo.textContent=attachment?.digest?'Biriktirilgan: '+(attachment.version||'versiya')+' · '+(attachment.runtime||'paket')+' · '+attachment.digest.slice(0,16)+'…':!latest?'Avval qoralamani saqlang, keyin manifest biriktiring.':'Hali imzolangan paket biriktirilmagan.';
-     input.price.readOnly=mode==='android'&&!!attachment?.digest&&!attachment.encrypted;
-     if(input.price.readOnly)input.price.value='0';
+     input.price.disabled=['android','windows'].includes(mode)&&!!attachment?.digest&&!attachment.encrypted;
+     if(input.price.disabled){input.price.value='0';input.priceUzs.value='';}
      if(['windows','android'].includes(mode)&&attachment?.digest)attachmentInfo.textContent+=' · '+(attachment.encrypted?'Shifrlangan':'Ochiq / bepul');
    }
    modeSelect.addEventListener('change',()=>{mode=modeSelect.value;attachment=mode===modeOf(record)?attachmentOf(record):null;dirty=true;renderAttachment();review();});
@@ -262,7 +267,7 @@ export async function publisher(go){
    const media=mediaEditor(readMedia(record),()=>{dirty=true;if(stage===3)review();});panels[2].append(media.root);
    const preview=el('div',{class:'publisherPreview'}),checks=el('div',{class:'publisherChecks'});
    panels[3].append(el('h3',{},'Store ko‘rinishi · Preview'),preview,checks,el('p',{class:'muted'},'Manifest imzosi nashr vaqtida serverda tekshiriladi. Tashqi server fayllarining mavjudligi va real Windows ishga tushishi alohida sinovdan o‘tishi kerak.'));
-   function review(){const v=values();preview.replaceChildren(el('strong',{},v.name||'Mahsulot nomi'),el('p',{},v.about||'Tavsif kiritilmagan'),el('span',{class:'publisherBadge'},(kinds[v.kind]||'')+' · '+(v.price==='0'?'Bepul':v.price+' SB')));try{const art=media.value();if(stage===3)preview.prepend(productMediaView(art,v.name));productPayload(v,base,mode,attachment,'live');if(!latest)throw Error('Avval qoralama yarating.');if(mode==='package'&&zeroCost)throw Error('Ichki paket saqlash Zero-cost rejimida o‘chirilgan.');checks.replaceChildren(el('p',{},'Mahalliy nashr tekshiruvi: tayyor.'));}catch(e){checks.replaceChildren(el('p',{class:'publisherWarning'},e.message));}}
+   function review(){const v=values();preview.replaceChildren(el('strong',{},v.name||'Mahsulot nomi'),el('p',{},v.about||'Tavsif kiritilmagan'),el('span',{class:'publisherBadge'},(kinds[v.kind]||'')+' · '+(v.price==='0'?'Bepul':'Product Key'+(v.priceUzs?' · '+v.priceUzs+' UZS':''))));try{const art=media.value();if(stage===3)preview.prepend(productMediaView(art,v.name));productPayload(v,base,mode,attachment,'live');if(!latest)throw Error('Avval qoralama yarating.');if(mode==='package'&&zeroCost)throw Error('Ichki paket saqlash Zero-cost rejimida o‘chirilgan.');checks.replaceChildren(el('p',{},'Mahalliy nashr tekshiruvi: tayyor.'));}catch(e){checks.replaceChildren(el('p',{class:'publisherWarning'},e.message));}}
    for(const n of Object.values(input))n.addEventListener('input',review);
    async function persist(stage){
      const currentStep=panels.findIndex(x=>!x.hidden);
@@ -281,7 +286,7 @@ export async function publisher(go){
    }
    const back=action('← Oldingi',()=>show(stage-1)),next=action('Keyingi →',()=>{if(stage===0)productPayload(values(),base,'none',null,'draft');show(stage+1);});
    const draft=action('Qoralama saqlash',()=>persist('draft'));
-   const publish=action('Store’ga nashr qilish',async()=>{productPayload(values(),base,mode,attachment,'live');if(!latest)throw Error('Avval qoralama yarating.');sheet('Nashrni tasdiqlash',el('p',{},values().name+' · '+values().price+' SB'),btn('Nashr qilish',async()=>{close();if(busy)return;locked(true);try{await persist('live');}catch(e){status.textContent=e.message;}finally{locked(false);}}),btn('Bekor qilish',close));},{class:'primary'});
+   const publish=action('Store’ga nashr qilish',async()=>{productPayload(values(),base,mode,attachment,'live');if(!latest)throw Error('Avval qoralama yarating.');sheet('Nashrni tasdiqlash',el('p',{},values().name+' · '+(values().price==='0'?'Bepul':'Product Key')),btn('Nashr qilish',async()=>{close();if(busy)return;locked(true);try{await persist('live');}catch(e){status.textContent=e.message;}finally{locked(false);}}),btn('Bekor qilish',close));},{class:'primary'});
    steps.forEach((x,i)=>nav.append(action(x,()=>show(i))));
    if(latest)title.append(action('Nashrlar tarixi',async()=>{if(!(await confirmDiscard()))return;await showHistory(latest);}));
    if(latest?.live_revision)title.append(action('Store’dan yashirish',async()=>{sheet('Mahsulot Store’dan yashirilsinmi?',el('p',{},'Yangi xaridlar to‘xtaydi. Mavjud egalik yozuvlari o‘chirilmaydi.'),btn('Yashirish',async()=>{close();if(busy)return;locked(true);try{await persist('hidden');}catch(e){status.textContent=e.message;}finally{locked(false);}}),btn('Bekor qilish',close));}));
@@ -289,7 +294,7 @@ export async function publisher(go){
  }
  async function showHistory(latest){
    const history=el('div',{class:'publisherHistory'});let before=2147483647;
-   const load=async()=>{const result=await api('owner/catalog-history/'+latest.product+'?before='+before);history.querySelector('.publisherHistoryMore')?.remove();for(const row of result.items)history.append(el('div',{class:'publisherHistoryRow'},el('div',{},el('strong',{},'r'+row.revision+' · '+statusName[row.state]),el('small',{},row.created+' · '+(row.package_version||'')+' · '+row.price+' SB')),btn('Shu tahrirdan qoralama',()=>{close();renderEditor(row,latest);})));if(result.next!==null){before=result.next;history.append(btn('Yana nashrlar',load,{class:'publisherHistoryMore'}));}};
+   const load=async()=>{const result=await api('owner/catalog-history/'+latest.product+'?before='+before);history.querySelector('.publisherHistoryMore')?.remove();for(const row of result.items)history.append(el('div',{class:'publisherHistoryRow'},el('div',{},el('strong',{},'r'+row.revision+' · '+statusName[row.state]),el('small',{},row.created+' · '+(row.package_version||'')+' · '+(row.price?'Product Key':'Bepul'))),btn('Shu tahrirdan qoralama',()=>{close();renderEditor(row,latest);})));if(result.next!==null){before=result.next;history.append(btn('Yana nashrlar',load,{class:'publisherHistoryMore'}));}};
    await load();sheet('Mahsulot nashrlari',history);
  }
  await reload();renderEditor(null);return root;

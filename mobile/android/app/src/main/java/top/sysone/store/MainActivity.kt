@@ -396,30 +396,41 @@ class MainActivity:Activity(){
         list.addView(button("Saqlangan APK qoldiqlarini tozalash"){try{Transfers.clearFiles(this,a);renderDownloads()}catch(e:Exception){message("Qoldiqlarni tozalashda xato.")}}.apply{isEnabled=!Transfers.running})
         list.addView(text("Fon yuklamasi Android bildirishnomasi orqali ishlaydi. Har bir hisob uchun saqlash limiti 4 GiB. O‘rnatish alohida tasdiqlanadi.",13f,muted))
     }
+    private fun showCodeEntry() {
+        val field = EditText(this).apply {
+            hint = "Mahsulot yoki chegirma kodi"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            filters = arrayOf(android.text.InputFilter.LengthFilter(80))
+            isSaveEnabled = false
+            if (Build.VERSION.SDK_INT >= 26) importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Kodni kiritish")
+            .setMessage("Chegirma litsenziya bermaydi. To‘lovlar o‘chirilgan.")
+            .setView(field)
+            .setNegativeButton("Bekor qilish", null)
+            .setPositiveButton("Tekshirish") { _, _ ->
+                val code = field.text.toString().trim()
+                if (code.isNotEmpty()) work {
+                    val result = Api.call("redeem", obj("code" to code))
+                    when (result.getString("effect")) {
+                        "entitlement" -> message("Kutubxonaga qo‘shildi.")
+                        "discount" -> message("Chegirma saqlandi. To‘lovlar o‘chirilgan.")
+                        else -> message("Kod tasdiqlanmadi.")
+                    }
+                }
+            }.create()
+        dialog.setOnDismissListener { field.text.clear() }
+        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.show()
+    }
+
     private fun renderProfile(){
         list.addView(button("Google orqali kirish"){login("google")})
         list.addView(button("Epic orqali kirish"){login("epic")})
         list.addView(button("Kirishni tasdiqlash"){redeem()})
         list.addView(button("Chiqish"){if(Transfers.running){message("Avval yuklamalarni pauza qiling.");return@button};work{try{Api.call("auth/logout",JSONObject())}finally{Api.clear();Transfers.account=null;request=null;verifier=null};message("Hisobdan chiqildi.")}})
-        list.addView(button("SysOne Bucks"){work{
-            val wallet=Api.call("wallet");val history=Api.call("topups");val offers=wallet.optJSONArray("offers")
-            runOnUiThread{if(!isDestroyed&&screen=="profile"){
-                val balance="SB · "+wallet.getLong("paid")+" asosiy + "+wallet.getLong("bonus")+" bonus"
-                val choices=if(history.optString("mode")=="live"&&offers!=null)(0 until offers.length()).map{offers.getJSONObject(it)} else emptyList()
-                val dialog=android.app.AlertDialog.Builder(this).setTitle(balance)
-                if(choices.isEmpty())dialog.setMessage("Haqiqiy balans to‘ldirish hozircha mavjud emas.")
-                else dialog.setItems(choices.map{it.getLong("sb").toString()+" SB · "+it.getLong("uzs")+" UZS"}.toTypedArray()){_,i->
-                    val offer=choices[i]
-                    android.app.AlertDialog.Builder(this).setTitle("CLICK to‘lovi").setMessage(offer.getLong("uzs").toString()+" UZS").setNegativeButton("Bekor qilish",null).setPositiveButton("Davom etish"){_,_->work{
-                        val result=Api.call("topups",obj("offer" to offer.getString("id"),"key" to UUID.randomUUID().toString()))
-                        val url=Uri.parse(result.getString("checkout"))
-                        require(url.scheme=="https"&&url.host=="my.click.uz"&&url.port==-1&&url.userInfo==null&&url.path=="/services/pay")
-                        runOnUiThread{if(!isDestroyed)startActivity(Intent(Intent.ACTION_VIEW,url))}
-                    }}.show()
-                }
-                dialog.setNegativeButton("Yopish",null).show()
-            }}
-        }})
+        list.addView(button("Product Key / Discount Key"){showCodeEntry()})
         list.addView(button("Sozlamalar"){android.app.AlertDialog.Builder(this).setTitle("Sozlamalar").setMessage("Android QA · 0.4.1\nBepul va himoyalangan mahsulotlar. O‘rnatish ruxsati Android orqali boshqariladi.").setPositiveButton("Yopish",null).setNeutralButton("O‘rnatish ruxsati"){_,_->startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")))}.show()})
         work{val me=Api.call("me").optJSONObject("profile");message(me?.optString("name")?: "Mehmon · hisobga kiring")}
     }
@@ -457,10 +468,13 @@ class MainActivity:Activity(){
             list.addView(button("Yangilash"){work{refresh(0)}})
             for(i in 0 until items.length()){
                 val p=items.getJSONObject(i);val id=p.getString("product");val rev=p.getInt("revision");val code=p.getLong("versionCode")
-                list.addView(text(p.getString("name"),23f));list.addView(text(p.getString("about"),14f,muted));val price=p.getLong("price");list.addView(text((if(price==0L)"Bepul" else "$price SB")+" · "+p.getString("versionName")+" · "+String.format(java.util.Locale.US,"%.1f MiB",p.getLong("bytes")/1048576.0),13f,muted))
-                if(section=="store")list.addView(button(if(price==0L)"Bepul olish →" else "Sotib olish · $price SB"){
+                list.addView(text(p.getString("name"),23f));list.addView(text(p.getString("about"),14f,muted));val price=p.getLong("price")
+                val uzs=p.optLong("priceUzs",0L)
+                val label=if(price==0L)"Bepul" else if(uzs>0L)"$uzs UZS · Product Key" else "Product Key"
+                list.addView(text(label+" · "+p.getString("versionName")+" · "+String.format(java.util.Locale.US,"%.1f MiB",p.getLong("bytes")/1048576.0),13f,muted))
+                if(section=="store")list.addView(button(if(price==0L)"Bepul olish →" else "Kodni kiritish"){
                     val acquire={work{Api.call("purchases",obj("product" to id,"revision" to rev,"key" to UUID.randomUUID().toString()));message("Kutubxonaga qo‘shildi.")}}
-                    if(price==0L)acquire() else android.app.AlertDialog.Builder(this).setTitle("Xaridni tasdiqlash").setMessage(p.getString("name")+" · $price SB").setNegativeButton("Bekor qilish",null).setPositiveButton("Sotib olish"){_,_->acquire()}.show()
+                    if(price==0L)acquire() else showCodeEntry()
                 })
                 else{
                     val pkg=p.getString("packageName")

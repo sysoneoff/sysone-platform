@@ -58,7 +58,22 @@ test('An existing account, cookie, product and entitlement survive two additive 
       };
       assert.equal((await get('me')).profile.id, account);
       assert.equal((await get('library')).items[0].product, 'previous');
-      assert.equal((await get('wallet')).paid, 0);
+      const retired = await fetch(server.url + '/api/v1/wallet', {
+        headers: { cookie: 'sysone_session=' + token },
+      });
+      assert.equal(retired.status, 410);
+      assert.equal((await retired.json()).error, 'wallet_retired');
+      const totals = await server.db.first(
+        'SELECT COALESCE(SUM(real_sb),0) paid,COALESCE(SUM(bonus_sb),0) bonus FROM so_ledger WHERE user_id=?',
+        account,
+      );
+      assert.equal(totals.paid, launch === 0 ? 0 : 47);
+      assert.equal(totals.bonus, launch === 0 ? 0 : 9);
+      if (launch === 0) {
+        server.db.conn.prepare(
+          "INSERT INTO so_ledger(id,user_id,real_sb,bonus_sb,kind,ref) VALUES('old-entry',?,47,9,'historical','fixture')",
+        ).run(account);
+      }
       assert.deepEqual((await get('catalog')).items, []);
       assert.equal(
         (
