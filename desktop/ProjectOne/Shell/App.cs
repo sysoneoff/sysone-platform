@@ -37,6 +37,7 @@ internal sealed class Home
     private readonly Catalog catalog;
     private readonly Account account;
     private readonly Transition transition = new();
+    private readonly BootOverlay boot = new();
     private Preferences preferences = new();
     private bool preferencesLoaded;
     private bool libraryOpen;
@@ -198,6 +199,7 @@ internal sealed class Home
         var page = new ScrollViewer { Content = hub, Visibility = Visibility.Collapsed };
         View.Children.Add(home);
         View.Children.Add(page);
+        View.Children.Add(boot);
         void ReturnHome()
         {
             page.Visibility = Visibility.Collapsed;
@@ -328,7 +330,7 @@ internal sealed class Home
     private async void EditSettings()
     {
         var token = lifetime.Token;
-        var modes = new[] { MotionMode.Off, MotionMode.Performance, MotionMode.Balanced };
+        var modes = new[] { MotionMode.Off, MotionMode.Performance, MotionMode.Balanced, MotionMode.Max };
         var motion = new ComboBox
         {
             Header = "Motion",
@@ -391,6 +393,7 @@ internal sealed class Home
                 preferences = await System.Threading.Tasks.Task.Run(() => Preferences.ReadAsync(token), token);
                 if (token.IsCancellationRequested) return;
                 preferencesLoaded = true;
+                boot.Start(preferences.Motion);
             }
             if (preferences.RememberCatalog && items is null)
             {
@@ -431,5 +434,9 @@ internal sealed class Home
         }
     }
 
-    public void Close() => lifetime.Cancel();
+    public void Close()
+    {
+        lifetime.Cancel();
+        boot.Stop();
+    }
 }

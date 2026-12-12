@@ -21,7 +21,7 @@ internal sealed record Preferences(MotionMode Motion = MotionMode.Balanced, bool
                 4096, FileOptions.Asynchronous);
             if (input.Length > 4096) return new(MotionMode.Off, false);
             var result = await JsonSerializer.DeserializeAsync<Preferences>(input, cancellationToken: token).ConfigureAwait(false);
-            if (result is null || result.Motion is not (MotionMode.Off or MotionMode.Performance or MotionMode.Balanced))
+            if (result is null || result.Motion is not (MotionMode.Off or MotionMode.Performance or MotionMode.Balanced or MotionMode.Max))
                 return new(MotionMode.Off, false);
             return result;
         }
