@@ -9,7 +9,7 @@ IDs reference the full numbered master sections including all subfeatures and re
 |03 / 02|W B|P0–1|IN_PROGRESS|Boot, rail, hubs, Store, Library, profile, power, Spaces, command center, all original features, Shell and public/project-one/platform|W2–3 / —|Verify keyboard Back, then expand native home and navigation|
 |04 / 03|W B|P0|IN_PROGRESS|Composition, reversible motion and fallbacks, Shell|W3–4 / —|Implement source geometry|
 |05 / 03|W|P0–1|NOT_STARTED|Original cues, music, buses, device changes, Shell|W3 / —|Add bounded mixer|
-|06 / 03|W|P0|NOT_STARTED|SAPE, frame pacing, caches, Freeze Guard, Shell|W4 / real device|Add timing probes|
+|06 / 03|W|P0|IN_PROGRESS|SAPE, frame pacing, caches, Freeze Guard, Shell; measured catalog request duration only|W4 / real device|Measure startup, frame pacing and resource modes|
 |07 / 05|W|P0–1|NOT_STARTED|SIRE, streamer, OBS, privacy, restore, DesktopCore.cs|W6 / —|Scope policies to owned work|
 |08 / 05|W B|P0–1|NOT_STARTED|Session, game overlay, HUD, capture, resume, multiplayer, WindowsExeHost.cs and Capture.cs|W6 W8 / —|Define ready and exit protocol|
 |09 / 05|W|P0|NOT_STARTED|Finished software, permissions, isolation, files and windows, WindowsExeHost.cs|W6 / —|Separate trusted EXE and web profiles|

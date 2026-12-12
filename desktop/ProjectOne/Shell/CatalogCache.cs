@@ -31,12 +31,14 @@ internal sealed class CatalogCache(string directory)
             if (file.Length is <= 0 or > MaxBytes) return null;
             var snapshot = await JsonSerializer.DeserializeAsync<CatalogSnapshot>(file,
                 cancellationToken: token).ConfigureAwait(false);
-            if (snapshot?.Items is null) return null;
+            if (snapshot?.Items is null || snapshot.Items.Length > 10000) return null;
             var age = DateTimeOffset.UtcNow - snapshot.SavedUtc;
             if (age < TimeSpan.Zero || age > TimeSpan.FromDays(7)) return null;
             return snapshot.Items.All(p => p != null && p.Kind is "GAME" or "SOFTWARE"
                 && p.Name is { Length: > 0 and <= 120 } && p.ProductId is { Length: > 0 and <= 96 }
-                && p.About is { Length: <= 4000 } && p.Compatibility is { Length: <= 64 }) ? snapshot : null;
+                && p.About is { Length: <= 4000 } && p.Compatibility is { Length: <= 64 }
+                && p.Revision >= 0 && (p.PriceUzs is null or > 0 and <= 1000000000)
+                && (p.Free != true || p.PriceUzs is null)) ? snapshot : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {

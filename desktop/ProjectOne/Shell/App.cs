@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using System;
+using System.Diagnostics;
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
@@ -54,6 +55,7 @@ internal sealed class Home
     private readonly Grid home = new() { Padding = new Thickness(32), RowSpacing = 16 };
     private bool unavailable;
     private DateTimeOffset? cachedAt;
+    private TimeSpan? lastCatalogRequest;
     private readonly CatalogCache cache = new(System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "SysOne", "ProjectOne", "Cache"));
@@ -151,7 +153,8 @@ internal sealed class Home
                 var message = new TextBlock
                 {
                     Text = "Catalog " + (unavailable ? "offline" : "online") + " · Motion " + preferences.Motion +
-                        " · " + (preferences.RememberCatalog ? "Public cache enabled" : "Public cache disabled"),
+                        " · " + (preferences.RememberCatalog ? "Public cache enabled" : "Public cache disabled") +
+                        (lastCatalogRequest is TimeSpan elapsed ? $" · Last catalog request {elapsed.TotalMilliseconds:N0} ms" : ""),
                     TextWrapping = TextWrapping.Wrap
                 };
                 var dialog = new ContentDialog
@@ -400,8 +403,10 @@ internal sealed class Home
                     ShowSection();
                 }
             }
+            var started = Stopwatch.GetTimestamp();
             var result = await catalog.LoadAsync(token);
             if (lifetime.IsCancellationRequested) return;
+            lastCatalogRequest = Stopwatch.GetElapsedTime(started);
             unavailable = false;
             cachedAt = null;
             items = result;
@@ -411,6 +416,7 @@ internal sealed class Home
         catch (Exception error) when (error is HttpRequestException or OperationCanceledException or JsonException)
         {
             if (lifetime.IsCancellationRequested) return;
+            lastCatalogRequest = null;
             unavailable = true;
             if (items is null) status.Text = "Catalog unavailable. Select Refresh to retry.";
             else ShowSection();
