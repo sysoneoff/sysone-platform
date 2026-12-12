@@ -1,0 +1,50 @@
+name: Native staging web candidate
+on:
+  workflow_dispatch:
+  push:
+    branches: [development/native-platform-2.0]
+    paths:
+      - '.github/workflows/native-staging-web.yml'
+      - 'app/**'
+      - 'lib/**'
+      - 'tools/platform/**'
+      - 'public/project-one/platform/**'
+      - 'database/migrations/project_one_codes.sql'
+      - 'package.json'
+      - 'package-lock.json'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - name: Build staging Worker
+        shell: pwsh
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { throw 'npm ci failed' }
+          npm run platform:test
+          if ($LASTEXITCODE) { throw 'platform tests failed' }
+          npm run typecheck
+          if ($LASTEXITCODE) { throw 'typecheck failed' }
+          npx opennextjs-cloudflare build
+          if ($LASTEXITCODE) { throw 'OpenNext build failed' }
+          if (!(Test-Path .open-next/worker.js)) { throw 'Worker missing' }
+          tar.exe -a -cf staging-worker.zip .open-next
+          if ($LASTEXITCODE) { throw 'Archive failed' }
+          (Get-FileHash staging-worker.zip -Algorithm SHA256).Hash | Set-Content staging-worker.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: staging-worker-${{ github.sha }}
+          path: |
+            staging-worker.zip
+            staging-worker.sha256
+          retention-days: 3
+          if-no-files-found: error
