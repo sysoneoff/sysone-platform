@@ -36,6 +36,8 @@ On shell deactivation, ambient audio stops, the once-per-minute Home clock timer
 
 The compatibility EXE host first posts a normal close message to its owned top-level window and waits four seconds. If the process remains alive, the launcher asks before force stopping its Job Object; declining keeps the product session. A cooperative headless product has no generic Windows close window and reaches the same warning. This is a controlled fallback, not a save acknowledgment.
 
+Each EXE host receives a random session ID and records launch time after process resume. The existing launcher-only session screen displays a short ID, elapsed time and sampled process CPU/RAM. These values are local diagnostics; no game frame time, FPS or save state is inferred.
+
 The transition service carries partial progress only when reversing the same active page. Switching from Store to detail starts the new surface at its closed state, and returning to Store starts at its fully open state; progress from a different page is never reused.
 
 The same Composition service now crossfades the measured source icon or product tile opacity against the expanding page body. On an interrupted reverse it resumes from the current source visibility; on resize or a missing source it clears that visual and uses the page fade fallback.

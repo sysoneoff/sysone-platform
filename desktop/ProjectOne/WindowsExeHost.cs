@@ -59,6 +59,8 @@ namespace SysOne.ProjectOne
         ProductSdk sdk;
         bool disposed,closing;
         volatile bool sdkReady;
+        readonly string sessionId=Guid.NewGuid().ToString("N");
+        DateTime launchedAt;
         TimeSpan cpuSample;
         DateTime sampleTime;
         public bool Running=>!disposed&&process!=null&&!process.HasExited;
@@ -103,6 +105,7 @@ namespace SysOne.ProjectOne
                 if(!AssignProcessToJobObject(job,pi.process)){var error=LastError("Jarayonni boshqaruvga biriktirib bo‘lmadi.");TerminateProcess(pi.process,1);throw error;}
                 process=Process.GetProcessById((int)pi.processId);
                 if(ResumeThread(pi.thread)==uint.MaxValue)throw LastError("Jarayonni davom ettirib bo‘lmadi.");
+                launchedAt=DateTime.UtcNow;
             }finally{Marshal.FreeHGlobal(env);if(pi.thread!=IntPtr.Zero)CloseHandle(pi.thread);if(pi.process!=IntPtr.Zero)CloseHandle(pi.process);}
             var until=DateTime.UtcNow.AddSeconds(25);
             while(DateTime.UtcNow<until){
@@ -137,7 +140,8 @@ namespace SysOne.ProjectOne
             double seconds=(now-sampleTime).TotalSeconds;
             double usage=seconds>0?Math.Max(0,Math.Min(100,(cpu-cpuSample).TotalSeconds/seconds/Math.Max(1,Environment.ProcessorCount)*100)):0;
             sampleTime=now;cpuSample=cpu;
-            return "CPU "+usage.ToString("0.0")+"%  |  RAM "+(process.WorkingSet64/1048576L)+" MiB";
+            var elapsed=now-launchedAt;
+            return "Session "+sessionId.Substring(0,8)+"  |  "+elapsed.ToString(@"hh\:mm\:ss")+"  |  CPU "+usage.ToString("0.0")+"%  |  RAM "+(process.WorkingSet64/1048576L)+" MiB";
         }
         public async Task<bool> RequestClose()
         {
