@@ -13,13 +13,29 @@ internal sealed class SoundEngine : IDisposable
 {
     private readonly Dictionary<Cue, MediaPlayer> players = new();
     private readonly Dictionary<Cue, long> lastPlayed = new();
+    private readonly AmbientMusic music = new();
     private SoundPreferences levels = new();
+    private int section;
+    private bool musicEnabled;
     private bool disposed;
 
     public void Apply(SoundPreferences? next)
     {
         levels = next ?? new SoundPreferences();
         foreach (var (cue, player) in players) player.Volume = Volume(cue);
+        if (musicEnabled) music.Update(section, levels);
+    }
+
+    public void SetSection(int selected)
+    {
+        section = Math.Clamp(selected, 0, 2);
+        if (musicEnabled) music.Update(section, levels);
+    }
+
+    public void StartMusic()
+    {
+        musicEnabled = true;
+        music.Update(section, levels);
     }
 
     private double Volume(Cue cue) => levels.Muted ? 0 : Math.Clamp(levels.Master *
@@ -70,6 +86,7 @@ internal sealed class SoundEngine : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        music.Dispose();
         foreach (var player in players.Values) player.Dispose();
         players.Clear();
     }

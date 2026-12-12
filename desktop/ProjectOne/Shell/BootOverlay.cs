@@ -16,6 +16,7 @@ internal sealed class BootOverlay : Grid
     private bool started;
     private bool finished;
     public bool IsFinished => finished;
+    public event Action? Completed;
 
     public BootOverlay()
     {
@@ -56,5 +57,6 @@ internal sealed class BootOverlay : Grid
         timer.Stop();
         mark.Source = null;
         if (Parent is Panel parent) parent.Children.Remove(this);
+        Completed?.Invoke();
     }
 }

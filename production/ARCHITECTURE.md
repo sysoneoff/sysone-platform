@@ -16,6 +16,8 @@ Native SoundEngine uses local files only. The approved startup OGG and four dete
 
 An additional original notification cue uses a separate persisted level and is emitted only after the Library confirms an entitlement change. The OS controls audio output routing. Music and physical device-change acceptance remain open.
 
+Native ambient music uses three deterministic original 8-second PCM loops for Gaming, Programming and Store. At most two local MediaPlayer instances run during a 400 ms crossfade; the timer stops after the fade. Music starts after the local boot overlay ends, has a separate persisted level, and is disposed on shell exit. Physical listening, pause policy for launched products and audio-device behavior remain open.
+
 Native AdaptivePerformance subscribes to CompositionTarget.Rendering only while a page transition runs and removes the handler on completion, interruption or shell exit. It treats repeated intervals over 30 ms as a UI cadence warning, lowering only Max visual effects to Balanced after two slow windows and restoring after four healthy windows. This is a local heuristic, not FPS or GPU measurement. It never changes saved motion preferences or application/game performance settings.
 
 ## Catalog and code contracts

@@ -50,6 +50,9 @@ try {
     [void](Wait-SysOneControl 'Refresh')
     [void](Wait-SysOneControl 'Profile')
     [void](Wait-SysOneControl 'Control Center')
+    Invoke-SysOneButton 'Commands'
+    [void](Wait-SysOneControl 'Find an action')
+    Invoke-SysOneButton 'Cancel'
     $sections = Wait-SysOneControl 'Catalog section'
     $sections.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
     $store = Wait-SysOneControl 'Store'
@@ -68,7 +71,7 @@ try {
     if (!$process.CloseMainWindow() -or !$process.WaitForExit(10000) -or $process.ExitCode -ne 0) {
         throw 'Preview did not close cleanly'
     }
-    Write-Output "PASS WinUI startup, editable search, Library and Refresh controls, Store navigation, Settings open/cancel, clean exit at $env:GITHUB_SHA"
+    Write-Output "PASS WinUI startup, editable search, Command Center, Library and Refresh controls, Store navigation, Settings open/cancel, clean exit at $env:GITHUB_SHA"
 } finally {
     if (!$process.HasExited) { $process.Kill() }
     $process.Dispose()

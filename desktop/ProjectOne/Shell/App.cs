@@ -83,6 +83,7 @@ internal sealed class Home
     {
         this.catalog = catalog;
         this.account = account;
+        boot.Completed += () => { if (!lifetime.IsCancellationRequested) sound.StartMusic(); };
         transition.QualityChanged += UpdateMaterials;
         var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
         controls.Children.Add(new Image
@@ -233,6 +234,7 @@ internal sealed class Home
             if (commandOpen || lifetime.IsCancellationRequested) return;
             commandOpen = true;
             var query = new TextBox { PlaceholderText = "Find an action", MaxLength = 80 };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(query, "Find an action");
             var choices = new ListView { ItemsSource = commandNames, SelectedIndex = 0,
                 SelectionMode = ListViewSelectionMode.Single, MaxHeight = 280 };
             query.TextChanged += (_, _) =>
@@ -380,6 +382,7 @@ internal sealed class Home
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(access, "Store access");
         section.SelectionChanged += (_, _) =>
         {
+            if (preferencesLoaded) sound.SetSection(section.SelectedIndex);
             filters.Visibility = section.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
             ShowSection();
         };
@@ -478,6 +481,8 @@ internal sealed class Home
             StepFrequency = 5, Value = levels.Ui * 100 };
         var notification = new Slider { Header = "Notifications", Minimum = 0, Maximum = 100,
             StepFrequency = 5, Value = levels.Notification * 100 };
+        var music = new Slider { Header = "Ambient music", Minimum = 0, Maximum = 100,
+            StepFrequency = 5, Value = levels.Music * 100 };
         var mute = new CheckBox { Content = "Mute SysOne sounds", IsChecked = levels.Muted };
         var form = new StackPanel { Spacing = 12 };
         form.Children.Add(motion);
@@ -486,6 +491,7 @@ internal sealed class Home
         form.Children.Add(master);
         form.Children.Add(ui);
         form.Children.Add(notification);
+        form.Children.Add(music);
         form.Children.Add(mute);
         var dialog = new ContentDialog
         {
@@ -498,7 +504,7 @@ internal sealed class Home
             if (await dialog.ShowAsync() != ContentDialogResult.Primary || token.IsCancellationRequested || motion.SelectedIndex < 0) return;
             var next = new Preferences(modes[motion.SelectedIndex], remember.IsChecked == true,
                 new SoundPreferences(master.Value / 100, ui.Value / 100, mute.IsChecked == true,
-                    notification.Value / 100));
+                    notification.Value / 100, music.Value / 100));
             await System.Threading.Tasks.Task.Run(async () =>
             {
                 if (!next.RememberCatalog) cache.Clear();
@@ -543,6 +549,7 @@ internal sealed class Home
                 if (token.IsCancellationRequested) return;
                 preferencesLoaded = true;
                 sound.Apply(preferences.Sound);
+                sound.SetSection(section.SelectedIndex);
                 UpdateMaterials();
                 if (!boot.IsFinished) sound.Play(Cue.Startup);
                 boot.Start(preferences.Motion);
