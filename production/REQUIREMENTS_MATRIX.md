@@ -16,7 +16,7 @@ IDs reference the full numbered master sections including all subfeatures and re
 |10 / 04|W B|P0|NOT_STARTED|Queue, patch, storage, offline, signed update, DownloadQueue.cs Packages.cs LauncherUpdate.cs|W1 W5 / release signing unverified|Test recovery and secure floor|
 |11a / 01+06|*|P0|IN_PROGRESS|AEGIS, MFA, RBAC, device, DRM, IPC, security center and recovery, tools/platform/common.mjs|W7 W9 / —|Check release and storage permission edges|
 |11b / 09|W B|P1|BLOCKED|Per-title EOS/EAC, moderation, sdk/godot|W8 / provisioning unverified|Document integration and fixtures|
-|12a / 06|*|P0|IN_PROGRESS|Product Key, discount, free grants, UZS and wallet retirement, commerce.mjs|W7 / —|Add bundles, bulk controls and reservation settlement|
+|12a / 06|*|P0|IN_PROGRESS|Product Key, discount, free grants, UZS and wallet retirement, commerce.mjs, codes.mjs; bounded bulk issue API|W7 / —|Add bundle grants, batch UI/export and reservation settlement|
 |12b / 08|B|P0–1|IN_PROGRESS|CLICK first, reserve providers, orders, journal, Telegram, service.mjs billing.mjs|W9 / live DISABLED|Validate isolated callbacks and bot authorization|
 |13 / 07|B|P0–1|IN_PROGRESS|All Owner Center groups, permissions, releases, experience, finance and operations, owner.mjs|W7 / —|Enforce action scopes and step-up|
 |14a / 03|W|P0–1|IN_PROGRESS|Input, device, accessibility, persistent settings, Shell|W3 / —|Test persistence, Alt+Left and Backspace on Windows|

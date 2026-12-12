@@ -97,5 +97,22 @@ test('Code issue, atomic grants, reservations and revocation across HTTP session
   assert.equal((await post('first', 'redeem', trial.data)).status, 409);
   db.conn.prepare('UPDATE so_codes SET expires=unixepoch()-1 WHERE id=?').run(trial.data.codeId);
   assert.equal((await post('second', 'redeem', trial.data)).status, 409);
+  const bulk = { product: 'app', kind: 'gift', hours: 2, cap: 1, count: 3 };
+  assert.equal((await post('owner', 'owner/codes/issue', bulk)).status, 400);
+  assert.equal((await post('owner', 'owner/codes/issue', { ...bulk, cap: 2, confirm: true })).status, 400);
+  const batch = await post('owner', 'owner/codes/issue', { ...bulk, confirm: true });
+  assert.equal(batch.status, 200);
+  assert.equal(batch.data.items.length, 3);
+  assert.equal(new Set(batch.data.items.map(item => item.code)).size, 3);
+  const other = winner === 'first' ? 'second' : 'first';
+  assert.equal((await post(other, 'redeem', { code: batch.data.items[0].code })).status, 200);
+  assert.equal((await post(winner, 'redeem', { code: batch.data.items[1].code })).status, 409);
+  for (const item of batch.data.items) {
+    const stored = await db.first('SELECT digest FROM so_codes WHERE id=?', item.codeId);
+    assert.ok(stored?.digest && !stored.digest.includes(item.code.replaceAll('-', '')));
+  }
+  assert.equal((await db.first("SELECT count(*) n FROM so_codes WHERE issuer='owner'")).n, 6);
+  assert.equal((await post('owner', 'owner/codes/issue', { ...bulk, count: 20, confirm: true })).status, 200);
+  assert.equal((await post('owner', 'owner/codes/issue', { ...bulk, count: 5, confirm: true })).status, 429);
   assert.equal((await db.first('SELECT count(*) n FROM so_ledger')).n, 0);
 });

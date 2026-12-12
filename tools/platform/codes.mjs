@@ -35,7 +35,10 @@ export async function codes(c) {
   if (path === 'owner/codes/issue') {
     await checkAccess(c, scope);
     const issuer = asUser(c);
-    await limit(db, 'issue:' + issuer, 30, 60);
+    const count = number(b.count ?? 1, 1, 20);
+    if (count > 1 && b.confirm !== true) fail(400, 'confirmation_required');
+    if (count > 1 && b.cap !== 1) fail(400, 'single_use_required');
+    await limit(db, 'issue:' + issuer, 30, 60, count);
     const product = id(b.product);
     const target = b.target == null ? null : id(b.target);
     const kind = choice(b.kind, ['lifetime', 'gift', 'trial', 'beta', 'percent', 'fixed_uzs']);
@@ -46,16 +49,21 @@ export async function codes(c) {
       : kind === 'fixed_uzs' ? number(b.value, 1, 1000000000)
       : ['beta', 'trial'].includes(kind) ? number(b.value, 1, 8760)
       : number(b.value ?? 0, 0, 0);
-    const codeId = uuid();
-    const raw = randomBytes(16).toString('hex').toUpperCase();
+    const issued = Array.from({ length: count }, () => ({
+      codeId: uuid(), raw: randomBytes(16).toString('hex').toUpperCase(),
+    }));
     await db.batch([
       access(c, scope),
       guard('EXISTS(SELECT 1 FROM so_catalog WHERE product=?)', product),
-      sql('INSERT INTO so_codes(id,digest,issuer,product,target,kind,value,cap,expires) VALUES(?,?,?,?,?,?,?,?,?)',
-        codeId, digest(config, raw), issuer, product, target, kind, value, cap, expires),
-      audit(issuer, 'code.issue', codeId),
+      ...issued.flatMap(({ codeId, raw }) => [
+        sql('INSERT INTO so_codes(id,digest,issuer,product,target,kind,value,cap,expires) VALUES(?,?,?,?,?,?,?,?,?)',
+          codeId, digest(config, raw), issuer, product, target, kind, value, cap, expires),
+        audit(issuer, 'code.issue', codeId),
+      ]),
     ]);
-    return { codeId, code: raw.match(/.{4}/g).join('-'), product, kind, value, expires, cap };
+    const items = issued.map(({ codeId, raw }) => ({ codeId, code: raw.match(/.{4}/g).join('-') }));
+    return count === 1 ? { ...items[0], product, kind, value, expires, cap }
+      : { items, product, kind, value, expires, cap };
   }
 
   if (path === 'owner/codes/revoke') {

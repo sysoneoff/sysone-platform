@@ -177,11 +177,13 @@ export async function checkAccess(ctx, scope) {
     fail(403, 'scope_or_mfa_required');
   }
 }
-export async function limit(db, bucket, count, ttl) {
+export async function limit(db, bucket, count, ttl, units = 1) {
+  number(units, 1, count);
   const k = hash(bucket);
   const row = await db.first(
-    'INSERT INTO so_limits(bucket,hits,expires) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET hits=CASE WHEN expires<=unixepoch() THEN 1 ELSE hits+1 END,expires=CASE WHEN expires<=unixepoch() THEN excluded.expires ELSE expires END RETURNING hits',
+    'INSERT INTO so_limits(bucket,hits,expires) VALUES(?,?,?) ON CONFLICT(bucket) DO UPDATE SET hits=CASE WHEN expires<=unixepoch() THEN excluded.hits ELSE hits+excluded.hits END,expires=CASE WHEN expires<=unixepoch() THEN excluded.expires ELSE expires END RETURNING hits',
     k,
+    units,
     now() + ttl,
   );
   if (row.hits > count) fail(429, 'try_later');
