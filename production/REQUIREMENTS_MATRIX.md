@@ -6,7 +6,7 @@ IDs reference the full numbered master sections including all subfeatures and re
 |---|---|---|---|---|---|---|
 |00–01 / 00|*|P0|IN_PROGRESS|Identity, baseline, branch, infrastructure, production/|W9 / deployed SHA unknown|Map Worker versions to source|
 |02 / 01|W|P0|IN_PROGRESS|WinUI, typed catalog, state migration, desktop/ProjectOne/Shell|W1–2 / Windows hardware|Prove build then migrate host|
-|03 / 02|W B|P0–1|IN_PROGRESS|Boot, rail, hubs, Store, Library, profile, power, Spaces, command center, all original features, Shell and public/project-one/platform|W2–3 / —|Verify return focus and add native library|
+|03 / 02|W B|P0–1|IN_PROGRESS|Boot, rail, hubs, Store, Library, profile, power, Spaces, command center, all original features, Shell and public/project-one/platform|W2–3 / —|Verify navigation and provision staging auth|
 |04 / 03|W B|P0|IN_PROGRESS|Composition, reversible motion and fallbacks, Shell|W3–4 / —|Implement source geometry|
 |05 / 03|W|P0–1|NOT_STARTED|Original cues, music, buses, device changes, Shell|W3 / —|Add bounded mixer|
 |06 / 03|W|P0|NOT_STARTED|SAPE, frame pacing, caches, Freeze Guard, Shell|W4 / real device|Add timing probes|
@@ -14,12 +14,12 @@ IDs reference the full numbered master sections including all subfeatures and re
 |08 / 05|W B|P0–1|NOT_STARTED|Session, game overlay, HUD, capture, resume, multiplayer, WindowsExeHost.cs and Capture.cs|W6 W8 / —|Define ready and exit protocol|
 |09 / 05|W|P0|NOT_STARTED|Finished software, permissions, isolation, files and windows, WindowsExeHost.cs|W6 / —|Separate trusted EXE and web profiles|
 |10 / 04|W B|P0|NOT_STARTED|Queue, patch, storage, offline, signed update, DownloadQueue.cs Packages.cs LauncherUpdate.cs|W1 W5 / release signing unverified|Test recovery and secure floor|
-|11a / 01+06|*|P0|IN_PROGRESS|AEGIS, MFA, RBAC, device, DRM, IPC, security center and recovery, tools/platform/common.mjs|W7 W9 / —|Enforce separate publish permission and MFA|
+|11a / 01+06|*|P0|IN_PROGRESS|AEGIS, MFA, RBAC, device, DRM, IPC, security center and recovery, tools/platform/common.mjs|W7 W9 / —|Check release and storage permission edges|
 |11b / 09|W B|P1|BLOCKED|Per-title EOS/EAC, moderation, sdk/godot|W8 / provisioning unverified|Document integration and fixtures|
 |12a / 06|*|P0|IN_PROGRESS|Product Key, discount, free grants, UZS and wallet retirement, commerce.mjs|W7 / —|Verify codes.mjs and finish client migration|
 |12b / 08|B|P0–1|IN_PROGRESS|CLICK first, reserve providers, orders, journal, Telegram, service.mjs billing.mjs|W9 / live DISABLED|Validate isolated callbacks and bot authorization|
 |13 / 07|B|P0–1|IN_PROGRESS|All Owner Center groups, permissions, releases, experience, finance and operations, owner.mjs|W7 / —|Enforce action scopes and step-up|
-|14a / 03|W|P0–1|NOT_STARTED|Input, device, accessibility, persistent settings, Shell|W3 / —|Persist supported controls|
+|14a / 03|W|P0–1|IN_PROGRESS|Input, device, accessibility, persistent settings, Shell|W3 / —|Verify motion and cache persistence|
 |14b / 09|*|P0–2|IN_PROGRESS|Account, family, saves, sync, media, remote, companion, support, UserStorage.cs mobile/android|W8 / —|Define conflict and consent flows|
 |15 / 05|*|P0|NOT_STARTED|Versioned capabilities, IPC and examples, sdk/godot|W6 W9 / —|Negotiate scoped protocol|
 |16–18 / 10|*|P0|IN_PROGRESS|Data, operations, observability, legal, CI, .github/workflows|W1–9 / hardware|Collect automated and Owner evidence|

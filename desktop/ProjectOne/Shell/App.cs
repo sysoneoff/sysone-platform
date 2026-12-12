@@ -21,9 +21,10 @@ public partial class App : Application
             Timeout = TimeSpan.FromSeconds(12),
             MaxResponseContentBufferSize = 4 * 1024 * 1024
         };
-        var home = new Home(new Catalog(http));
+        var account = new Account(http.BaseAddress!);
+        var home = new Home(new Catalog(http), account);
         window = new Window { Title = "SysOne · Staging", Content = home.View };
-        window.Closed += (_, _) => { home.Close(); http.Dispose(); };
+        window.Closed += (_, _) => { home.Close(); account.Dispose(); http.Dispose(); };
         window.Activate();
         home.Refresh();
     }
@@ -33,6 +34,10 @@ internal sealed class Home
 {
     private readonly Catalog catalog;
     private readonly Transition transition = new();
+    private Preferences preferences = new();
+    private bool preferencesLoaded;
+    private bool libraryOpen;
+    private readonly Button settings = new() { Content = "Settings", IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom };
     private readonly CancellationTokenSource lifetime = new();
     private readonly ComboBox section = new() { ItemsSource = new[] { "Gaming", "Programming" }, SelectedIndex = 0, Header = "Section" };
     private readonly Button reload = new() { Content = "Refresh", VerticalAlignment = VerticalAlignment.Bottom };
@@ -54,7 +59,7 @@ internal sealed class Home
     private readonly System.Collections.Generic.Dictionary<string, string> selection = new();
     public Grid View { get; } = new();
 
-    public Home(Catalog catalog)
+    public Home(Catalog catalog, Account account)
     {
         this.catalog = catalog;
         var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
@@ -66,9 +71,32 @@ internal sealed class Home
         controls.Children.Add(section);
         controls.Children.Add(search);
         controls.Children.Add(reload);
+        var library = new Button { Content = "Library", VerticalAlignment = VerticalAlignment.Bottom };
+        var panel = new LibraryPanel(account, View, lifetime.Token);
+        library.Click += async (_, _) =>
+        {
+            libraryOpen = true;
+            library.IsEnabled = settings.IsEnabled = false;
+            library.Content = "Loading…";
+            try { await panel.Open(); }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            finally
+            {
+                libraryOpen = false;
+                if (!lifetime.IsCancellationRequested)
+                {
+                    library.Content = "Library";
+                    library.IsEnabled = true;
+                    settings.IsEnabled = reload.IsEnabled;
+                }
+            }
+        };
+        controls.Children.Add(library);
+        controls.Children.Add(settings);
+        settings.Click += (_, _) => EditSettings();
         View.SizeChanged += (_, e) =>
         {
-            controls.Orientation = e.NewSize.Width < 560 ? Orientation.Vertical : Orientation.Horizontal;
+            controls.Orientation = e.NewSize.Width < 780 ? Orientation.Vertical : Orientation.Horizontal;
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Search this section");
         search.TextChanged += (_, _) => ShowSection();
@@ -82,7 +110,7 @@ internal sealed class Home
         {
             page.Visibility = Visibility.Collapsed;
             home.Visibility = Visibility.Visible;
-            transition.Reveal(home, MotionMode.Balanced);
+            transition.Reveal(home, preferences.Motion);
             if (products.SelectedItem is Product current)
             {
                 products.ScrollIntoView(current);
@@ -113,7 +141,7 @@ internal sealed class Home
             description.Text = current.Compatibility + Environment.NewLine + Environment.NewLine + current.About;
             home.Visibility = Visibility.Collapsed;
             page.Visibility = Visibility.Visible;
-            transition.Reveal(page, MotionMode.Balanced);
+            transition.Reveal(page, preferences.Motion);
             page.ChangeView(null, 0, null, true);
             back.Focus(FocusState.Keyboard);
         };
@@ -181,15 +209,73 @@ internal sealed class Home
         products.SelectedItem = visible.FirstOrDefault(p => p.ProductId == previous) ?? visible.FirstOrDefault();
     }
 
+    private async void EditSettings()
+    {
+        var token = lifetime.Token;
+        var modes = new[] { MotionMode.Off, MotionMode.Performance, MotionMode.Balanced };
+        var motion = new ComboBox
+        {
+            Header = "Motion",
+            ItemsSource = modes.Select(m => m.ToString()).ToArray(),
+            SelectedIndex = Array.IndexOf(modes, preferences.Motion)
+        };
+        var remember = new CheckBox { Content = "Keep a public catalog copy for seven days", IsChecked = preferences.RememberCatalog };
+        var form = new StackPanel { Spacing = 12 };
+        form.Children.Add(motion);
+        form.Children.Add(new TextBlock { Text = "Windows reduced motion takes priority.", TextWrapping = TextWrapping.Wrap });
+        form.Children.Add(remember);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = View.XamlRoot, Title = "Settings", Content = form,
+            PrimaryButtonText = "Save", CloseButtonText = "Cancel"
+        };
+        reload.IsEnabled = settings.IsEnabled = false;
+        try
+        {
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary || token.IsCancellationRequested || motion.SelectedIndex < 0) return;
+            var next = new Preferences(modes[motion.SelectedIndex], remember.IsChecked == true);
+            await System.Threading.Tasks.Task.Run(async () =>
+            {
+                if (!next.RememberCatalog) cache.Clear();
+                await next.SaveAsync(token);
+            }, token);
+            if (token.IsCancellationRequested) return;
+            preferences = next;
+            if (!next.RememberCatalog && cachedAt != null)
+            {
+                cachedAt = null;
+                items = null;
+                products.ItemsSource = null;
+                details.Text = "";
+            }
+            status.Text = "Settings saved.";
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+        {
+            if (!token.IsCancellationRequested) status.Text = "Settings could not be saved. Check storage permissions.";
+        }
+        finally
+        {
+            if (!token.IsCancellationRequested) reload.IsEnabled = settings.IsEnabled = true;
+        }
+    }
+
     public async void Refresh()
     {
         if (!reload.IsEnabled) return;
-        reload.IsEnabled = false;
+        reload.IsEnabled = settings.IsEnabled = false;
         status.Text = "Loading catalog…";
         try
         {
             var token = lifetime.Token;
-            if (items is null)
+            if (!preferencesLoaded)
+            {
+                preferences = await System.Threading.Tasks.Task.Run(() => Preferences.ReadAsync(token), token);
+                if (token.IsCancellationRequested) return;
+                preferencesLoaded = true;
+            }
+            if (preferences.RememberCatalog && items is null)
             {
                 var snapshot = await System.Threading.Tasks.Task.Run(() => cache.ReadAsync(token), token);
                 if (token.IsCancellationRequested) return;
@@ -206,7 +292,7 @@ internal sealed class Home
             cachedAt = null;
             items = result;
             ShowSection();
-            await System.Threading.Tasks.Task.Run(() => cache.SaveAsync(result, token), token);
+            if (preferences.RememberCatalog) await System.Threading.Tasks.Task.Run(() => cache.SaveAsync(result, token), token);
         }
         catch (Exception error) when (error is HttpRequestException or OperationCanceledException or JsonException)
         {
@@ -217,7 +303,11 @@ internal sealed class Home
         }
         finally
         {
-            if (!lifetime.IsCancellationRequested) reload.IsEnabled = true;
+            if (!lifetime.IsCancellationRequested)
+            {
+                reload.IsEnabled = true;
+                settings.IsEnabled = !libraryOpen;
+            }
         }
     }
 

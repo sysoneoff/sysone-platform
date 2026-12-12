@@ -41,6 +41,8 @@ class Suite
 
     static async Task Main()
     {
+        await AccountFixture.Run();
+        Pass("Staging origin, guest capabilities, private library, redemption and sign-out contract");
         await CatalogFixture.Run();
         Pass("Guest catalog compatibility, hidden themes, malformed payload and cancellation");
         await HttpsObjectFixture.Run();
