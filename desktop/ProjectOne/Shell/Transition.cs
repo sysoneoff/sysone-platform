@@ -212,6 +212,19 @@ internal sealed class Transition : IDisposable
         Animate(visual, "Offset.Y", visual.Offset.Y + (mode == MotionMode.Max ? 16 : 8), visual.Offset.Y, length);
     }
 
+    public void Switch(FrameworkElement surface, int direction, MotionMode mode)
+    {
+        mode = Effective(mode);
+        if (mode == MotionMode.Off) return;
+        var visual = ElementCompositionPreview.GetElementVisual(surface);
+        visual.StopAnimation("Opacity");
+        visual.StopAnimation("Offset.X");
+        var length = TimeSpan.FromMilliseconds(mode == MotionMode.Performance ? 90 : mode == MotionMode.Balanced ? 180 : 220);
+        var distance = mode == MotionMode.Max ? 18 : 10;
+        Animate(visual, "Opacity", 0.6f, 1, length);
+        Animate(visual, "Offset.X", visual.Offset.X + direction * distance, visual.Offset.X, length);
+    }
+
     public void Focus(FrameworkElement surface, bool selected, MotionMode mode)
     {
         mode = Effective(mode);

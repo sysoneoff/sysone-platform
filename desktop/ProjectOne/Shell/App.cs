@@ -55,6 +55,7 @@ internal sealed class Home
     private readonly Button settings = new() { Content = new SymbolIcon(Symbol.Setting), Width = 48, Height = 48,
         IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom };
     private Border? headerSurface;
+    private StackPanel? heroSurface;
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource? libraryLoad;
     private readonly Button gamingTab = new() { Content = "Gaming", MinWidth = 92 };
@@ -650,6 +651,7 @@ internal sealed class Home
             Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 33, 50)) };
         headerSurface = header;
         var hero = new StackPanel { Spacing = 14, VerticalAlignment = VerticalAlignment.Center };
+        heroSurface = hero;
         hero.Children.Add(heroKicker);
         hero.Children.Add(heroHeading);
         hero.Children.Add(details);
@@ -706,10 +708,18 @@ internal sealed class Home
 
     private void ChooseSection(int index)
     {
-        sectionIndex = index == 1 ? 1 : 0;
+        var next = index == 1 ? 1 : 0;
+        var changed = next != sectionIndex;
+        sectionIndex = next;
         UpdateTabs();
         if (preferencesLoaded && storeSurface.Visibility != Visibility.Visible) sound.SetSection(sectionIndex);
         ShowSection();
+        if (changed && home.Visibility == Visibility.Visible)
+        {
+            sound.Play(Cue.Focus);
+            if (heroSurface != null) transition.Switch(heroSurface, sectionIndex == 1 ? 1 : -1, preferences.Motion);
+            transition.Switch(products, sectionIndex == 1 ? 1 : -1, preferences.Motion);
+        }
     }
 
     private void UpdateTabs()
