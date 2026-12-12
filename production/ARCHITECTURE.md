@@ -14,6 +14,8 @@ LibraryPanel discovers password and email capabilities through me. Production OA
 
 Native SoundEngine uses local files only. The approved startup OGG and four deterministic generated PCM cues play through Windows MediaPlayer from the executable directory, because the unpackaged staging preview cannot rely on ms-appx media URI resolution. Players are created lazily, have bounded count and focus-cue rate limiting, and are disposed on shell exit. Master/UI levels and mute are persisted in staging preferences. Sound failures do not block navigation. Music, notifications, game audio policy and device-change acceptance remain open.
 
+Native AdaptivePerformance subscribes to CompositionTarget.Rendering only while a page transition runs and removes the handler on completion, interruption or shell exit. It treats repeated intervals over 30 ms as a UI cadence warning, lowering only Max visual effects to Balanced after two slow windows and restoring after four healthy windows. This is a local heuristic, not FPS or GPU measurement. It never changes saved motion preferences or application/game performance settings.
+
 ## Catalog and code contracts
 
 New publishing surfaces mark free or key access through the existing zero/nonzero field for compatibility. Only so_prices_uzs.amount represents a publisher-entered whole UZS figure. A missing row means no confirmed amount. Never derive UZS from archived virtual values. Disabled commerce makes no provider requests. The existing provider fixtures remain for future review.

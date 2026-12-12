@@ -11,9 +11,10 @@ namespace SysOne.ProjectOne;
 
 internal enum MotionMode { Off, Performance, Balanced, Max }
 
-internal sealed class Transition
+internal sealed class Transition : IDisposable
 {
     private readonly UISettings settings = new();
+    private readonly AdaptivePerformance adaptive = new();
     private readonly DispatcherTimer timer = new();
     private RectangleClip? clip;
     private Visual? pageVisual;
@@ -26,8 +27,15 @@ internal sealed class Transition
     private Action? completed;
     private bool geometric;
 
-    public Transition() => timer.Tick += (_, _) => Finish();
+    public event Action? QualityChanged;
+    public Transition()
+    {
+        timer.Tick += (_, _) => Finish();
+        adaptive.Changed += () => QualityChanged?.Invoke();
+    }
     public bool IsRunning => timer.IsEnabled;
+    public MotionMode Effective(MotionMode requested) => !settings.AnimationsEnabled ? MotionMode.Off
+        : requested == MotionMode.Max && adaptive.ReduceEffects ? MotionMode.Balanced : requested;
 
     private float CurrentProgress()
     {
@@ -57,6 +65,7 @@ internal sealed class Transition
     private void StopAnimations()
     {
         timer.Stop();
+        adaptive.Cancel();
         if (clip != null)
             foreach (var name in new[] { "Left", "Top", "Right", "Bottom", "TopLeftRadius", "TopRightRadius", "BottomLeftRadius", "BottomRightRadius" })
                 clip.StopAnimation(name);
@@ -87,6 +96,7 @@ internal sealed class Transition
     {
         var current = CurrentProgress();
         StopAnimations();
+        mode = Effective(mode);
         completed = onComplete;
         pageVisual = ElementCompositionPreview.GetElementVisual(page);
         bodyVisual = ElementCompositionPreview.GetElementVisual(body);
@@ -136,6 +146,7 @@ internal sealed class Transition
         Animate(homeVisual, "Opacity", homeVisual.Opacity, 1 - 0.16f * destination, duration);
         timer.Interval = duration;
         timer.Start();
+        adaptive.Begin();
     }
 
     public void Finish()
@@ -143,6 +154,7 @@ internal sealed class Transition
         if (completed == null) return;
         var action = completed;
         completed = null;
+        adaptive.Complete();
         StopAnimations();
         Place(destination);
         if (pageVisual != null) pageVisual.Clip = null;
@@ -150,9 +162,17 @@ internal sealed class Transition
         action();
     }
 
+    public void Dispose()
+    {
+        completed = null;
+        StopAnimations();
+        adaptive.Dispose();
+    }
+
     // Composition changes opacity without scaling text or blocking navigation.
     public void Reveal(FrameworkElement surface, MotionMode mode)
     {
+        mode = Effective(mode);
         var visual = ElementCompositionPreview.GetElementVisual(surface);
         visual.StopAnimation("Opacity");
         visual.Opacity = 1;
@@ -166,6 +186,7 @@ internal sealed class Transition
 
     public void Focus(FrameworkElement surface, bool selected, MotionMode mode)
     {
+        mode = Effective(mode);
         var visual = ElementCompositionPreview.GetElementVisual(surface);
         visual.StopAnimation("Scale");
         visual.CenterPoint = new Vector3((float)surface.ActualWidth / 2, (float)surface.ActualHeight / 2, 0);

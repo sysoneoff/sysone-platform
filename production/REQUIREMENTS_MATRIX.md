@@ -9,7 +9,7 @@ IDs reference the full numbered master sections including all subfeatures and re
 |03 / 02|W B|P0–1|IN_PROGRESS|Boot, rail, hubs, Store, Library, profile, power, Spaces, command center, all original features, Shell and public/project-one/platform; approved boot and Home candidate|W2–3 / Windows visuals|Verify Home, focus, Back and empty states|
 |04 / 03|W B|P0|IN_PROGRESS|Composition, reversible motion and fallbacks, Shell; Max persisted, rounded clip candidate|W3–4 / Windows visuals|Verify reverse, resize, reduced motion and source removal|
 |05 / 03|W|P0–1|IN_PROGRESS|Original startup and local UI cue candidate, master/UI level and mute, Shell/SoundEngine.cs|W3 / Windows audio|Verify cues, add music/notification buses and device handling|
-|06 / 03|W|P0|IN_PROGRESS|SAPE, frame pacing, caches, Freeze Guard, Shell; measured catalog request duration only|W4 / real device|Measure startup, frame pacing and resource modes|
+|06 / 03|W|P0|IN_PROGRESS|SAPE, frame pacing, caches, Freeze Guard, Shell; catalog request timer and transition-only cadence adaptation candidate|W4 / real device|Verify adaptation, then measure startup, frame pacing and resource modes|
 |07 / 05|W|P0–1|NOT_STARTED|SIRE, streamer, OBS, privacy, restore, DesktopCore.cs|W6 / —|Scope policies to owned work|
 |08 / 05|W B|P0–1|NOT_STARTED|Session, game overlay, HUD, capture, resume, multiplayer, WindowsExeHost.cs and Capture.cs|W6 W8 / —|Define ready and exit protocol|
 |09 / 05|W|P0|NOT_STARTED|Finished software, permissions, isolation, files and windows, WindowsExeHost.cs|W6 / —|Separate trusted EXE and web profiles|

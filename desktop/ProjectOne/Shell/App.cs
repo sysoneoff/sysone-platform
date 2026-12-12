@@ -40,6 +40,8 @@ internal sealed class Home
     private readonly Transition transition = new();
     private readonly BootOverlay boot = new();
     private readonly SoundEngine sound = new();
+    private readonly DispatcherTimer clockTimer = new();
+    private readonly TextBlock clock = new() { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.78 };
     private Preferences preferences = new();
     private bool preferencesLoaded;
     private bool libraryOpen;
@@ -81,6 +83,7 @@ internal sealed class Home
     {
         this.catalog = catalog;
         this.account = account;
+        transition.QualityChanged += UpdateMaterials;
         var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
         controls.Children.Add(new Image
         {
@@ -91,6 +94,12 @@ internal sealed class Home
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         controls.Children.Add(section);
         controls.Children.Add(search);
+        controls.Children.Add(clock);
+        void UpdateClock() => clock.Text = DateTimeOffset.Now.ToString("HH:mm");
+        UpdateClock();
+        clockTimer.Interval = TimeSpan.FromMinutes(1);
+        clockTimer.Tick += (_, _) => UpdateClock();
+        clockTimer.Start();
         controls.Children.Add(reload);
         var library = new Button { Content = "Library", VerticalAlignment = VerticalAlignment.Bottom };
         var panel = new LibraryPanel(account, View, lifetime.Token);
@@ -167,6 +176,7 @@ internal sealed class Home
                 var message = new TextBlock
                 {
                     Text = "Catalog " + (unavailable ? "offline" : "online") + " · Motion " + preferences.Motion +
+                        (transition.Effective(preferences.Motion) != preferences.Motion ? " (adaptive Balanced)" : "") +
                         " · " + (preferences.RememberCatalog ? "Public cache enabled" : "Public cache disabled") +
                         (lastCatalogRequest is TimeSpan elapsed ? $" · Last catalog request {elapsed.TotalMilliseconds:N0} ms" : ""),
                     TextWrapping = TextWrapping.Wrap
@@ -399,7 +409,7 @@ internal sealed class Home
     {
         if (headerSurface == null) return;
         var tint = Windows.UI.Color.FromArgb(255, 20, 33, 50);
-        headerSurface.Background = preferences.Motion == MotionMode.Max
+        headerSurface.Background = transition.Effective(preferences.Motion) == MotionMode.Max
             ? new AcrylicBrush { TintColor = tint, TintOpacity = 0.72, FallbackColor = tint }
             : new SolidColorBrush(tint);
     }
@@ -529,7 +539,9 @@ internal sealed class Home
     public void Close()
     {
         lifetime.Cancel();
+        clockTimer.Stop();
         boot.Stop();
+        transition.Dispose();
         sound.Dispose();
     }
 }

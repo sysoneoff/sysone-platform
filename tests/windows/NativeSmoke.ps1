@@ -62,6 +62,7 @@ try {
     Invoke-SysOneButton 'Back'
     Invoke-SysOneButton 'Settings'
     [void](Wait-SysOneControl 'Keep a public catalog copy for seven days')
+    [void](Wait-SysOneControl 'Mute SysOne sounds')
     Invoke-SysOneButton 'Cancel'
     [void](Wait-SysOneControl 'Settings')
     if (!$process.CloseMainWindow() -or !$process.WaitForExit(10000) -or $process.ExitCode -ne 0) {
