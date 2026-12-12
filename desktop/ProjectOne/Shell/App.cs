@@ -204,6 +204,52 @@ internal sealed class Home
         };
         controls.Children.Add(center);
         settings.Click += (_, _) => EditSettings();
+        var commands = new Button { Content = "Commands", VerticalAlignment = VerticalAlignment.Bottom };
+        controls.Children.Add(commands);
+        var commandNames = new[] { "Gaming", "Programming", "Store", "Library", "Settings", "Search", "Refresh" };
+        bool commandOpen = false;
+        async System.Threading.Tasks.Task OpenCommands()
+        {
+            if (commandOpen || lifetime.IsCancellationRequested) return;
+            commandOpen = true;
+            var query = new TextBox { PlaceholderText = "Find an action", MaxLength = 80 };
+            var choices = new ListView { ItemsSource = commandNames, SelectedIndex = 0,
+                SelectionMode = ListViewSelectionMode.Single, MaxHeight = 280 };
+            query.TextChanged += (_, _) =>
+            {
+                var matches = commandNames.Where(name => name.Contains(query.Text.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+                choices.ItemsSource = matches;
+                choices.SelectedIndex = matches.Length > 0 ? 0 : -1;
+            };
+            var content = new StackPanel { Spacing = 12 };
+            content.Children.Add(query);
+            content.Children.Add(choices);
+            var dialog = new ContentDialog { XamlRoot = View.XamlRoot, Title = "Command Center", Content = content,
+                PrimaryButtonText = "Open", CloseButtonText = "Cancel" };
+            try
+            {
+                var result = await dialog.ShowAsync();
+                if (result != ContentDialogResult.Primary || lifetime.IsCancellationRequested ||
+                    choices.SelectedItem is not string selected) return;
+                sound.Play(Cue.Confirm);
+                switch (selected)
+                {
+                    case "Gaming": ReturnHome(); section.SelectedIndex = 0; products.Focus(FocusState.Keyboard); break;
+                    case "Programming": ReturnHome(); section.SelectedIndex = 1; products.Focus(FocusState.Keyboard); break;
+                    case "Store": ReturnHome(); section.SelectedIndex = 2; products.Focus(FocusState.Keyboard); break;
+                    case "Library": ReturnHome(); await OpenLibrary(); break;
+                    case "Settings": ReturnHome(); EditSettings(); break;
+                    case "Search": ReturnHome(); search.Focus(FocusState.Keyboard); break;
+                    case "Refresh": ReturnHome(); Refresh(); break;
+                }
+            }
+            finally { commandOpen = false; }
+        }
+        commands.Click += async (_, _) => await OpenCommands();
+        var commandKey = new KeyboardAccelerator { Key = Windows.System.VirtualKey.K,
+            Modifiers = Windows.System.VirtualKeyModifiers.Control };
+        commandKey.Invoked += async (_, e) => { e.Handled = true; await OpenCommands(); };
+        View.KeyboardAccelerators.Add(commandKey);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Search this section");
         search.TextChanged += (_, _) => ShowSection();
         var detailNavigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
