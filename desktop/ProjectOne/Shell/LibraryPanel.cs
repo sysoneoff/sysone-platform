@@ -127,6 +127,7 @@ internal sealed class LibraryPanel(Account account, FrameworkElement root, Cance
         catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException)
         {
             if (token.IsCancellationRequested) return;
+            sound.Play(Cue.Error);
             var message = signingOut ? "Local session cleared. Server sign-out could not be confirmed."
                 : (error as HttpRequestException)?.StatusCode switch
                 {

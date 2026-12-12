@@ -15,11 +15,15 @@ internal sealed class AmbientMusic : IDisposable
     private int theme = -1;
     private long started;
     private double volume;
+    private SoundPreferences levels = new();
+    private bool active = true;
 
     public AmbientMusic() => fade.Tick += (_, _) => Tick();
 
     public void Update(int section, SoundPreferences levels)
     {
+        this.levels = levels;
+        if (!active) { Stop(); theme = section; return; }
         var target = levels.Muted ? 0 : Math.Clamp(levels.Master * levels.Music, 0, 1);
         if (target <= 0)
         {
@@ -51,6 +55,14 @@ internal sealed class AmbientMusic : IDisposable
         {
             Stop();
         }
+    }
+
+    public void SetActive(bool foreground)
+    {
+        if (active == foreground) return;
+        active = foreground;
+        if (!active) Stop();
+        else Update(theme < 0 ? 0 : theme, levels);
     }
 
     private void Tick()

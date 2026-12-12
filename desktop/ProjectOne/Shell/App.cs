@@ -27,6 +27,7 @@ public partial class App : Application
         var account = new Account(http.BaseAddress!);
         var home = new Home(new Catalog(http), account, () => window?.Close());
         window = new Window { Title = "SysOne · Staging", Content = home.View };
+        window.Activated += (_, state) => home.SetForeground(state.WindowActivationState != WindowActivationState.Deactivated);
         window.Closed += (_, _) => { home.Close(); account.Dispose(); http.Dispose(); };
         window.Activate();
         home.Refresh();
@@ -526,7 +527,11 @@ internal sealed class Home
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
         {
-            if (!token.IsCancellationRequested) status.Text = "Settings could not be saved. Check storage permissions.";
+            if (!token.IsCancellationRequested)
+            {
+                sound.Play(Cue.Error);
+                status.Text = "Settings could not be saved. Check storage permissions.";
+            }
         }
         finally
         {
@@ -578,6 +583,7 @@ internal sealed class Home
         catch (Exception error) when (error is HttpRequestException or OperationCanceledException or JsonException)
         {
             if (lifetime.IsCancellationRequested) return;
+            sound.Play(Cue.Error);
             lastCatalogRequest = null;
             unavailable = true;
             if (items is null) status.Text = "Catalog unavailable. Select Refresh to retry.";
@@ -601,4 +607,6 @@ internal sealed class Home
         transition.Dispose();
         sound.Dispose();
     }
+
+    public void SetForeground(bool foreground) => sound.SetForeground(foreground);
 }

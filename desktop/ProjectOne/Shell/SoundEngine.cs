@@ -38,6 +38,8 @@ internal sealed class SoundEngine : IDisposable
         music.Update(section, levels);
     }
 
+    public void SetForeground(bool foreground) => music.SetActive(foreground);
+
     private double Volume(Cue cue) => levels.Muted ? 0 : Math.Clamp(levels.Master *
         (cue == Cue.Notification ? levels.Notification : levels.Ui), 0, 1);
 
