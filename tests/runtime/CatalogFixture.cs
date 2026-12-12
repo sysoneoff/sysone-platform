@@ -12,15 +12,21 @@ internal static class CatalogFixture
         var data = """
             {"items":[
               {"kind":"THEME"},
-              {"product":"g","name":"Game","kind":"GAME","about":"","runtime":"windows.exe/1"},
-              {"product":"s","name":"App","kind":"SOFTWARE","about":"","runtime":"external/web"},
-              {"product":"u","name":"Unknown","kind":"GAME","about":"","runtime":null}
+              {"product":"g","name":"Game","kind":"GAME","about":"","runtime":"windows.exe/1","price":0,"revision":1},
+              {"product":"s","name":"App","kind":"SOFTWARE","about":"","runtime":"external/web","price":47,"priceUzs":13000,"revision":2},
+              {"product":"u","name":"Unknown","kind":"GAME","about":"","runtime":null,"price":999,"revision":3}
             ]}
             """u8.ToArray();
         var items = Catalog.Parse(data, default);
         if (items.Length != 3 || items[0].Compatibility != "Windows EXE" ||
             items[1].Compatibility != "Browser" || items[2].Compatibility != "Compatibility unknown")
             throw new Exception("Unexpected catalog projection");
+        if (Catalog.Filter(items, 2, "", 1, 0).Length != 1 ||
+            Catalog.Filter(items, 2, "app", 2, 0)[0].PriceUzs != 13000 ||
+            Catalog.Filter(items, 2, "", 0, 2)[0].ProductId != "s" ||
+            Catalog.Filter(items, 2, "", 0, 1)[2].ProductId != "u" ||
+            Catalog.Filter(items, 0, "", 1, 0).Length != 2 ||
+            items[2].Access != "Product Key") throw new Exception("Invalid Store sorting or key access");
         try
         {
             Catalog.Parse("""{"items":[{"kind":"GAME"}]}"""u8.ToArray(), default);

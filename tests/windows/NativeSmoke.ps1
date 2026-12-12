@@ -48,6 +48,13 @@ try {
     $value.SetValue('')
     [void](Wait-SysOneControl 'Library')
     [void](Wait-SysOneControl 'Refresh')
+    $sections = Wait-SysOneControl 'Catalog section'
+    $sections.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    $store = Wait-SysOneControl 'Store'
+    $store.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    [void](Wait-SysOneControl 'Store access')
+    $combo = $sections.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+    if ($combo.Current.ExpandCollapseState -eq [System.Windows.Automation.ExpandCollapseState]::Expanded) { $combo.Collapse() }
     Invoke-SysOneButton 'Settings'
     [void](Wait-SysOneControl 'Keep a public catalog copy for seven days')
     Invoke-SysOneButton 'Cancel'
@@ -55,7 +62,7 @@ try {
     if (!$process.CloseMainWindow() -or !$process.WaitForExit(10000) -or $process.ExitCode -ne 0) {
         throw 'Preview did not close cleanly'
     }
-    Write-Output "PASS WinUI startup, editable search, Library and Refresh controls, Settings open/cancel, clean exit at $env:GITHUB_SHA"
+    Write-Output "PASS WinUI startup, editable search, Library and Refresh controls, Store navigation, Settings open/cancel, clean exit at $env:GITHUB_SHA"
 } finally {
     if (!$process.HasExited) { $process.Kill() }
     $process.Dispose()

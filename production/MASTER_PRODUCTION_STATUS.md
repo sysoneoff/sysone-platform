@@ -1,25 +1,31 @@
-# Production checkpoint · 2026-12-12 UTC
+# SysOne production checkpoint · 2026-12-12 UTC
 
-Branch development/native-platform-2.0 tracks matching origin. Baseline 6c76360 matches remote development/minimal-glass-3.1, 183 ahead and zero behind main e20d12e. GitHub sysoneoff. Pre-release launcher 1.0.4, drafts launcher 1.0.5 and Android 0.4.1. CI allocates 1.1.run_number for compatibility builds. Deployed source SHA unknown. No AGENTS.md found. Product-Publisher.cmd remains untouched, index and raw worktree both d6408caae317ce5aab6a7bea9176262fa8161052, CRLF normalization shows modified.
+Development only. Branch development/native-platform-2.0 tracks its matching remote on sysoneoff/sysone-platform. No PR, promotion, deployment, data changes, release tag or update feed. Real payments disabled in development. The deployed service has not been changed. All Owner acceptance rows are pending.
 
-Linux Node 24.22.3, npm 11.19.1, .NET 10.0.116. Local checks limited to JS syntax, YAML/XML parsing and diff checks. Functional tests and builds run only on Actions Windows.
+## Baseline and evidence
 
-- 00 · f059627 enabled Windows CI. Run 49006743732 superseded and cancelled during compatibility checks. No overall pass.
-- 01 · 892d4d2 run 49007099618 job 150737203393 compiled net10.0 WinUI x64 successfully. Windows job 150737203128 succeeded, npm run platform:test 224 passed, 0 failed, typecheck and compatibility installer checks passed. Application configuration excludes live CLICK even with historical activation flags. Existing wallet paths and key migration remain open.
-- 02 · Horizontal rail, compatibility projection, per-section selection and unsigned staging packaging. Verify latest native and compatibility jobs, then address failures and implement focus centering and navigation. No native runtime evidence yet.
+|SHA|Change and result|
+|---|---|
+|6c76360|Remote minimal-glass-3.1 baseline, 183 ahead and zero behind main e20d12e. Launcher 1.0.4 pre-release, drafts launcher 1.0.5 and Android 0.4.1. Deployed source SHA unknown.|
+|f059627|Enabled existing Windows job. Run 49006743732 superseded and cancelled.|
+|892d4d2|WinUI catalog compilation and live CLICK lock. Windows 49007099618 passed 224 platform tests and compatibility checks.|
+|2927408|Horizontal rail, compatibility projection and unsigned ZIP. Windows 49007532874 passed 224 tests and catalog fixtures.|
+|596016b → 1fbfa64|Keys, discounts, wallet retirement, UZS, Android. Run 49008062529 failed the obsolete wallet assertion. Replacement checks HTTP 410 and retained paid and bonus ledger sums across two launches. Windows 49010187202 passed 227 tests. Android 49010187144 passed.|
+|e7c1edc|Search, product detail, Back, reduced motion and offline catalog. Windows 49011060224 passed.|
+|9e6da2f → abd5e37|Step-up and catalog.publish, scoped code histories. Run 49011501843 failed the old guard count. Replacement verifies both permissions and no edition mutation. Windows 49011759491 passed 227 tests. Android 49011759486 passed.|
+|188ade3|Owner measurement helper syntax and wrong-process rejection passed 49011674736. No performance samples yet.|
+|0e391b8|Staging Library, code redemption, motion and cache preferences. Windows 49012214963 passed 227 tests and native fixtures. Account tests use an injected HTTP transport.|
 
-Observed before deployment via Cloudflare account connector, staging deployment 1816fdc4-30e0-41ff-a45d-b7c319ea3f71, production 4bc433ec-1b71-49ec-837c-94eba7ad85c1. HTTPS GET https://sysone-launcher-staging.sysoneoff.workers.dev/api/v1/health returned 200 ready schema 1. No deployment, migration, backup, release, signing, PR or production changes. Manual gates W1–W9 pending. See DEPLOYMENT_RUNBOOK for blockers.
+Linux Node 24.22.3, npm 11.19.1, .NET 10.0.116. Local checks limited to configuration, source syntax, shell hash manifest and diff hygiene. Windows Actions runs npm run platform:test, npm run typecheck, PackageTests, compatibility conformance and installer checks plus native build and packaging. The installer still contains the compatibility host. No native installer or signed RC. No AGENTS.md found. Product-Publisher.cmd remains untouched. Raw worktree and index share d6408caae317ce5aab6a7bea9176262fa8161052 despite CRLF normalization status.
 
-- 02 · 2927408 run 49007532874 passed both jobs. 224 platform tests passed, zero failed. PackageTests passed guest catalog projection, malformed input and cancellation. Unsigned staging artifact 16630717677 outer SHA256 c7708d266e74dccbc300f8af99843757a511c8783c08b3904ce093ef0e5f6a39, retention seven days. Manual checks pending.
-- 06/07 · Additive project_one_codes.sql required before routes. keys.manage plus MFA, issue/revoke and single input for product and discount codes. Legacy transaction fixtures remain isolated in tests/platform/flows.test.mjs and d1.mjs. Historical ledger and receipt records retained. No migration applied. Next verify Windows codes.test.mjs and review remaining publisher, Android, finance and membership surfaces. Bundle, bulk, collection, price migration and stacking rules remain open.
+## Staging and release holds
 
-- 06 · 596016b Windows run 49008062529 native job passed, platform 224 passed and one failed. Obsolete migration test expected HTTP 200 for wallet. Replacement requires 410 and checks preserved nonzero paid and bonus ledger sums on second launch. Added explicit per-revision integer UZS metadata without converting legacy values. Android profile and product flow now use the same redemption API. No merchant checkout.
+- Read-only account inventory showed staging deployment 1816fdc4-30e0-41ff-a45d-b7c319ea3f71 and production 4bc433ec-1b71-49ec-837c-94eba7ad85c1. HTTPS GET https://sysone-launcher-staging.sysoneoff.workers.dev/api/v1/health returned 200 ready schema 1. D1 and KV are separate. Ignored staging config prepared. Wrangler returned 10000 on deployment list and D1 info. No backup, restore drill or migration yet.
+- Staging me reported mail=false, password=false, Google and Epic only. Existing desktop OAuth requires sysone.top. Keep staging isolated. Live Library verification requires an isolated provider and migrated staging API.
+- Before deploying, complete DEPLOYMENT_RUNBOOK.md including project_one_codes.sql, restore and liability reconciliation. No ledger deletion. Review remaining historical membership and pricing paths, code bundles, offers and outstanding admin grants. Contract tests do not replace real acceptance.
 
-- 01/06/09 · 1fbfa64 Windows 49010187202 passed with 227 platform tests and zero failures, including archived ledger and code race coverage. Android 49010187144 build and lint passed. No device evidence.
-- 02/03 · e7c1edc native job 150750178799 compiled and packaged search, Back, focus, reduced-motion fade and a seven-day, 4 MiB display-only staging cache. No offline launch rights. Windows run 49011060224 passed. Unsigned preview artifact 16632436884 outer SHA256 7582bb1a10ea22cad98eb1a25020defc22823215baf67f8431e0e495d6cc9b79.
-- 11 · Isolated staging config prepared locally. Connector confirmed no overlap in deployed KV or D1 IDs. Wrangler D1 info returned 10000. Staging backup, migration, deployment and acceptance remain blocked.
+## Latest native evidence
 
-- 01/07 · 9e6da2f adds catalog.publish plus MFA on live and hidden transitions. GET owner/codes and redeem/history expose authorized summaries only. Windows 49011501843 failed an outdated single-guard assertion. abd5e37 now checks both guard statements and rejects any edition mutation. Windows 49011759491 and Android 49011759486 passed.
-- 10 · 188ade3 Windows acceptance tools run 49011674736 passed syntax and non-SysOne PID rejection. Real measurements remain pending.
-- 02 · Staging /api/v1/me advertised password=false, mail=false, Google and Epic only. Desktop OAuth pins sysone.top. Never bridge staging sessions to production. Native password/email and Library require isolated sign-in provisioning and the updated staging API. Windows account fixtures use an injected HTTP handler, never real credentials.
-- 02/10 · 0e391b8 Windows 49012214963 passed, including 227 platform tests, in-memory staging account fixtures, cache checks, compatibility host and native packaging. Added nullable context to shared source for the linked fixture project. Real devices and production credentials were not used.
+Executable source e038e697810351545f28eb3f73e95e8b2f642926. [Windows native job](https://github.com/sysoneoff/sysone-platform/actions/runs/49012708449/job/150755551772) passed the extracted ZIP smoke test at 18:55:27 UTC. Search input and clearing, Library and Refresh availability, Settings open/cancel and clean exit were observed via Windows UI Automation. [Download the unsigned staging preview](https://github.com/sysoneoff/sysone-platform/actions/runs/49012708449/artifacts/16633441677) within its seven-day retention period. GitHub artifact SHA256 is 9502eca0c5b727f8630b4d46f1a4263a41114c53a0861f7df22326941bc33d3e. The inner ZIP has its own SHA256SUMS file. Android build and lint passed in 49012708477.
+
+The next Windows run covers native Store navigation, access and price filtering, explicit free claims and Library handoff. Preserve existing installation paths until native package, runtime and update gates are ready.

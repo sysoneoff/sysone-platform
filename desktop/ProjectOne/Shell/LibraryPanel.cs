@@ -67,7 +67,7 @@ internal sealed class LibraryPanel(Account account, FrameworkElement root, Cance
         return true;
     }
 
-    public async Task Open()
+    public async Task Open(Product? claim = null)
     {
         var signingOut = false;
         try
@@ -79,6 +79,16 @@ internal sealed class LibraryPanel(Account account, FrameworkElement root, Cance
                 identity = await account.Me(token);
             }
             if (identity.Profile == null) throw new JsonException();
+            if (claim != null)
+            {
+                var existing = await account.Library(token);
+                if (!existing.Any(p => p.Product == claim.ProductId))
+                {
+                    if (await Prompt(claim.Name, Message("Add this free product to your staging library?"),
+                        "Add to Library") != ContentDialogResult.Primary) return;
+                    await account.ClaimFree(claim, token);
+                }
+            }
             while (!token.IsCancellationRequested)
             {
                 var items = await account.Library(token);

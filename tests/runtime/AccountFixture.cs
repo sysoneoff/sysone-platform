@@ -23,6 +23,8 @@ internal sealed class AccountFixture : HttpMessageHandler
             ("GET", "/api/v1/me") => """{"profile":null,"mail":false,"password":true}""",
             ("POST", "/api/v1/auth/login") when body.Contains("user@example.invalid") => Login(),
             ("GET", "/api/v1/library") when signedIn => """{"items":[{"product":"one","name":"One","runtime":null}]}""",
+            ("POST", "/api/v1/purchases") when signedIn && body.Contains("free-item") =>
+                """{"product":"free-item","revision":1,"price":0}""",
             ("POST", "/api/v1/redeem") when signedIn && body.Contains("test-code") =>
                 """{"effect":"discount","product":"one","kind":"percent","value":12}""",
             ("POST", "/api/v1/auth/logout") when signedIn => Logout(),
@@ -49,6 +51,14 @@ internal sealed class AccountFixture : HttpMessageHandler
         await api.SignIn("user@example.invalid", "fixture-only", default);
         var items = await api.Library(default);
         if (items.Length != 1 || items[0].Name != "One") throw new Exception("Library projection failed");
+        var product = new Product("free-item", "Free", "GAME", "", "Browser", 1, true);
+        await api.ClaimFree(product, default);
+        try
+        {
+            await api.ClaimFree(product with { Free = false }, default);
+            throw new Exception("Paid claim accepted");
+        }
+        catch (ArgumentException) { }
         var offer = await api.Redeem("test-code", default);
         if (offer.Effect != "discount" || offer.Value != 12) throw new Exception("Unexpected discount result");
         await api.SignOut(default);

@@ -14,6 +14,7 @@ internal sealed record Profile(string Name);
 internal sealed record Identity(Profile? Profile, bool Mail, bool Password);
 internal sealed record OwnedProduct(string Product, string Name, string? Runtime);
 internal sealed record LibraryResponse(OwnedProduct[] Items);
+internal sealed record Receipt(string Product, int Revision, long? Price);
 internal sealed record Redemption(string Effect, string Product, string Kind, long? Value);
 
 internal sealed class Account : IDisposable
@@ -70,6 +71,17 @@ internal sealed class Account : IDisposable
 
     public async Task Verify(string code, CancellationToken token) =>
         _ = await Request<object>("auth/verify", new { code }, token).ConfigureAwait(false);
+
+    public async Task ClaimFree(Product product, CancellationToken token)
+    {
+        if (product.Free != true || product.Revision <= 0) throw new ArgumentException("Free revision required.");
+        var receipt = await Request<Receipt>("purchases", new
+        {
+            product = product.ProductId, revision = product.Revision, key = Guid.NewGuid().ToString("N")
+        }, token).ConfigureAwait(false);
+        if (receipt.Product != product.ProductId || receipt.Revision != product.Revision || receipt.Price != 0)
+            throw new JsonException();
+    }
 
     public Task<Redemption> Redeem(string code, CancellationToken token) =>
         Request<Redemption>("redeem", new { code }, token);

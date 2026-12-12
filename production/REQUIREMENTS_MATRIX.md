@@ -5,8 +5,8 @@ IDs reference the full numbered master sections including all subfeatures and re
 |ID / phase|Target|Priority|State|Scope and code|Gate / blocker|Next|
 |---|---|---|---|---|---|---|
 |00–01 / 00|*|P0|IN_PROGRESS|Identity, baseline, branch, infrastructure, production/|W9 / deployed SHA unknown|Map Worker versions to source|
-|02 / 01|W|P0|IN_PROGRESS|WinUI, typed catalog, state migration, desktop/ProjectOne/Shell|W1–2 / Windows hardware|Prove build then migrate host|
-|03 / 02|W B|P0–1|IN_PROGRESS|Boot, rail, hubs, Store, Library, profile, power, Spaces, command center, all original features, Shell and public/project-one/platform|W2–3 / —|Verify navigation and provision staging auth|
+|02 / 01|W|P0|IN_PROGRESS|WinUI, typed catalog, state migration, desktop/ProjectOne/Shell|W1–2 / Windows hardware|Migrate audited services after WinUI smoke pass|
+|03 / 02|W B|P0–1|IN_PROGRESS|Boot, rail, hubs, Store, Library, profile, power, Spaces, command center, all original features, Shell and public/project-one/platform|W2–3 / —|Check Store actions and provision staging auth|
 |04 / 03|W B|P0|IN_PROGRESS|Composition, reversible motion and fallbacks, Shell|W3–4 / —|Implement source geometry|
 |05 / 03|W|P0–1|NOT_STARTED|Original cues, music, buses, device changes, Shell|W3 / —|Add bounded mixer|
 |06 / 03|W|P0|NOT_STARTED|SAPE, frame pacing, caches, Freeze Guard, Shell|W4 / real device|Add timing probes|
@@ -16,7 +16,7 @@ IDs reference the full numbered master sections including all subfeatures and re
 |10 / 04|W B|P0|NOT_STARTED|Queue, patch, storage, offline, signed update, DownloadQueue.cs Packages.cs LauncherUpdate.cs|W1 W5 / release signing unverified|Test recovery and secure floor|
 |11a / 01+06|*|P0|IN_PROGRESS|AEGIS, MFA, RBAC, device, DRM, IPC, security center and recovery, tools/platform/common.mjs|W7 W9 / —|Check release and storage permission edges|
 |11b / 09|W B|P1|BLOCKED|Per-title EOS/EAC, moderation, sdk/godot|W8 / provisioning unverified|Document integration and fixtures|
-|12a / 06|*|P0|IN_PROGRESS|Product Key, discount, free grants, UZS and wallet retirement, commerce.mjs|W7 / —|Verify codes.mjs and finish client migration|
+|12a / 06|*|P0|IN_PROGRESS|Product Key, discount, free grants, UZS and wallet retirement, commerce.mjs|W7 / —|Add bundles, bulk controls and reservation settlement|
 |12b / 08|B|P0–1|IN_PROGRESS|CLICK first, reserve providers, orders, journal, Telegram, service.mjs billing.mjs|W9 / live DISABLED|Validate isolated callbacks and bot authorization|
 |13 / 07|B|P0–1|IN_PROGRESS|All Owner Center groups, permissions, releases, experience, finance and operations, owner.mjs|W7 / —|Enforce action scopes and step-up|
 |14a / 03|W|P0–1|IN_PROGRESS|Input, device, accessibility, persistent settings, Shell|W3 / —|Verify motion and cache persistence|

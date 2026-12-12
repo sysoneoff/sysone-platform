@@ -39,7 +39,9 @@ internal sealed class Home
     private bool libraryOpen;
     private readonly Button settings = new() { Content = "Settings", IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom };
     private readonly CancellationTokenSource lifetime = new();
-    private readonly ComboBox section = new() { ItemsSource = new[] { "Gaming", "Programming" }, SelectedIndex = 0, Header = "Section" };
+    private readonly ComboBox section = new() { ItemsSource = new[] { "Gaming", "Programming", "Store" }, SelectedIndex = 0, Header = "Section" };
+    private readonly ComboBox access = new() { Header = "Access", ItemsSource = new[] { "All", "Free", "Product Key" }, SelectedIndex = 0 };
+    private readonly ComboBox order = new() { Header = "Order", ItemsSource = new[] { "Name", "Price ↑", "Price ↓" }, SelectedIndex = 0 };
     private readonly Button reload = new() { Content = "Refresh", VerticalAlignment = VerticalAlignment.Bottom };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBox search = new() { PlaceholderText = "Search", MaxLength = 120, Width = 184, VerticalAlignment = VerticalAlignment.Bottom };
@@ -73,23 +75,33 @@ internal sealed class Home
         controls.Children.Add(reload);
         var library = new Button { Content = "Library", VerticalAlignment = VerticalAlignment.Bottom };
         var panel = new LibraryPanel(account, View, lifetime.Token);
-        library.Click += async (_, _) =>
+        var action = new Button();
+        async System.Threading.Tasks.Task OpenLibrary(Product? claim = null)
         {
+            if (libraryOpen) return;
+            action.IsEnabled = false;
             libraryOpen = true;
             library.IsEnabled = settings.IsEnabled = false;
             library.Content = "Loading…";
-            try { await panel.Open(); }
+            try { await panel.Open(claim); }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
             finally
             {
                 libraryOpen = false;
                 if (!lifetime.IsCancellationRequested)
                 {
+                    action.IsEnabled = true;
                     library.Content = "Library";
                     library.IsEnabled = true;
                     settings.IsEnabled = reload.IsEnabled;
                 }
             }
+        }
+        library.Click += async (_, _) => await OpenLibrary();
+        action.Click += async (_, _) =>
+        {
+            if (action.Tag is Product product && cachedAt == null && !unavailable)
+                await OpenLibrary(product.Free == true ? product : null);
         };
         controls.Children.Add(library);
         controls.Children.Add(settings);
@@ -103,6 +115,12 @@ internal sealed class Home
         hub.Children.Add(back);
         hub.Children.Add(title);
         hub.Children.Add(description);
+        hub.Children.Add(action);
+        var filters = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Visibility = Visibility.Collapsed };
+        filters.Children.Add(access);
+        filters.Children.Add(order);
+        access.SelectionChanged += (_, _) => ShowSection();
+        order.SelectionChanged += (_, _) => ShowSection();
         var page = new ScrollViewer { Content = hub, Visibility = Visibility.Collapsed };
         View.Children.Add(home);
         View.Children.Add(page);
@@ -135,17 +153,21 @@ internal sealed class Home
         products.IsItemClickEnabled = true;
         products.ItemClick += (_, e) =>
         {
-            if (e.ClickedItem is not Product current) return;
+            if (libraryOpen || e.ClickedItem is not Product current) return;
             products.SelectedItem = current;
             title.Text = current.Name;
-            description.Text = current.Compatibility + Environment.NewLine + Environment.NewLine + current.About;
+            action.Visibility = current.Free.HasValue && current.Revision > 0 && cachedAt == null && !unavailable
+                ? Visibility.Visible : Visibility.Collapsed;
+            action.Tag = current;
+            action.Content = current.Free == true ? "Get free" : "Open Library to redeem a code";
+            description.Text = current.Compatibility + " · " + current.Access + Environment.NewLine + Environment.NewLine + current.About;
             home.Visibility = Visibility.Collapsed;
             page.Visibility = Visibility.Visible;
             transition.Reveal(page, preferences.Motion);
             page.ChangeView(null, 0, null, true);
             back.Focus(FocusState.Keyboard);
         };
-        foreach (var element in new FrameworkElement[] { controls, status, products, details })
+        foreach (var element in new FrameworkElement[] { controls, filters, status, products, details })
         {
             Grid.SetRow(element, home.RowDefinitions.Count);
             home.RowDefinitions.Add(new RowDefinition { Height = element == products ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
@@ -159,7 +181,13 @@ internal sealed class Home
         ScrollViewer.SetVerticalScrollMode(products, ScrollMode.Disabled);
         ScrollViewer.SetVerticalScrollBarVisibility(products, ScrollBarVisibility.Disabled);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(products, "Catalog");
-        section.SelectionChanged += (_, _) => ShowSection();
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(section, "Catalog section");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(access, "Store access");
+        section.SelectionChanged += (_, _) =>
+        {
+            filters.Visibility = section.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
+            ShowSection();
+        };
         products.SelectionChanged += (_, _) =>
         {
             if (products.SelectedItem is not Product current)
@@ -167,8 +195,8 @@ internal sealed class Home
                 details.Text = "";
                 return;
             }
-            if (search.Text.Length == 0) selection[current.Kind] = current.ProductId;
-            details.Text = current.Name + Environment.NewLine + current.About;
+            if (search.Text.Length == 0) selection[section.SelectedIndex == 2 ? "STORE" : current.Kind] = current.ProductId;
+            details.Text = current.Name + " · " + current.Access + Environment.NewLine + current.About;
             products.ScrollIntoView(current);
             CenterSelection();
         };
@@ -195,10 +223,9 @@ internal sealed class Home
     private void ShowSection()
     {
         if (items is null) return;
-        var kind = section.SelectedIndex == 0 ? "GAME" : "SOFTWARE";
+        var kind = section.SelectedIndex == 2 ? "STORE" : section.SelectedIndex == 0 ? "GAME" : "SOFTWARE";
         var query = search.Text.Trim();
-        var visible = items.Where(p => p.Kind == kind &&
-            p.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)).ToArray();
+        var visible = Catalog.Filter(items, section.SelectedIndex, query, access.SelectedIndex, order.SelectedIndex);
         selection.TryGetValue(kind, out var previous);
         products.ItemsSource = visible;
         status.Text = cachedAt is DateTimeOffset saved
