@@ -1,6 +1,10 @@
 using System;
+using System.Diagnostics;
+using System.Numerics;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Hosting;
+using Windows.Foundation;
 using Windows.UI.ViewManagement;
 
 namespace SysOne.ProjectOne;
@@ -10,6 +14,141 @@ internal enum MotionMode { Off, Performance, Balanced, Max }
 internal sealed class Transition
 {
     private readonly UISettings settings = new();
+    private readonly DispatcherTimer timer = new();
+    private RectangleClip? clip;
+    private Visual? pageVisual;
+    private Visual? bodyVisual;
+    private Visual? homeVisual;
+    private Rect origin;
+    private float width, height, progress, from, destination;
+    private long started;
+    private TimeSpan duration;
+    private Action? completed;
+    private bool geometric;
+
+    public Transition() => timer.Tick += (_, _) => Finish();
+    public bool IsRunning => timer.IsEnabled;
+
+    private float CurrentProgress()
+    {
+        if (!timer.IsEnabled || duration.TotalMilliseconds <= 0) return progress;
+        var fraction = Math.Clamp(Stopwatch.GetElapsedTime(started).TotalMilliseconds / duration.TotalMilliseconds, 0, 1);
+        return from + (destination - from) * (float)fraction;
+    }
+
+    private static void Animate(CompositionObject target, string property, float start, float end, TimeSpan length)
+    {
+        var animation = target.Compositor.CreateScalarKeyFrameAnimation();
+        animation.InsertKeyFrame(0, start);
+        animation.InsertKeyFrame(1, end);
+        animation.Duration = length;
+        target.StartAnimation(property, animation);
+    }
+
+    private static void Animate(CompositionObject target, string property, Vector2 start, Vector2 end, TimeSpan length)
+    {
+        var animation = target.Compositor.CreateVector2KeyFrameAnimation();
+        animation.InsertKeyFrame(0, start);
+        animation.InsertKeyFrame(1, end);
+        animation.Duration = length;
+        target.StartAnimation(property, animation);
+    }
+
+    private void StopAnimations()
+    {
+        timer.Stop();
+        if (clip != null)
+            foreach (var name in new[] { "Left", "Top", "Right", "Bottom", "TopLeftRadius", "TopRightRadius", "BottomLeftRadius", "BottomRightRadius" })
+                clip.StopAnimation(name);
+        pageVisual?.StopAnimation("Opacity");
+        bodyVisual?.StopAnimation("Opacity");
+        homeVisual?.StopAnimation("Opacity");
+    }
+
+    private void Place(float value)
+    {
+        if (pageVisual == null || bodyVisual == null || homeVisual == null) return;
+        progress = Math.Clamp(value, 0, 1);
+        homeVisual.Opacity = 1 - 0.16f * progress;
+        bodyVisual.Opacity = geometric ? 0.1f + 0.9f * progress : 1;
+        pageVisual.Opacity = geometric ? 1 : progress;
+        if (!geometric || clip == null) return;
+        var remaining = 1 - progress;
+        clip.Left = (float)origin.X * remaining;
+        clip.Top = (float)origin.Y * remaining;
+        clip.Right = Math.Max(0, width - (float)origin.Right) * remaining;
+        clip.Bottom = Math.Max(0, height - (float)origin.Bottom) * remaining;
+        var radius = new Vector2(14 * remaining);
+        clip.TopLeftRadius = clip.TopRightRadius = clip.BottomLeftRadius = clip.BottomRightRadius = radius;
+    }
+
+    public void Page(FrameworkElement page, FrameworkElement body, FrameworkElement home, FrameworkElement viewport,
+        Rect? source, bool opening, MotionMode mode, Action onComplete)
+    {
+        var current = CurrentProgress();
+        StopAnimations();
+        completed = onComplete;
+        pageVisual = ElementCompositionPreview.GetElementVisual(page);
+        bodyVisual = ElementCompositionPreview.GetElementVisual(body);
+        homeVisual = ElementCompositionPreview.GetElementVisual(home);
+        width = (float)viewport.ActualWidth;
+        height = (float)viewport.ActualHeight;
+        geometric = mode == MotionMode.Max && settings.AnimationsEnabled && source is Rect r &&
+            r.Width > 0 && r.Height > 0 && width > 0 && height > 0;
+        if (geometric)
+        {
+            origin = source!.Value;
+            clip ??= pageVisual.Compositor.CreateRectangleClip();
+            pageVisual.Clip = clip;
+        }
+        else
+        {
+            pageVisual.Clip = null;
+            clip = null;
+        }
+        Place(current);
+        from = progress;
+        destination = opening ? 1 : 0;
+        var full = mode switch
+        {
+            MotionMode.Off => 0,
+            MotionMode.Performance => 90,
+            MotionMode.Balanced => 180,
+            _ => opening ? 420 : 360
+        };
+        if (!settings.AnimationsEnabled) full = 0;
+        duration = TimeSpan.FromMilliseconds(full * Math.Abs(destination - from));
+        if (duration.TotalMilliseconds < 1) { Finish(); return; }
+        started = Stopwatch.GetTimestamp();
+        if (geometric && clip != null)
+        {
+            var target = destination;
+            Animate(clip, "Left", clip.Left, (float)origin.X * (1 - target), duration);
+            Animate(clip, "Top", clip.Top, (float)origin.Y * (1 - target), duration);
+            Animate(clip, "Right", clip.Right, Math.Max(0, width - (float)origin.Right) * (1 - target), duration);
+            Animate(clip, "Bottom", clip.Bottom, Math.Max(0, height - (float)origin.Bottom) * (1 - target), duration);
+            var corner = new Vector2(14 * (1 - target));
+            foreach (var name in new[] { "TopLeftRadius", "TopRightRadius", "BottomLeftRadius", "BottomRightRadius" })
+                Animate(clip, name, new Vector2(14 * (1 - from)), corner, duration);
+            Animate(bodyVisual, "Opacity", bodyVisual.Opacity, 0.1f + 0.9f * target, duration);
+        }
+        else Animate(pageVisual, "Opacity", pageVisual.Opacity, destination, duration);
+        Animate(homeVisual, "Opacity", homeVisual.Opacity, 1 - 0.16f * destination, duration);
+        timer.Interval = duration;
+        timer.Start();
+    }
+
+    public void Finish()
+    {
+        if (completed == null) return;
+        var action = completed;
+        completed = null;
+        StopAnimations();
+        Place(destination);
+        if (pageVisual != null) pageVisual.Clip = null;
+        clip = null;
+        action();
+    }
 
     // Composition changes opacity without scaling text or blocking navigation.
     public void Reveal(FrameworkElement surface, MotionMode mode)
@@ -23,5 +162,27 @@ internal sealed class Transition
         fade.InsertKeyFrame(1, 1);
         fade.Duration = TimeSpan.FromMilliseconds(mode == MotionMode.Performance ? 90 : 160);
         visual.StartAnimation("Opacity", fade);
+    }
+
+    public void Focus(FrameworkElement surface, bool selected, MotionMode mode)
+    {
+        var visual = ElementCompositionPreview.GetElementVisual(surface);
+        visual.StopAnimation("Scale");
+        visual.CenterPoint = new Vector3((float)surface.ActualWidth / 2, (float)surface.ActualHeight / 2, 0);
+        var start = visual.Scale;
+        var target = selected && mode != MotionMode.Off && settings.AnimationsEnabled
+            ? mode == MotionMode.Max ? 1.08f : mode == MotionMode.Balanced ? 1.05f : 1.03f : 1f;
+        visual.Scale = new Vector3(target, target, 1);
+        if (mode == MotionMode.Off || !settings.AnimationsEnabled) return;
+        var scale = visual.Compositor.CreateVector3KeyFrameAnimation();
+        scale.InsertKeyFrame(0, start);
+        scale.InsertKeyFrame(1, new Vector3(target, target, 1));
+        scale.Duration = TimeSpan.FromMilliseconds(mode switch
+        {
+            MotionMode.Performance => 90,
+            MotionMode.Balanced => 160,
+            _ => 220
+        });
+        visual.StartAnimation("Scale", scale);
     }
 }

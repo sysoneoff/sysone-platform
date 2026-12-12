@@ -11,11 +11,22 @@
                 <ItemsStackPanel Orientation="Horizontal"/>
             </ItemsPanelTemplate>
             <DataTemplate x:Key="ProductTile">
-                <StackPanel Width="180" Padding="12" Spacing="8">
-                    <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold"
-                               TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="{Binding Compatibility}" Opacity="0.85"/>
-                </StackPanel>
+                <Border Width="178" Height="194" Padding="16" CornerRadius="14"
+                        Background="#17283C" BorderBrush="#456078" BorderThickness="1">
+                    <Grid RowSpacing="12">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="{Binding Kind}" FontSize="11" Opacity="0.8"/>
+                        <TextBlock Grid.Row="1" Text="{Binding Name}" FontSize="20" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="3"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Grid.Row="2" Text="{Binding Compatibility}" FontSize="12"
+                                   TextTrimming="CharacterEllipsis" Opacity="0.85"/>
+                    </Grid>
+                </Border>
             </DataTemplate>
         </ResourceDictionary>
     </Application.Resources>

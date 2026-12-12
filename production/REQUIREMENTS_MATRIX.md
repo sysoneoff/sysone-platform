@@ -6,8 +6,8 @@ IDs reference the full numbered master sections including all subfeatures and re
 |---|---|---|---|---|---|---|
 |00–01 / 00|*|P0|IN_PROGRESS|Identity, baseline, branch, infrastructure, production/|W9 / deployed SHA unknown|Map Worker versions to source|
 |02 / 01|W|P0|IN_PROGRESS|WinUI, typed catalog, state migration, desktop/ProjectOne/Shell|W1–2 / Windows hardware|Migrate audited services after WinUI smoke pass|
-|03 / 02|W B|P0–1|IN_PROGRESS|Boot, rail, hubs, Store, Library, profile, power, Spaces, command center, all original features, Shell and public/project-one/platform; approved boot GIF candidate|W2–3 / —|Build and verify native boot, then expand Home and navigation|
-|04 / 03|W B|P0|IN_PROGRESS|Composition, reversible motion and fallbacks, Shell; Max setting enabled in native candidate|W3–4 / —|Implement source geometry and reverse mid-flight|
+|03 / 02|W B|P0–1|IN_PROGRESS|Boot, rail, hubs, Store, Library, profile, power, Spaces, command center, all original features, Shell and public/project-one/platform; approved boot and Home candidate|W2–3 / Windows visuals|Verify Home, focus, Back and empty states|
+|04 / 03|W B|P0|IN_PROGRESS|Composition, reversible motion and fallbacks, Shell; Max persisted, rounded clip candidate|W3–4 / Windows visuals|Verify reverse, resize, reduced motion and source removal|
 |05 / 03|W|P0–1|NOT_STARTED|Original cues, music, buses, device changes, Shell|W3 / —|Add bounded mixer|
 |06 / 03|W|P0|IN_PROGRESS|SAPE, frame pacing, caches, Freeze Guard, Shell; measured catalog request duration only|W4 / real device|Measure startup, frame pacing and resource modes|
 |07 / 05|W|P0–1|NOT_STARTED|SIRE, streamer, OBS, privacy, restore, DesktopCore.cs|W6 / —|Scope policies to owned work|

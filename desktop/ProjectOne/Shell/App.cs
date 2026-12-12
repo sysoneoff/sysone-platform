@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using System;
 using System.Diagnostics;
 using System.Linq;
@@ -42,14 +43,19 @@ internal sealed class Home
     private bool preferencesLoaded;
     private bool libraryOpen;
     private readonly Button settings = new() { Content = "Settings", IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom };
+    private Border? headerSurface;
     private readonly CancellationTokenSource lifetime = new();
     private readonly ComboBox section = new() { ItemsSource = new[] { "Gaming", "Programming", "Store" }, SelectedIndex = 0, Header = "Section" };
     private readonly ComboBox access = new() { Header = "Access", ItemsSource = new[] { "All", "Free", "Product Key" }, SelectedIndex = 0 };
     private readonly ComboBox order = new() { Header = "Order", ItemsSource = new[] { "Name", "Price ↑", "Price ↓" }, SelectedIndex = 0 };
     private readonly Button reload = new() { Content = "Refresh", VerticalAlignment = VerticalAlignment.Bottom };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock heroKicker = new() { Text = "SYSONE · GAMING", FontSize = 13, Opacity = 0.75 };
+    private readonly TextBlock heroHeading = new() { Text = "Welcome to SysOne", FontSize = 42,
+        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBox search = new() { PlaceholderText = "Search", MaxLength = 120, Width = 184, VerticalAlignment = VerticalAlignment.Bottom };
     private readonly Button back = new() { Content = "← Back" };
+    private readonly Button homeButton = new() { Content = new SymbolIcon(Symbol.Home) };
     private readonly TextBlock title = new() { FontSize = 28, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock description = new() { TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel hub = new() { Spacing = 20, Padding = new Thickness(32) };
@@ -61,10 +67,14 @@ internal sealed class Home
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "SysOne", "ProjectOne", "Cache"));
     private readonly ListView products = new() { SelectionMode = ListViewSelectionMode.Single };
-    private readonly TextBlock details = new() { TextWrapping = TextWrapping.Wrap, MaxLines = 4, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock details = new() { Text = "Gaming and Programming in one place.", TextWrapping = TextWrapping.Wrap,
+        MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis, Opacity = 0.84 };
     private Product[]? items;
+    private ListViewItem? highlightedTile;
+    private Windows.Foundation.Rect? detailOrigin;
     private readonly System.Collections.Generic.Dictionary<string, string> selection = new();
-    public Grid View { get; } = new();
+    public Grid View { get; } = new() { RequestedTheme = ElementTheme.Dark,
+        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 8, 14, 24)) };
 
     public Home(Catalog catalog, Account account, Action exit)
     {
@@ -76,6 +86,8 @@ internal sealed class Home
             Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///brand.png")),
             Width = 48, Height = 48
         });
+        controls.Children.Add(new TextBlock { Text = "SYSONE", FontSize = 18,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         controls.Children.Add(section);
         controls.Children.Add(search);
         controls.Children.Add(reload);
@@ -181,13 +193,13 @@ internal sealed class Home
         };
         controls.Children.Add(center);
         settings.Click += (_, _) => EditSettings();
-        View.SizeChanged += (_, e) =>
-        {
-            controls.Orientation = e.NewSize.Width < 780 ? Orientation.Vertical : Orientation.Horizontal;
-        };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Search this section");
         search.TextChanged += (_, _) => ShowSection();
-        hub.Children.Add(back);
+        var detailNavigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        detailNavigation.Children.Add(back);
+        detailNavigation.Children.Add(homeButton);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(homeButton, "Home");
+        hub.Children.Add(detailNavigation);
         hub.Children.Add(title);
         hub.Children.Add(description);
         hub.Children.Add(action);
@@ -196,28 +208,46 @@ internal sealed class Home
         filters.Children.Add(order);
         access.SelectionChanged += (_, _) => ShowSection();
         order.SelectionChanged += (_, _) => ShowSection();
-        var page = new ScrollViewer { Content = hub, Visibility = Visibility.Collapsed };
+        var page = new ScrollViewer { Content = hub, Visibility = Visibility.Collapsed,
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 13, 25, 41)) };
         View.Children.Add(home);
         View.Children.Add(page);
         View.Children.Add(boot);
+        View.SizeChanged += (_, _) =>
+        {
+            if (transition.IsRunning) transition.Finish();
+            detailOrigin = null;
+        };
         void ReturnHome()
         {
-            page.Visibility = Visibility.Collapsed;
+            if (page.Visibility != Visibility.Visible) return;
             home.Visibility = Visibility.Visible;
-            transition.Reveal(home, preferences.Motion);
-            if (products.SelectedItem is Product current)
+            var source = action.Tag is Product shown &&
+                items?.Any(p => p.ProductId == shown.ProductId && p.Revision == shown.Revision) == true
+                    ? detailOrigin : null;
+            transition.Page(page, hub, home, View, source, false, preferences.Motion, () =>
             {
-                products.ScrollIntoView(current);
-                products.DispatcherQueue.TryEnqueue(() =>
+                page.Visibility = Visibility.Collapsed;
+                if (products.SelectedItem is Product current)
                 {
-                    if (home.Visibility != Visibility.Visible || lifetime.IsCancellationRequested) return;
-                    if (products.ContainerFromItem(current) is ListViewItem tile) tile.Focus(FocusState.Keyboard);
-                    else products.Focus(FocusState.Keyboard);
-                });
-            }
-            else search.Focus(FocusState.Keyboard);
+                    products.ScrollIntoView(current);
+                    products.DispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (home.Visibility != Visibility.Visible || lifetime.IsCancellationRequested) return;
+                        if (products.ContainerFromItem(current) is ListViewItem tile) tile.Focus(FocusState.Keyboard);
+                        else products.Focus(FocusState.Keyboard);
+                    });
+                }
+                else search.Focus(FocusState.Keyboard);
+            });
         }
         back.Click += (_, _) => ReturnHome();
+        homeButton.Click += (_, _) =>
+        {
+            search.Text = "";
+            section.SelectedIndex = 0;
+            ReturnHome();
+        };
         var keyboardBack = new KeyboardAccelerator
         {
             Key = Windows.System.VirtualKey.Left,
@@ -252,21 +282,36 @@ internal sealed class Home
             action.Tag = current;
             action.Content = current.Free == true ? "Get free" : "Open Library to redeem a code";
             description.Text = current.Compatibility + " · " + current.Access + Environment.NewLine + Environment.NewLine + current.About;
-            home.Visibility = Visibility.Collapsed;
+            var tile = products.ContainerFromItem(current) as FrameworkElement;
+            detailOrigin = tile is { ActualWidth: > 0, ActualHeight: > 0 }
+                ? tile.TransformToVisual(View).TransformBounds(new Windows.Foundation.Rect(0, 0, tile.ActualWidth, tile.ActualHeight))
+                : null;
             page.Visibility = Visibility.Visible;
-            transition.Reveal(page, preferences.Motion);
             page.ChangeView(null, 0, null, true);
+            transition.Page(page, hub, home, View, detailOrigin, true, preferences.Motion,
+                () => home.Visibility = Visibility.Collapsed);
             back.Focus(FocusState.Keyboard);
         };
-        foreach (var element in new FrameworkElement[] { controls, filters, status, products, details })
+        var headerScroll = new ScrollViewer { Content = controls, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Enabled,
+            VerticalScrollMode = ScrollMode.Disabled };
+        var header = new Border { Child = headerScroll, Padding = new Thickness(12), CornerRadius = new CornerRadius(12),
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 33, 50)) };
+        headerSurface = header;
+        var hero = new StackPanel { Spacing = 14, VerticalAlignment = VerticalAlignment.Center };
+        hero.Children.Add(heroKicker);
+        hero.Children.Add(heroHeading);
+        hero.Children.Add(details);
+        foreach (var element in new FrameworkElement[] { header, filters, hero, products, status })
         {
             Grid.SetRow(element, home.RowDefinitions.Count);
-            home.RowDefinitions.Add(new RowDefinition { Height = element == products ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+            home.RowDefinitions.Add(new RowDefinition { Height = element == hero ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
             home.Children.Add(element);
         }
         products.ItemsPanel = (ItemsPanelTemplate)Application.Current.Resources["RailPanel"];
         products.ItemTemplate = (DataTemplate)Application.Current.Resources["ProductTile"];
-        products.VerticalAlignment = VerticalAlignment.Center;
+        products.Height = 230;
+        products.VerticalAlignment = VerticalAlignment.Bottom;
         ScrollViewer.SetHorizontalScrollMode(products, ScrollMode.Enabled);
         ScrollViewer.SetHorizontalScrollBarVisibility(products, ScrollBarVisibility.Auto);
         ScrollViewer.SetVerticalScrollMode(products, ScrollMode.Disabled);
@@ -283,13 +328,28 @@ internal sealed class Home
         {
             if (products.SelectedItem is not Product current)
             {
-                details.Text = "";
+                if (highlightedTile != null) transition.Focus(highlightedTile, false, preferences.Motion);
+                highlightedTile = null;
+                heroKicker.Text = "SYSONE · " + (section.SelectedIndex == 1 ? "PROGRAMMING" : section.SelectedIndex == 2 ? "STORE" : "GAMING");
+                heroHeading.Text = section.SelectedIndex == 2 ? "Store" : section.SelectedIndex == 1 ? "Programming" : "Gaming";
+                details.Text = "No published products in this section.";
                 return;
             }
             if (search.Text.Length == 0) selection[section.SelectedIndex == 2 ? "STORE" : current.Kind] = current.ProductId;
-            details.Text = current.Name + " · " + current.Access + Environment.NewLine + current.About;
+            heroKicker.Text = "SYSONE · " + (section.SelectedIndex == 2 ? "STORE" : current.Kind == "GAME" ? "GAMING" : "PROGRAMMING");
+            heroHeading.Text = current.Name;
+            details.Text = current.Compatibility + " · " + current.Access + Environment.NewLine + current.About;
             products.ScrollIntoView(current);
             CenterSelection();
+            products.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (lifetime.IsCancellationRequested || products.SelectedItem != current) return;
+                var tile = products.ContainerFromItem(current) as ListViewItem;
+                if (highlightedTile != null && highlightedTile != tile)
+                    transition.Focus(highlightedTile, false, preferences.Motion);
+                highlightedTile = tile;
+                if (tile != null) transition.Focus(tile, true, preferences.Motion);
+            });
         };
         products.SizeChanged += (_, _) => CenterSelection();
         reload.Click += (_, _) => Refresh();
@@ -327,6 +387,15 @@ internal sealed class Home
         products.SelectedItem = visible.FirstOrDefault(p => p.ProductId == previous) ?? visible.FirstOrDefault();
     }
 
+    private void UpdateMaterials()
+    {
+        if (headerSurface == null) return;
+        var tint = Windows.UI.Color.FromArgb(255, 20, 33, 50);
+        headerSurface.Background = preferences.Motion == MotionMode.Max
+            ? new AcrylicBrush { TintColor = tint, TintOpacity = 0.72, FallbackColor = tint }
+            : new SolidColorBrush(tint);
+    }
+
     private async void EditSettings()
     {
         var token = lifetime.Token;
@@ -359,6 +428,7 @@ internal sealed class Home
             }, token);
             if (token.IsCancellationRequested) return;
             preferences = next;
+            UpdateMaterials();
             if (!next.RememberCatalog && cachedAt != null)
             {
                 cachedAt = null;
@@ -393,6 +463,7 @@ internal sealed class Home
                 preferences = await System.Threading.Tasks.Task.Run(() => Preferences.ReadAsync(token), token);
                 if (token.IsCancellationRequested) return;
                 preferencesLoaded = true;
+                UpdateMaterials();
                 boot.Start(preferences.Motion);
             }
             if (preferences.RememberCatalog && items is null)
