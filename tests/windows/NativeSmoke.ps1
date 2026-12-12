@@ -52,19 +52,15 @@ try {
     [void](Wait-SysOneControl 'Control Center')
     Invoke-SysOneButton 'Open Store'
     [void](Wait-SysOneControl 'Store products')
+    [void](Wait-SysOneControl 'Store access')
     Invoke-SysOneButton 'Store Back'
     Start-Sleep -Milliseconds 450
     [void](Wait-SysOneControl 'Search this section')
     Invoke-SysOneButton 'Commands'
     [void](Wait-SysOneControl 'Find an action')
     Invoke-SysOneButton 'Cancel'
-    $sections = Wait-SysOneControl 'Catalog section'
-    $sections.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
-    $store = Wait-SysOneControl 'Store'
-    $store.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
-    [void](Wait-SysOneControl 'Store access')
-    $combo = $sections.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
-    if ($combo.Current.ExpandCollapseState -eq [System.Windows.Automation.ExpandCollapseState]::Expanded) { $combo.Collapse() }
+    Invoke-SysOneButton 'Programming'
+    Invoke-SysOneButton 'Gaming'
     Invoke-SysOneButton 'Control Center'
     [void](Wait-SysOneControl 'Power')
     Invoke-SysOneButton 'Back'

@@ -47,13 +47,15 @@ internal sealed class Home
     private Preferences preferences = new();
     private bool preferencesLoaded;
     private bool libraryOpen;
-    private readonly Button settings = new() { Content = "Settings", IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom };
+    private readonly Button settings = new() { Content = new SymbolIcon(Symbol.Setting), Width = 48, Height = 48,
+        IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom };
     private Border? headerSurface;
     private readonly CancellationTokenSource lifetime = new();
-    private readonly ComboBox section = new() { ItemsSource = new[] { "Gaming", "Programming", "Store" }, SelectedIndex = 0, Header = "Section" };
-    private readonly ComboBox access = new() { Header = "Access", ItemsSource = new[] { "All", "Free", "Product Key" }, SelectedIndex = 0 };
-    private readonly ComboBox order = new() { Header = "Order", ItemsSource = new[] { "Name", "Price ↑", "Price ↓" }, SelectedIndex = 0 };
-    private readonly Button reload = new() { Content = "Refresh", VerticalAlignment = VerticalAlignment.Bottom };
+    private readonly Button gamingTab = new() { Content = "Gaming", MinWidth = 92 };
+    private readonly Button programmingTab = new() { Content = "Programming", MinWidth = 130 };
+    private int sectionIndex;
+    private readonly Button reload = new() { Content = new SymbolIcon(Symbol.Refresh), Width = 48, Height = 48,
+        VerticalAlignment = VerticalAlignment.Bottom };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock heroKicker = new() { Text = "SYSONE · GAMING", FontSize = 13, Opacity = 0.75 };
     private readonly TextBlock heroHeading = new() { Text = "Welcome to SysOne", FontSize = 42,
@@ -87,7 +89,7 @@ internal sealed class Home
         this.account = account;
         boot.Completed += () => { if (!lifetime.IsCancellationRequested) sound.StartMusic(); };
         transition.QualityChanged += UpdateMaterials;
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
+        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         controls.Children.Add(new Image
         {
             Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///brand.png")),
@@ -95,7 +97,11 @@ internal sealed class Home
         });
         controls.Children.Add(new TextBlock { Text = "SYSONE", FontSize = 18,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-        controls.Children.Add(section);
+        controls.Children.Add(gamingTab);
+        controls.Children.Add(programmingTab);
+        gamingTab.Click += (_, _) => ChooseSection(0);
+        programmingTab.Click += (_, _) => ChooseSection(1);
+        UpdateTabs();
         controls.Children.Add(search);
         controls.Children.Add(clock);
         void UpdateClock() => clock.Text = DateTimeOffset.Now.ToString("HH:mm");
@@ -104,6 +110,8 @@ internal sealed class Home
         clockTimer.Tick += (_, _) => UpdateClock();
         clockTimer.Start();
         controls.Children.Add(reload);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(reload, "Refresh");
+        ToolTipService.SetToolTip(reload, "Refresh catalog");
         var library = new Button { Content = "Library", VerticalAlignment = VerticalAlignment.Bottom };
         var panel = new LibraryPanel(account, View, lifetime.Token, sound);
         var action = new Button();
@@ -136,7 +144,10 @@ internal sealed class Home
                     p.Free == product.Free) == true)
                 await OpenLibrary(product.Free == true ? product : null);
         };
-        var profile = new Button { Content = "Profile", VerticalAlignment = VerticalAlignment.Bottom };
+        var profile = new Button { Content = new SymbolIcon(Symbol.Contact), Width = 48, Height = 48,
+            VerticalAlignment = VerticalAlignment.Bottom };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(profile, "Profile");
+        ToolTipService.SetToolTip(profile, "Profile");
         profile.Click += async (_, _) =>
         {
             profile.IsEnabled = false;
@@ -175,7 +186,12 @@ internal sealed class Home
         controls.Children.Add(storeButton);
         controls.Children.Add(library);
         controls.Children.Add(settings);
-        var center = new Button { Content = "Control Center", VerticalAlignment = VerticalAlignment.Bottom };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(settings, "Settings");
+        ToolTipService.SetToolTip(settings, "Settings");
+        var center = new Button { Content = new SymbolIcon(Symbol.More), Width = 48, Height = 48,
+            VerticalAlignment = VerticalAlignment.Bottom };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(center, "Control Center");
+        ToolTipService.SetToolTip(center, "Control Center");
         center.Click += async (_, _) =>
         {
             center.IsEnabled = false;
@@ -223,11 +239,6 @@ internal sealed class Home
         hub.Children.Add(title);
         hub.Children.Add(description);
         hub.Children.Add(action);
-        var filters = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Visibility = Visibility.Collapsed };
-        filters.Children.Add(access);
-        filters.Children.Add(order);
-        access.SelectionChanged += (_, _) => ShowSection();
-        order.SelectionChanged += (_, _) => ShowSection();
         var page = new ScrollViewer { Content = hub, Visibility = Visibility.Collapsed,
             Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 13, 25, 41)) };
         View.Children.Add(home);
@@ -270,14 +281,16 @@ internal sealed class Home
                 storeClosing = false;
                 storeSurface.Visibility = Visibility.Collapsed;
                 storeOrigin = null;
-                sound.SetSection(section.SelectedIndex);
                 if (after == null) storeButton.Focus(FocusState.Keyboard);
                 after?.Invoke();
+                sound.SetSection(sectionIndex);
             });
         }
         storeButton.Click += (_, _) => OpenStore();
         storeSurface.BackButton.Click += (_, _) => CloseStore();
-        var commands = new Button { Content = "Commands", VerticalAlignment = VerticalAlignment.Bottom };
+        var commands = new Button { Content = new SymbolIcon(Symbol.Keyboard), Width = 48, Height = 48,
+            VerticalAlignment = VerticalAlignment.Bottom };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(commands, "Commands");
         ToolTipService.SetToolTip(commands, "Ctrl+K");
         controls.Children.Add(commands);
         var commandNames = new[] { "Gaming", "Programming", "Store", "Library", "Settings", "Search", "Refresh" };
@@ -357,7 +370,7 @@ internal sealed class Home
         {
             void Show()
             {
-                section.SelectedIndex = destination;
+                ChooseSection(destination);
                 products.Focus(FocusState.Keyboard);
             }
             if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseStore(Show));
@@ -399,7 +412,7 @@ internal sealed class Home
         homeButton.Click += (_, _) =>
         {
             search.Text = "";
-            section.SelectedIndex = 0;
+            ChooseSection(0);
             ReturnHome(() => CloseStore(() => products.Focus(FocusState.Keyboard)));
         };
         var keyboardBack = new KeyboardAccelerator
@@ -462,7 +475,7 @@ internal sealed class Home
         hero.Children.Add(heroKicker);
         hero.Children.Add(heroHeading);
         hero.Children.Add(details);
-        foreach (var element in new FrameworkElement[] { header, filters, hero, products, status })
+        foreach (var element in new FrameworkElement[] { header, hero, products, status })
         {
             Grid.SetRow(element, home.RowDefinitions.Count);
             home.RowDefinitions.Add(new RowDefinition { Height = element == hero ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
@@ -477,27 +490,19 @@ internal sealed class Home
         ScrollViewer.SetVerticalScrollMode(products, ScrollMode.Disabled);
         ScrollViewer.SetVerticalScrollBarVisibility(products, ScrollBarVisibility.Disabled);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(products, "Catalog");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(section, "Catalog section");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(access, "Store access");
-        section.SelectionChanged += (_, _) =>
-        {
-            if (preferencesLoaded) sound.SetSection(section.SelectedIndex);
-            filters.Visibility = section.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
-            ShowSection();
-        };
         products.SelectionChanged += (_, _) =>
         {
             if (products.SelectedItem is not Product current)
             {
                 if (highlightedTile != null) transition.Focus(highlightedTile, false, preferences.Motion);
                 highlightedTile = null;
-                heroKicker.Text = "SYSONE · " + (section.SelectedIndex == 1 ? "PROGRAMMING" : section.SelectedIndex == 2 ? "STORE" : "GAMING");
-                heroHeading.Text = section.SelectedIndex == 2 ? "Store" : section.SelectedIndex == 1 ? "Programming" : "Gaming";
+                heroKicker.Text = "SYSONE · " + (sectionIndex == 1 ? "PROGRAMMING" : "GAMING");
+                heroHeading.Text = sectionIndex == 1 ? "Programming" : "Gaming";
                 details.Text = "No published products in this section.";
                 return;
             }
-            if (search.Text.Length == 0) selection[section.SelectedIndex == 2 ? "STORE" : current.Kind] = current.ProductId;
-            heroKicker.Text = "SYSONE · " + (section.SelectedIndex == 2 ? "STORE" : current.Kind == "GAME" ? "GAMING" : "PROGRAMMING");
+            if (search.Text.Length == 0) selection[current.Kind] = current.ProductId;
+            heroKicker.Text = "SYSONE · " + (current.Kind == "GAME" ? "GAMING" : "PROGRAMMING");
             heroHeading.Text = current.Name;
             details.Text = current.Compatibility + " · " + current.Access + Environment.NewLine + current.About;
             products.ScrollIntoView(current);
@@ -521,6 +526,22 @@ internal sealed class Home
         reload.Click += (_, _) => Refresh();
     }
 
+    private void ChooseSection(int index)
+    {
+        sectionIndex = index == 1 ? 1 : 0;
+        UpdateTabs();
+        if (preferencesLoaded && storeSurface.Visibility != Visibility.Visible) sound.SetSection(sectionIndex);
+        ShowSection();
+    }
+
+    private void UpdateTabs()
+    {
+        var active = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 15, 96, 182));
+        var inactive = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 33, 50));
+        gamingTab.Background = sectionIndex == 0 ? active : inactive;
+        programmingTab.Background = sectionIndex == 1 ? active : inactive;
+    }
+
     private void CenterSelection()
     {
         var current = products.SelectedItem;
@@ -541,9 +562,9 @@ internal sealed class Home
     {
         if (storeSurface.Visibility == Visibility.Visible) storeSurface.Show(items, unavailable, cachedAt != null);
         if (items is null) return;
-        var kind = section.SelectedIndex == 2 ? "STORE" : section.SelectedIndex == 0 ? "GAME" : "SOFTWARE";
+        var kind = sectionIndex == 0 ? "GAME" : "SOFTWARE";
         var query = search.Text.Trim();
-        var visible = Catalog.Filter(items, section.SelectedIndex, query, access.SelectedIndex, order.SelectedIndex);
+        var visible = Catalog.Filter(items, sectionIndex, query, 0, 0);
         selection.TryGetValue(kind, out var previous);
         products.ItemsSource = visible;
         status.Text = cachedAt is DateTimeOffset saved
@@ -653,7 +674,7 @@ internal sealed class Home
                 if (token.IsCancellationRequested) return;
                 preferencesLoaded = true;
                 sound.Apply(preferences.Sound);
-                sound.SetSection(section.SelectedIndex);
+                sound.SetSection(sectionIndex);
                 UpdateMaterials();
                 if (!boot.IsFinished) sound.Play(Cue.Startup);
                 boot.Start(preferences.Motion);
