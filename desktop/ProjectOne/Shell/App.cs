@@ -33,6 +33,7 @@ public partial class App : Application
 internal sealed class Home
 {
     private readonly Catalog catalog;
+    private readonly Account account;
     private readonly Transition transition = new();
     private Preferences preferences = new();
     private bool preferencesLoaded;
@@ -64,6 +65,7 @@ internal sealed class Home
     public Home(Catalog catalog, Account account)
     {
         this.catalog = catalog;
+        this.account = account;
         var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
         controls.Children.Add(new Image
         {
@@ -103,6 +105,38 @@ internal sealed class Home
             if (action.Tag is Product product && cachedAt == null && !unavailable)
                 await OpenLibrary(product.Free == true ? product : null);
         };
+        var profile = new Button { Content = "Profile", VerticalAlignment = VerticalAlignment.Bottom };
+        profile.Click += async (_, _) =>
+        {
+            profile.IsEnabled = false;
+            try
+            {
+                var identity = await account.Me(lifetime.Token);
+                if (lifetime.IsCancellationRequested) return;
+                var name = identity.Profile?.Name;
+                var panelText = new TextBlock
+                {
+                    Text = name is null ? "Guest · public catalog only" : name + " · staging account",
+                    TextWrapping = TextWrapping.Wrap
+                };
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = View.XamlRoot,
+                    Title = "Choose profile",
+                    Content = panelText,
+                    PrimaryButtonText = name is null ? "Sign in" : "Library",
+                    CloseButtonText = "Continue as guest"
+                };
+                if (await dialog.ShowAsync() == ContentDialogResult.Primary && !lifetime.IsCancellationRequested)
+                    await OpenLibrary();
+            }
+            catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException)
+            {
+                if (!lifetime.IsCancellationRequested) status.Text = "Profile unavailable. Public catalog remains available.";
+            }
+            finally { if (!lifetime.IsCancellationRequested) profile.IsEnabled = true; }
+        };
+        controls.Children.Add(profile);
         controls.Children.Add(library);
         controls.Children.Add(settings);
         settings.Click += (_, _) => EditSettings();
@@ -292,7 +326,7 @@ internal sealed class Home
     {
         if (!reload.IsEnabled) return;
         reload.IsEnabled = settings.IsEnabled = false;
-        status.Text = "Loading catalog…";
+        status.Text = "Instant Boot · loading public catalog…";
         try
         {
             var token = lifetime.Token;
