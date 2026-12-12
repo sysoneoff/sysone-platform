@@ -1,3 +1,4 @@
+import { configuration } from '../../tools/platform/service.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {liveClick,sandboxClick,clickCheckout,clickMode,merchantStatusMatches,clickReadiness} from '../../tools/platform/billing.mjs';
 test('live CLICK is explicit and pinned; sandbox requires an isolated deployment',()=>{
@@ -5,6 +6,10 @@ test('live CLICK is explicit and pinned; sandbox requires an isolated deployment
  assert.equal(liveClick(env),null);assert.equal(clickMode({}), 'disabled');
  assert.equal(liveClick({...env,SYSONE_CLICK_LIVE_ENABLED:'1'}),null);
  const verified={...env,SYSONE_CLICK_LIVE_ENABLED:'1',SYSONE_CLICK_CONTRACT_VERIFIED:'1'};
+ const deployed=configuration(verified);
+ assert.equal(deployed.click,null);
+ assert.equal(deployed.clickReadiness.configured,false);
+ assert.equal(deployed.clickReadiness.liveLocked,true);
  assert.equal(liveClick({...verified,SYSONE_CLICK_ISOLATED_SANDBOX:'1'}),null);
  const live=liveClick(verified);assert.equal(live.mode,'live');
  const sandbox={...env,SYSONE_CLICK_MODE:'sandbox',SYSONE_CLICK_SANDBOX_API:'https://sandbox.click.uz/v2/merchant/'};

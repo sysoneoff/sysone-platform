@@ -197,3 +197,15 @@ jobs:
           path: |
             desktop/dist-release-candidate/SysOneSetup.exe
             desktop/dist-release-candidate/release-evidence.json
+
+  native:
+    if: github.ref == 'refs/heads/development/native-platform-2.0'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compile in-place WinUI catalog for staging
+        run: dotnet build desktop/ProjectOne/ProjectOne.csproj -c Release -p:NativeShell=true -p:Platform=x64

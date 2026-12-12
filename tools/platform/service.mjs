@@ -12,7 +12,7 @@ import { epicConfig } from './epic-oauth.mjs';
 import { multiplayer } from './multiplayer.mjs';
 import {gameLobbies} from './game-lobbies.mjs';
 import { commerce } from './commerce.mjs';
-import { billing, sandboxClick, liveClick, clickReadiness } from './billing.mjs';
+import { billing, sandboxClick, clickReadiness } from './billing.mjs';
 import { community } from './community.mjs';
 import {gameAchievements} from './game-achievements.mjs';
 import { storage } from './storage.mjs';
@@ -62,8 +62,9 @@ export function configuration(env) {
     encryptedDistribution: env.SYSONE_ENCRYPTED_DISTRIBUTION_ENABLED === '1',
     androidDistribution: env.SYSONE_ANDROID_DISTRIBUTION_ENABLED === '1',
     androidPaidDistribution: env.SYSONE_ANDROID_PAID_DISTRIBUTION_ENABLED === '1',
-    click: liveClick(env)||sandboxClick(env),
-    clickReadiness: clickReadiness(env),
+    // Only isolated test deployments may reach a payment adapter.
+    click: sandboxClick(env),
+    clickReadiness: { ...clickReadiness(env), configured: false, liveLocked: true },
     packageKey: env.SYSONE_PACKAGE_KEY
       ? JSON.parse(env.SYSONE_PACKAGE_KEY)
       : null,
