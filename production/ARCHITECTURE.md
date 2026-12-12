@@ -38,6 +38,8 @@ The compatibility EXE host first posts a normal close message to its owned top-l
 
 Each EXE host receives a random session ID and records launch time after process resume. The existing launcher-only session screen displays a short ID, elapsed time and sampled process CPU/RAM. These values are local diagnostics; no game frame time, FPS or save state is inferred.
 
+The native carousel reapplies its selected tile's target Composition scale when motion preferences are saved or the shell regains focus. Off and Windows reduced motion target scale 1 even if the previous mode left the tile enlarged.
+
 The transition service carries partial progress only when reversing the same active page. Switching from Store to detail starts the new surface at its closed state, and returning to Store starts at its fully open state; progress from a different page is never reused.
 
 The same Composition service now crossfades the measured source icon or product tile opacity against the expanding page body. On an interrupted reverse it resumes from the current source visibility; on resize or a missing source it clears that visual and uses the page fade fallback.

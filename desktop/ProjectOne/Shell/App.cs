@@ -434,6 +434,7 @@ internal sealed class Home
                 preferences = next;
                 sound.Apply(next.Sound);
                 UpdateMaterials();
+                if (highlightedTile != null) transition.Focus(highlightedTile, true, next.Motion);
                 if (!next.RememberCatalog && cachedAt != null)
                 {
                     cachedAt = null;
@@ -878,6 +879,7 @@ internal sealed class Home
             clock.Text = DateTimeOffset.Now.ToString("HH:mm");
             clockTimer.Start();
             UpdateMaterials();
+            if (highlightedTile != null) transition.Focus(highlightedTile, true, preferences.Motion);
         }
         else
         {
