@@ -32,6 +32,10 @@ The WinUI shell reapplies Windows high-contrast system background and theme when
 
 The compatibility EXE host retains Job Object ownership and its per-launch loopback SDK. Optional `session.ready` is accepted only after SDK nonce and live-session checks; it can satisfy the 25-second startup wait when a product has no visible top-level window. A visible window remains the other readiness path. This cooperative signal cannot establish process identity, secure isolation or actual rendering, and Windows product acceptance remains required before migration to WinUI.
 
+On shell deactivation, ambient audio stops, the once-per-minute Home clock timer stops, and an active page transition completes to preserve a stable navigation state. Activation refreshes the clock, restarts its timer and reapplies accessibility materials.
+
+The compatibility EXE host first posts a normal close message to its owned top-level window and waits four seconds. If the process remains alive, the launcher asks before force stopping its Job Object; declining keeps the product session. A cooperative headless product has no generic Windows close window and reaches the same warning. This is a controlled fallback, not a save acknowledgment.
+
 The transition service carries partial progress only when reversing the same active page. Switching from Store to detail starts the new surface at its closed state, and returning to Store starts at its fully open state; progress from a different page is never reused.
 
 The same Composition service now crossfades the measured source icon or product tile opacity against the expanding page body. On an interrupted reverse it resumes from the current source visibility; on resize or a missing source it clears that visual and uses the page fade fallback.

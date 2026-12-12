@@ -873,6 +873,16 @@ internal sealed class Home
     public void SetForeground(bool foreground)
     {
         sound.SetForeground(foreground);
-        if (foreground) UpdateMaterials();
+        if (foreground)
+        {
+            clock.Text = DateTimeOffset.Now.ToString("HH:mm");
+            clockTimer.Start();
+            UpdateMaterials();
+        }
+        else
+        {
+            clockTimer.Stop();
+            if (transition.IsRunning) transition.Finish();
+        }
     }
 }

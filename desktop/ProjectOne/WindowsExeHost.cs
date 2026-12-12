@@ -139,12 +139,17 @@ namespace SysOne.ProjectOne
             sampleTime=now;cpuSample=cpu;
             return "CPU "+usage.ToString("0.0")+"%  |  RAM "+(process.WorkingSet64/1048576L)+" MiB";
         }
-        public async Task RequestClose()
+        public async Task<bool> RequestClose()
         {
-            if(closing||disposed)return;closing=true;
-            var current=FindGameWindow();if(Eligible(current))PostMessage(current,0x0010,IntPtr.Zero,IntPtr.Zero);
-            var until=DateTime.UtcNow.AddSeconds(4);
-            while(Running&&DateTime.UtcNow<until)await Task.Delay(100);
+            if(disposed)return true;
+            if(closing)return !Running;
+            closing=true;
+            try{
+                var current=FindGameWindow();if(Eligible(current))PostMessage(current,0x0010,IntPtr.Zero,IntPtr.Zero);
+                var until=DateTime.UtcNow.AddSeconds(4);
+                while(Running&&DateTime.UtcNow<until)await Task.Delay(100);
+                return !Running;
+            }finally{closing=false;}
         }
         public void Dispose()
         {

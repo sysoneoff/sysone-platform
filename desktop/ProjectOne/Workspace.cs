@@ -511,7 +511,16 @@ namespace SysOne.ProjectOne
             if(windowsRuntime==null)add("Mahsulotni yopish",CloseProduct);
             else{
                 var exit=new Button{Text="O‘yinni yopish",AutoSize=true,Height=36,BackColor=Color.WhiteSmoke};
-                exit.Click+=async(_,e)=>{exit.Enabled=false;var current=windowsRuntime;try{if(current!=null)await current.RequestClose();}finally{if(windowsRuntime==current)CloseProduct();}};productBar.Controls.Add(exit);
+                exit.Click+=async(_,e)=>{
+                    exit.Enabled=false;var current=windowsRuntime;
+                    try{
+                        if(current==null)return;
+                        var closed=await current.RequestClose();
+                        if(windowsRuntime!=current)return;
+                        if(closed||MessageBox.Show(this,"Mahsulot javob bermadi yoki hali ishlamoqda. Majburan to‘xtatish saqlanmagan ishni yo‘qotishi mumkin. Davom etasizmi?","SysOne · Force stop",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)==DialogResult.Yes)
+                            CloseProduct();
+                    }finally{if(windowsRuntime==current&&!DesktopClosing)exit.Enabled=true;}
+                };productBar.Controls.Add(exit);
             }
             productPanel.Controls.Add(productBar);
             // Keep the controls visible in the restored launcher, not the game.
