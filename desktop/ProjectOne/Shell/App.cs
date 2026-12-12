@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using System;
 using System.Linq;
 using System.Net.Http;
@@ -102,7 +103,9 @@ internal sealed class Home
         library.Click += async (_, _) => await OpenLibrary();
         action.Click += async (_, _) =>
         {
-            if (action.Tag is Product product && cachedAt == null && !unavailable)
+            if (action.Tag is Product product && cachedAt == null && !unavailable &&
+                items?.Any(p => p.ProductId == product.ProductId && p.Revision == product.Revision &&
+                    p.Free == product.Free) == true)
                 await OpenLibrary(product.Free == true ? product : null);
         };
         var profile = new Button { Content = "Profile", VerticalAlignment = VerticalAlignment.Bottom };
@@ -210,9 +213,24 @@ internal sealed class Home
             else search.Focus(FocusState.Keyboard);
         }
         back.Click += (_, _) => ReturnHome();
+        var keyboardBack = new KeyboardAccelerator
+        {
+            Key = Windows.System.VirtualKey.Left,
+            Modifiers = Windows.System.VirtualKeyModifiers.Menu
+        };
+        keyboardBack.Invoked += (_, e) =>
+        {
+            if (page.Visibility == Visibility.Visible)
+            {
+                ReturnHome();
+                e.Handled = true;
+            }
+        };
+        View.KeyboardAccelerators.Add(keyboardBack);
         View.KeyDown += (_, e) =>
         {
-            if (e.Key != Windows.System.VirtualKey.Escape) return;
+            if (e.Key != Windows.System.VirtualKey.Escape &&
+                !(page.Visibility == Visibility.Visible && e.Key == Windows.System.VirtualKey.Back)) return;
             if (page.Visibility == Visibility.Visible) ReturnHome();
             else if (search.Text.Length > 0) search.Text = "";
             else return;
@@ -360,6 +378,7 @@ internal sealed class Home
     {
         if (!reload.IsEnabled) return;
         reload.IsEnabled = settings.IsEnabled = false;
+        unavailable = false;
         status.Text = "Instant Boot · loading public catalog…";
         try
         {
