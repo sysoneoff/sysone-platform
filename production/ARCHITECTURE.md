@@ -12,6 +12,8 @@ App creates two isolated HTTP clients. Catalog sends no cookies. CatalogCache at
 
 LibraryPanel discovers password and email capabilities through me. Production OAuth callbacks remain origin-bound and cannot sign the staging preview in. Provision independent test authentication before claiming an end-to-end Library pass. AccountFixture uses a mock transport with no outbound requests. Windows UI Automation checks the visible window separately.
 
+Native SoundEngine uses local files only. The approved startup OGG and four deterministic generated PCM cues play through Windows MediaPlayer from the executable directory, because the unpackaged staging preview cannot rely on ms-appx media URI resolution. Players are created lazily, have bounded count and focus-cue rate limiting, and are disposed on shell exit. Master/UI levels and mute are persisted in staging preferences. Sound failures do not block navigation. Music, notifications, game audio policy and device-change acceptance remain open.
+
 ## Catalog and code contracts
 
 New publishing surfaces mark free or key access through the existing zero/nonzero field for compatibility. Only so_prices_uzs.amount represents a publisher-entered whole UZS figure. A missing row means no confirmed amount. Never derive UZS from archived virtual values. Disabled commerce makes no provider requests. The existing provider fixtures remain for future review.

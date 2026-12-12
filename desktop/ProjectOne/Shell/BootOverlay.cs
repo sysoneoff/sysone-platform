@@ -15,6 +15,7 @@ internal sealed class BootOverlay : Grid
     private readonly DispatcherTimer timer = new();
     private bool started;
     private bool finished;
+    public bool IsFinished => finished;
 
     public BootOverlay()
     {

@@ -39,6 +39,7 @@ internal sealed class Home
     private readonly Account account;
     private readonly Transition transition = new();
     private readonly BootOverlay boot = new();
+    private readonly SoundEngine sound = new();
     private Preferences preferences = new();
     private bool preferencesLoaded;
     private bool libraryOpen;
@@ -221,6 +222,7 @@ internal sealed class Home
         void ReturnHome()
         {
             if (page.Visibility != Visibility.Visible) return;
+            sound.Play(Cue.Back);
             home.Visibility = Visibility.Visible;
             var source = action.Tag is Product shown &&
                 items?.Any(p => p.ProductId == shown.ProductId && p.Revision == shown.Revision) == true
@@ -275,6 +277,7 @@ internal sealed class Home
         products.ItemClick += (_, e) =>
         {
             if (libraryOpen || e.ClickedItem is not Product current) return;
+            sound.Play(Cue.Confirm);
             products.SelectedItem = current;
             title.Text = current.Name;
             action.Visibility = current.Free.HasValue && current.Revision > 0 && cachedAt == null && !unavailable
@@ -352,6 +355,11 @@ internal sealed class Home
             });
         };
         products.SizeChanged += (_, _) => CenterSelection();
+        products.KeyDown += (_, e) =>
+        {
+            if (e.Key is Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Right)
+                sound.Play(Cue.Focus);
+        };
         reload.Click += (_, _) => Refresh();
     }
 
@@ -407,10 +415,19 @@ internal sealed class Home
             SelectedIndex = Array.IndexOf(modes, preferences.Motion)
         };
         var remember = new CheckBox { Content = "Keep a public catalog copy for seven days", IsChecked = preferences.RememberCatalog };
+        var levels = preferences.Sound ?? new SoundPreferences();
+        var master = new Slider { Header = "Master volume", Minimum = 0, Maximum = 100,
+            StepFrequency = 5, Value = levels.Master * 100 };
+        var ui = new Slider { Header = "UI sounds", Minimum = 0, Maximum = 100,
+            StepFrequency = 5, Value = levels.Ui * 100 };
+        var mute = new CheckBox { Content = "Mute SysOne sounds", IsChecked = levels.Muted };
         var form = new StackPanel { Spacing = 12 };
         form.Children.Add(motion);
         form.Children.Add(new TextBlock { Text = "Windows reduced motion takes priority.", TextWrapping = TextWrapping.Wrap });
         form.Children.Add(remember);
+        form.Children.Add(master);
+        form.Children.Add(ui);
+        form.Children.Add(mute);
         var dialog = new ContentDialog
         {
             XamlRoot = View.XamlRoot, Title = "Settings", Content = form,
@@ -420,7 +437,8 @@ internal sealed class Home
         try
         {
             if (await dialog.ShowAsync() != ContentDialogResult.Primary || token.IsCancellationRequested || motion.SelectedIndex < 0) return;
-            var next = new Preferences(modes[motion.SelectedIndex], remember.IsChecked == true);
+            var next = new Preferences(modes[motion.SelectedIndex], remember.IsChecked == true,
+                new SoundPreferences(master.Value / 100, ui.Value / 100, mute.IsChecked == true));
             await System.Threading.Tasks.Task.Run(async () =>
             {
                 if (!next.RememberCatalog) cache.Clear();
@@ -428,6 +446,7 @@ internal sealed class Home
             }, token);
             if (token.IsCancellationRequested) return;
             preferences = next;
+            sound.Apply(next.Sound);
             UpdateMaterials();
             if (!next.RememberCatalog && cachedAt != null)
             {
@@ -463,7 +482,9 @@ internal sealed class Home
                 preferences = await System.Threading.Tasks.Task.Run(() => Preferences.ReadAsync(token), token);
                 if (token.IsCancellationRequested) return;
                 preferencesLoaded = true;
+                sound.Apply(preferences.Sound);
                 UpdateMaterials();
+                if (!boot.IsFinished) sound.Play(Cue.Startup);
                 boot.Start(preferences.Motion);
             }
             if (preferences.RememberCatalog && items is null)
@@ -509,5 +530,6 @@ internal sealed class Home
     {
         lifetime.Cancel();
         boot.Stop();
+        sound.Dispose();
     }
 }
