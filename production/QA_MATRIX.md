@@ -47,3 +47,18 @@ For the staging Library build, open Settings, switch motion to Off, disable the 
 ### Interpreting automated evidence
 
 The Windows compatibility job exercises the existing installer and WebView2 host. Its UI results do not cover WinUI. The native job builds the staging preview. The NativeSmoke.ps1 step uses the extracted ZIP and a new process, waits for named controls, writes and clears a search query, opens Settings, cancels, closes the window and requires exit code zero. Require that exact step to pass on the matching SHA. An artifact may already exist if this step failed. It does not prove network data, signed installation, credentials, game launch or physical-device performance.
+
+## Store acceptance on Windows
+
+Use an isolated staging catalog with one free game, one software product with an explicit UZS price and one key-only product without an amount. If fixtures or sign-in are unavailable, mark only the dependent rows blocked.
+
+|ID|Owner action|Pass condition|
+|---|---|---|
+|S1|Switch Gaming → Programming → Store. Search by partial name. Clear the query.|Only matching categories in the first two sections. Both categories in Store. Themes excluded.|
+|S2|Select Free and Product Key in turn. Toggle ascending and descending price.|Free is zero. Unknown UZS appears last in either direction. Historical virtual values never appear as UZS.|
+|S3|Open a free item and cancel the confirmation. Repeat and confirm once. Refresh Library.|No grant on cancel. Exactly one entitlement on confirm, no debit. An existing entitlement is retained.|
+|S4|Open a key-only product. Use a discount, then a valid activation key, then reuse the key.|No paid checkout. A discount alone leaves Library unchanged. The activation adds the intended product once.|
+|S5|Disconnect after a successful sync and restart. Repeat after turning the catalog copy off.|Cached information shows the last sync. No acquisition controls on stale results. Disabling persistence removes the staging snapshot.|
+|S6|Open product details during a refresh and press Back. Change display scale and use keyboard navigation.|No wrong product action, focus returns to the rail, and empty filters do not strand navigation.|
+
+For each manual case record the row ID, result (PASS, FAIL, BLOCKED), UTC time, machine, artifact SHA256, observed outcome and evidence location. Do not include account secrets, key strings, session cookies or private content.

@@ -6,7 +6,7 @@ IDs reference the full numbered master sections including all subfeatures and re
 |---|---|---|---|---|---|---|
 |00–01 / 00|*|P0|IN_PROGRESS|Identity, baseline, branch, infrastructure, production/|W9 / deployed SHA unknown|Map Worker versions to source|
 |02 / 01|W|P0|IN_PROGRESS|WinUI, typed catalog, state migration, desktop/ProjectOne/Shell|W1–2 / Windows hardware|Migrate audited services after WinUI smoke pass|
-|03 / 02|W B|P0–1|IN_PROGRESS|Boot, rail, hubs, Store, Library, profile, power, Spaces, command center, all original features, Shell and public/project-one/platform|W2–3 / —|Check Store actions and provision staging auth|
+|03 / 02|W B|P0–1|IN_PROGRESS|Boot, rail, hubs, Store, Library, profile, power, Spaces, command center, all original features, Shell and public/project-one/platform|W2–3 / —|Boot, profile selection and navigation stack|
 |04 / 03|W B|P0|IN_PROGRESS|Composition, reversible motion and fallbacks, Shell|W3–4 / —|Implement source geometry|
 |05 / 03|W|P0–1|NOT_STARTED|Original cues, music, buses, device changes, Shell|W3 / —|Add bounded mixer|
 |06 / 03|W|P0|NOT_STARTED|SAPE, frame pacing, caches, Freeze Guard, Shell|W4 / real device|Add timing probes|
@@ -19,7 +19,7 @@ IDs reference the full numbered master sections including all subfeatures and re
 |12a / 06|*|P0|IN_PROGRESS|Product Key, discount, free grants, UZS and wallet retirement, commerce.mjs|W7 / —|Add bundles, bulk controls and reservation settlement|
 |12b / 08|B|P0–1|IN_PROGRESS|CLICK first, reserve providers, orders, journal, Telegram, service.mjs billing.mjs|W9 / live DISABLED|Validate isolated callbacks and bot authorization|
 |13 / 07|B|P0–1|IN_PROGRESS|All Owner Center groups, permissions, releases, experience, finance and operations, owner.mjs|W7 / —|Enforce action scopes and step-up|
-|14a / 03|W|P0–1|IN_PROGRESS|Input, device, accessibility, persistent settings, Shell|W3 / —|Verify motion and cache persistence|
+|14a / 03|W|P0–1|IN_PROGRESS|Input, device, accessibility, persistent settings, Shell|W3 / —|Test persistence and keyboard Back|
 |14b / 09|*|P0–2|IN_PROGRESS|Account, family, saves, sync, media, remote, companion, support, UserStorage.cs mobile/android|W8 / —|Define conflict and consent flows|
 |15 / 05|*|P0|NOT_STARTED|Versioned capabilities, IPC and examples, sdk/godot|W6 W9 / —|Negotiate scoped protocol|
 |16–18 / 10|*|P0|IN_PROGRESS|Data, operations, observability, legal, CI, .github/workflows|W1–9 / hardware|Collect automated and Owner evidence|
