@@ -21,6 +21,7 @@ internal sealed class Transition : IDisposable
     private Visual? pageVisual;
     private Visual? bodyVisual;
     private Visual? homeVisual;
+    private Visual? sourceVisual;
     private Rect origin;
     private float width, height, progress, from, destination;
     private long started;
@@ -77,6 +78,7 @@ internal sealed class Transition : IDisposable
         pageVisual?.StopAnimation("Opacity");
         bodyVisual?.StopAnimation("Opacity");
         homeVisual?.StopAnimation("Opacity");
+        sourceVisual?.StopAnimation("Opacity");
     }
 
     private void Place(float value)
@@ -86,6 +88,7 @@ internal sealed class Transition : IDisposable
         homeVisual.Opacity = 1 - 0.16f * progress;
         bodyVisual.Opacity = geometric ? 0.1f + 0.9f * progress : 1;
         pageVisual.Opacity = geometric ? 1 : progress;
+        if (sourceVisual != null) sourceVisual.Opacity = 1 - progress;
         if (!geometric || clip == null) return;
         var remaining = 1 - progress;
         clip.Left = (float)origin.X * remaining;
@@ -97,10 +100,13 @@ internal sealed class Transition : IDisposable
     }
 
     public void Page(FrameworkElement page, FrameworkElement body, FrameworkElement home, FrameworkElement viewport,
-        Rect? source, bool opening, MotionMode mode, Action onComplete)
+        Rect? source, bool opening, MotionMode mode, Action onComplete, FrameworkElement? sourceElement = null)
     {
         var current = timer.IsEnabled && ReferenceEquals(activePage, page) ? CurrentProgress() : opening ? 0f : 1f;
         StopAnimations();
+        var nextSource = sourceElement is null ? null : ElementCompositionPreview.GetElementVisual(sourceElement);
+        if (sourceVisual != null && !ReferenceEquals(sourceVisual, nextSource)) sourceVisual.Opacity = 1;
+        sourceVisual = nextSource;
         activePage = page;
         mode = Effective(mode);
         completed = onComplete;
@@ -150,6 +156,7 @@ internal sealed class Transition : IDisposable
         }
         else Animate(pageVisual, "Opacity", pageVisual.Opacity, destination, duration);
         Animate(homeVisual, "Opacity", homeVisual.Opacity, 1 - 0.16f * destination, duration);
+        if (sourceVisual != null) Animate(sourceVisual, "Opacity", sourceVisual.Opacity, 1 - destination, duration);
         timer.Interval = duration;
         timer.Start();
         adaptive.Begin();
@@ -172,6 +179,8 @@ internal sealed class Transition : IDisposable
     {
         completed = null;
         StopAnimations();
+        if (sourceVisual != null) sourceVisual.Opacity = 1;
+        sourceVisual = null;
         activePage = null;
         adaptive.Dispose();
     }
@@ -189,6 +198,18 @@ internal sealed class Transition : IDisposable
         fade.InsertKeyFrame(1, 1);
         fade.Duration = TimeSpan.FromMilliseconds(mode == MotionMode.Performance ? 90 : 160);
         visual.StartAnimation("Opacity", fade);
+    }
+
+    public void GlassRise(FrameworkElement surface, MotionMode mode)
+    {
+        mode = Effective(mode);
+        if (mode == MotionMode.Off) return;
+        var visual = ElementCompositionPreview.GetElementVisual(surface);
+        visual.StopAnimation("Opacity");
+        visual.StopAnimation("Offset.Y");
+        var length = TimeSpan.FromMilliseconds(mode == MotionMode.Performance ? 90 : mode == MotionMode.Balanced ? 170 : 220);
+        Animate(visual, "Opacity", 0.45f, 1, length);
+        Animate(visual, "Offset.Y", visual.Offset.Y + (mode == MotionMode.Max ? 16 : 8), visual.Offset.Y, length);
     }
 
     public void Focus(FrameworkElement surface, bool selected, MotionMode mode)

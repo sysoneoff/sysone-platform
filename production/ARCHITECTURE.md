@@ -24,7 +24,11 @@ StoreSurface is a native WinUI projection of the shared public catalog. The Shop
 
 SettingsSurface is a native full-viewport form. Its Settings icon uses the same measured source clip and reverse transition; controls continue to read and save the existing staging preferences, then apply motion/material and audio changes immediately. A failed save stays on the page with an error. Physical Windows keyboard, focus and visual review remain open.
 
+Control Center uses one bounded in-app AcrylicBrush only in effective Max mode and a solid color in the other modes. High contrast selects the Windows system background color. Its content uses a short Composition opacity/vertical-offset rise; Off and reduced motion skip it.
+
 The transition service carries partial progress only when reversing the same active page. Switching from Store to detail starts the new surface at its closed state, and returning to Store starts at its fully open state; progress from a different page is never reused.
+
+The same Composition service now crossfades the measured source icon or product tile opacity against the expanding page body. On an interrupted reverse it resumes from the current source visibility; on resize or a missing source it clears that visual and uses the page fade fallback.
 
 The transition sampler retains at most 256 callback intervals, computes the last transition median/p95/p99 only after eight or more intervals, and exposes those values in Control Center as UI callback cadence. The values are not rendered-frame, input-latency or GPU measurements.
 

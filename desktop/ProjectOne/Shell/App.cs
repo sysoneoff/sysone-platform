@@ -215,6 +215,14 @@ internal sealed class Home
                     XamlRoot = View.XamlRoot, Title = "Control Center", Content = message,
                     PrimaryButtonText = "Settings", SecondaryButtonText = "Power", CloseButtonText = "Back"
                 };
+                var tint = Windows.UI.Color.FromArgb(255, 20, 33, 50);
+                var highContrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+                dialog.Background = highContrast
+                    ? new SolidColorBrush(new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Background))
+                    : transition.Effective(preferences.Motion) == MotionMode.Max
+                        ? new AcrylicBrush { TintColor = tint, TintOpacity = 0.76, FallbackColor = tint }
+                        : new SolidColorBrush(tint);
+                dialog.Opened += (_, _) => transition.GlassRise(message, preferences.Motion);
                 var result = await dialog.ShowAsync();
                 if (lifetime.IsCancellationRequested) return;
                 if (result == ContentDialogResult.Primary) EditSettings();
@@ -253,6 +261,7 @@ internal sealed class Home
         View.Children.Add(boot);
         FrameworkElement detailBackground = home;
         ListView detailList = products;
+        FrameworkElement? detailSource = null;
         bool storeClosing = false;
         Windows.Foundation.Rect? storeOrigin = null;
         Windows.Foundation.Rect? Bounds(FrameworkElement source) => source.ActualWidth > 0 && source.ActualHeight > 0
@@ -272,7 +281,7 @@ internal sealed class Home
             storeSurface.Visibility = Visibility.Visible;
             sound.SetSection(2);
             transition.Page(storeSurface, storeSurface.Body, home, View, storeOrigin, true, preferences.Motion,
-                () => home.Visibility = Visibility.Collapsed);
+                () => home.Visibility = Visibility.Collapsed, storeButton);
             storeSurface.BackButton.Focus(FocusState.Keyboard);
         }
         void CloseStore(Action? after = null)
@@ -290,7 +299,7 @@ internal sealed class Home
                 if (after == null) storeButton.Focus(FocusState.Keyboard);
                 after?.Invoke();
                 sound.SetSection(sectionIndex);
-            });
+            }, storeOrigin is null ? null : storeButton);
         }
         storeButton.Click += (_, _) => OpenStore();
         storeSurface.BackButton.Click += (_, _) => CloseStore();
@@ -308,7 +317,7 @@ internal sealed class Home
             }
             settingsSurface.Visibility = Visibility.Visible;
             transition.Page(settingsSurface, settingsSurface.Body, home, View, settingsOrigin, true, preferences.Motion,
-                () => home.Visibility = Visibility.Collapsed);
+                () => home.Visibility = Visibility.Collapsed, settings);
             settingsSurface.BackButton.Focus(FocusState.Keyboard);
         }
         void CloseSettings(Action? after = null)
@@ -325,7 +334,7 @@ internal sealed class Home
                 settingsOrigin = null;
                 if (after == null) settings.Focus(FocusState.Keyboard);
                 after?.Invoke();
-            });
+            }, settingsOrigin is null ? null : settings);
         }
         settingsSurface.BackButton.Click += (_, _) => CloseSettings();
         settingsSurface.SaveButton.Click += async (_, _) => await SaveSettings();
@@ -449,6 +458,7 @@ internal sealed class Home
         {
             if (transition.IsRunning) transition.Finish();
             detailOrigin = null;
+            detailSource = null;
             storeOrigin = null;
             settingsOrigin = null;
         };
@@ -492,7 +502,7 @@ internal sealed class Home
                     });
                 }
                 else search.Focus(FocusState.Keyboard);
-            });
+            }, source is null ? null : detailSource);
         }
         back.Click += (_, _) => ReturnHome();
         homeButton.Click += (_, _) =>
@@ -545,11 +555,12 @@ internal sealed class Home
             action.Tag = current;
             action.Content = current.Free == true ? "Get free" : "Open Library to redeem a code";
             description.Text = current.Compatibility + " · " + current.Access + Environment.NewLine + Environment.NewLine + current.About;
-            detailOrigin = sourceList.ContainerFromItem(current) is FrameworkElement tile ? Bounds(tile) : null;
+            detailSource = sourceList.ContainerFromItem(current) as FrameworkElement;
+            detailOrigin = detailSource is null ? null : Bounds(detailSource);
             page.Visibility = Visibility.Visible;
             page.ChangeView(null, 0, null, true);
             transition.Page(page, hub, background, View, detailOrigin, true, preferences.Motion,
-                () => background.Visibility = Visibility.Collapsed);
+                () => background.Visibility = Visibility.Collapsed, detailSource);
             back.Focus(FocusState.Keyboard);
         }
         products.IsItemClickEnabled = true;
