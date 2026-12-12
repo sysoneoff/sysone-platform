@@ -180,7 +180,8 @@ internal sealed class Home
                     Text = "Catalog " + (unavailable ? "offline" : "online") + " · Motion " + preferences.Motion +
                         (transition.Effective(preferences.Motion) != preferences.Motion ? " (adaptive Balanced)" : "") +
                         " · " + (preferences.RememberCatalog ? "Public cache enabled" : "Public cache disabled") +
-                        (lastCatalogRequest is TimeSpan elapsed ? $" · Last catalog request {elapsed.TotalMilliseconds:N0} ms" : ""),
+                        (lastCatalogRequest is TimeSpan elapsed ? $" · Last catalog request {elapsed.TotalMilliseconds:N0} ms" : "") +
+                        transition.CadenceSummary,
                     TextWrapping = TextWrapping.Wrap
                 };
                 var dialog = new ContentDialog

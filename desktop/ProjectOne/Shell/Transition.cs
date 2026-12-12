@@ -34,6 +34,10 @@ internal sealed class Transition : IDisposable
         adaptive.Changed += () => QualityChanged?.Invoke();
     }
     public bool IsRunning => timer.IsEnabled;
+    public string CadenceSummary => adaptive.LastMedianMs is double median && adaptive.LastP95Ms is double p95 &&
+        adaptive.LastP99Ms is double p99
+        ? $" · Last transition UI cadence {median:N1} ms median / {p95:N1} ms p95 / {p99:N1} ms p99 ({adaptive.LastSamples} samples)"
+        : "";
     public MotionMode Effective(MotionMode requested) => !settings.AnimationsEnabled ? MotionMode.Off
         : requested == MotionMode.Max && adaptive.ReduceEffects ? MotionMode.Balanced : requested;
 
