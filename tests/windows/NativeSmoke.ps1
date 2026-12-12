@@ -50,6 +50,11 @@ try {
     [void](Wait-SysOneControl 'Refresh')
     [void](Wait-SysOneControl 'Profile')
     [void](Wait-SysOneControl 'Control Center')
+    Invoke-SysOneButton 'Open Store'
+    [void](Wait-SysOneControl 'Store products')
+    Invoke-SysOneButton '← Back'
+    Start-Sleep -Milliseconds 450
+    [void](Wait-SysOneControl 'Search this section')
     Invoke-SysOneButton 'Commands'
     [void](Wait-SysOneControl 'Find an action')
     Invoke-SysOneButton 'Cancel'

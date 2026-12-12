@@ -1,0 +1,85 @@
+using System;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+
+namespace SysOne.ProjectOne;
+
+// Native Store projection of the shared public catalog; no checkout while payments are disabled.
+internal sealed class StoreSurface : Grid
+{
+    private Product[]? catalog;
+    private readonly TextBox query = new() { PlaceholderText = "Search Store", MaxLength = 120, Width = 240 };
+    private readonly ComboBox access = new() { Header = "Access", ItemsSource = new[] { "All", "Free", "Product Key" }, SelectedIndex = 0 };
+    private readonly ComboBox order = new() { Header = "Order", ItemsSource = new[] { "Name", "Price ↑", "Price ↓" }, SelectedIndex = 0 };
+    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.8 };
+    public Grid Body { get; } = new() { Padding = new Thickness(32), RowSpacing = 20 };
+    public Button BackButton { get; } = new() { Content = "← Back" };
+    public ListView Products { get; } = new() { SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true,
+        Height = 240, VerticalAlignment = VerticalAlignment.Center };
+    public event Action<Product>? ProductOpened;
+
+    public StoreSurface()
+    {
+        Visibility = Visibility.Collapsed;
+        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 13, 25, 41));
+        Children.Add(Body);
+        var navigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 18 };
+        navigation.Children.Add(BackButton);
+        navigation.Children.Add(new TextBlock { Text = "Store", FontSize = 30,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        navigation.Children.Add(query);
+        navigation.Children.Add(access);
+        navigation.Children.Add(order);
+        var heading = new StackPanel { Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        heading.Children.Add(new TextBlock { Text = "SYSONE · STORE", FontSize = 13, Opacity = 0.75 });
+        heading.Children.Add(new TextBlock { Text = "Gaming & Programming", FontSize = 42,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        heading.Children.Add(new TextBlock { Text = "Browse published products. Product Keys are redeemed in Library.",
+            TextWrapping = TextWrapping.Wrap, Opacity = 0.82 });
+        foreach (var element in new FrameworkElement[] { navigation, heading, Products, status })
+        {
+            Grid.SetRow(element, Body.RowDefinitions.Count);
+            Body.RowDefinitions.Add(new RowDefinition { Height = element == heading ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+            Body.Children.Add(element);
+        }
+        Products.ItemsPanel = (ItemsPanelTemplate)Application.Current.Resources["RailPanel"];
+        Products.ItemTemplate = (DataTemplate)Application.Current.Resources["ProductTile"];
+        ScrollViewer.SetHorizontalScrollMode(Products, ScrollMode.Enabled);
+        ScrollViewer.SetHorizontalScrollBarVisibility(Products, ScrollBarVisibility.Auto);
+        ScrollViewer.SetVerticalScrollMode(Products, ScrollMode.Disabled);
+        ScrollViewer.SetVerticalScrollBarVisibility(Products, ScrollBarVisibility.Disabled);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Products, "Store products");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(query, "Search Store");
+        query.TextChanged += (_, _) => Filter();
+        access.SelectionChanged += (_, _) => Filter();
+        order.SelectionChanged += (_, _) => Filter();
+        Products.ItemClick += (_, e) =>
+        {
+            if (e.ClickedItem is Product product)
+            {
+                Products.SelectedItem = product;
+                ProductOpened?.Invoke(product);
+            }
+        };
+    }
+
+    public void Show(Product[]? items, bool offline, bool cached)
+    {
+        catalog = items;
+        status.Text = items is null ? offline ? "Store unavailable. Retry from Home." : "Loading public catalog…"
+            : offline ? "Offline catalog. Product actions require a connection."
+            : cached ? "Saved public catalog. Refresh from Home for the latest products." : "";
+        Filter();
+    }
+
+    private void Filter()
+    {
+        if (catalog is null) { Products.ItemsSource = null; return; }
+        var visible = Catalog.Filter(catalog, 2, query.Text, access.SelectedIndex, order.SelectedIndex);
+        Products.ItemsSource = visible;
+        if (visible.Length == 0) status.Text = query.Text.Length > 0 ? "No matching products." : "No published products.";
+        else if (!status.Text.StartsWith("Offline", StringComparison.Ordinal) &&
+            !status.Text.StartsWith("Saved", StringComparison.Ordinal)) status.Text = $"{visible.Length} products";
+    }
+}

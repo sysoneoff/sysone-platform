@@ -41,6 +41,7 @@ internal sealed class Home
     private readonly Transition transition = new();
     private readonly BootOverlay boot = new();
     private readonly SoundEngine sound = new();
+    private readonly StoreSurface storeSurface = new();
     private readonly DispatcherTimer clockTimer = new();
     private readonly TextBlock clock = new() { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.78 };
     private Preferences preferences = new();
@@ -167,6 +168,11 @@ internal sealed class Home
             finally { if (!lifetime.IsCancellationRequested) profile.IsEnabled = true; }
         };
         controls.Children.Add(profile);
+        var storeButton = new Button { Content = new SymbolIcon(Symbol.Shop), Width = 48, Height = 48,
+            VerticalAlignment = VerticalAlignment.Bottom };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(storeButton, "Open Store");
+        ToolTipService.SetToolTip(storeButton, "Store");
+        controls.Children.Add(storeButton);
         controls.Children.Add(library);
         controls.Children.Add(settings);
         var center = new Button { Content = "Control Center", VerticalAlignment = VerticalAlignment.Bottom };
@@ -225,8 +231,52 @@ internal sealed class Home
         var page = new ScrollViewer { Content = hub, Visibility = Visibility.Collapsed,
             Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 13, 25, 41)) };
         View.Children.Add(home);
+        View.Children.Add(storeSurface);
         View.Children.Add(page);
         View.Children.Add(boot);
+        FrameworkElement detailBackground = home;
+        ListView detailList = products;
+        bool storeClosing = false;
+        Windows.Foundation.Rect? storeOrigin = null;
+        Windows.Foundation.Rect? Bounds(FrameworkElement source) => source.ActualWidth > 0 && source.ActualHeight > 0
+            ? source.TransformToVisual(View).TransformBounds(new Windows.Foundation.Rect(0, 0, source.ActualWidth, source.ActualHeight))
+            : null;
+        void OpenStore()
+        {
+            if (page.Visibility == Visibility.Visible ||
+                (storeSurface.Visibility == Visibility.Visible && !storeClosing)) return;
+            storeClosing = false;
+            sound.Play(Cue.Confirm);
+            if (storeSurface.Visibility != Visibility.Visible)
+            {
+                storeOrigin = Bounds(storeButton);
+                storeSurface.Show(items, unavailable, cachedAt != null);
+            }
+            storeSurface.Visibility = Visibility.Visible;
+            sound.SetSection(2);
+            transition.Page(storeSurface, storeSurface.Body, home, View, storeOrigin, true, preferences.Motion,
+                () => home.Visibility = Visibility.Collapsed);
+            storeSurface.BackButton.Focus(FocusState.Keyboard);
+        }
+        void CloseStore(Action? after = null)
+        {
+            if (storeSurface.Visibility != Visibility.Visible) { after?.Invoke(); return; }
+            if (storeClosing) return;
+            storeClosing = true;
+            sound.Play(Cue.Back);
+            home.Visibility = Visibility.Visible;
+            transition.Page(storeSurface, storeSurface.Body, home, View, storeOrigin, false, preferences.Motion, () =>
+            {
+                storeClosing = false;
+                storeSurface.Visibility = Visibility.Collapsed;
+                storeOrigin = null;
+                sound.SetSection(section.SelectedIndex);
+                if (after == null) storeButton.Focus(FocusState.Keyboard);
+                after?.Invoke();
+            });
+        }
+        storeButton.Click += (_, _) => OpenStore();
+        storeSurface.BackButton.Click += (_, _) => CloseStore();
         var commands = new Button { Content = "Commands", VerticalAlignment = VerticalAlignment.Bottom };
         ToolTipService.SetToolTip(commands, "Ctrl+K");
         controls.Children.Add(commands);
@@ -259,13 +309,13 @@ internal sealed class Home
                 sound.Play(Cue.Confirm);
                 switch (selected)
                 {
-                    case "Gaming": ReturnHome(); section.SelectedIndex = 0; products.Focus(FocusState.Keyboard); break;
-                    case "Programming": ReturnHome(); section.SelectedIndex = 1; products.Focus(FocusState.Keyboard); break;
-                    case "Store": ReturnHome(); section.SelectedIndex = 2; products.Focus(FocusState.Keyboard); break;
-                    case "Library": ReturnHome(); await OpenLibrary(); break;
-                    case "Settings": ReturnHome(); EditSettings(); break;
-                    case "Search": ReturnHome(); search.Focus(FocusState.Keyboard); break;
-                    case "Refresh": ReturnHome(); Refresh(); break;
+                    case "Gaming": NavigateHome(0); break;
+                    case "Programming": NavigateHome(1); break;
+                    case "Store": if (page.Visibility == Visibility.Visible) ReturnHome(OpenStore); else OpenStore(); break;
+                    case "Library": NavigateHomeAction(() => _ = OpenLibrary()); break;
+                    case "Settings": NavigateHomeAction(EditSettings); break;
+                    case "Search": NavigateHomeAction(() => search.Focus(FocusState.Keyboard)); break;
+                    case "Refresh": NavigateHomeAction(Refresh); break;
                 }
             }
             finally { commandOpen = false; }
@@ -288,9 +338,12 @@ internal sealed class Home
             shortcut.Invoked += (_, e) =>
             {
                 e.Handled = true;
-                ReturnHome();
-                section.SelectedIndex = destination;
-                products.Focus(FocusState.Keyboard);
+                if (destination == 2)
+                {
+                    if (page.Visibility == Visibility.Visible) ReturnHome(OpenStore);
+                    else OpenStore();
+                }
+                else NavigateHome(destination);
             };
             View.KeyboardAccelerators.Add(shortcut);
         }
@@ -298,26 +351,45 @@ internal sealed class Home
         {
             if (transition.IsRunning) transition.Finish();
             detailOrigin = null;
+            storeOrigin = null;
         };
-        void ReturnHome()
+        void NavigateHome(int destination)
+        {
+            void Show()
+            {
+                section.SelectedIndex = destination;
+                products.Focus(FocusState.Keyboard);
+            }
+            if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseStore(Show));
+            else CloseStore(Show);
+        }
+        void NavigateHomeAction(Action action)
+        {
+            if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseStore(action));
+            else CloseStore(action);
+        }
+        void ReturnHome(Action? after = null)
         {
             if (page.Visibility != Visibility.Visible) return;
             sound.Play(Cue.Back);
-            home.Visibility = Visibility.Visible;
+            detailBackground.Visibility = Visibility.Visible;
             var source = action.Tag is Product shown &&
+                detailList.ItemsSource is Product[] displayed &&
+                displayed.Any(p => p.ProductId == shown.ProductId && p.Revision == shown.Revision) &&
                 items?.Any(p => p.ProductId == shown.ProductId && p.Revision == shown.Revision) == true
                     ? detailOrigin : null;
-            transition.Page(page, hub, home, View, source, false, preferences.Motion, () =>
+            transition.Page(page, hub, detailBackground, View, source, false, preferences.Motion, () =>
             {
                 page.Visibility = Visibility.Collapsed;
-                if (products.SelectedItem is Product current)
+                if (after != null) { after(); return; }
+                if (detailList.SelectedItem is Product current)
                 {
-                    products.ScrollIntoView(current);
-                    products.DispatcherQueue.TryEnqueue(() =>
+                    detailList.ScrollIntoView(current);
+                    detailList.DispatcherQueue.TryEnqueue(() =>
                     {
-                        if (home.Visibility != Visibility.Visible || lifetime.IsCancellationRequested) return;
-                        if (products.ContainerFromItem(current) is ListViewItem tile) tile.Focus(FocusState.Keyboard);
-                        else products.Focus(FocusState.Keyboard);
+                        if (detailBackground.Visibility != Visibility.Visible || lifetime.IsCancellationRequested) return;
+                        if (detailList.ContainerFromItem(current) is ListViewItem tile) tile.Focus(FocusState.Keyboard);
+                        else detailList.Focus(FocusState.Keyboard);
                     });
                 }
                 else search.Focus(FocusState.Keyboard);
@@ -328,7 +400,7 @@ internal sealed class Home
         {
             search.Text = "";
             section.SelectedIndex = 0;
-            ReturnHome();
+            ReturnHome(() => CloseStore(() => products.Focus(FocusState.Keyboard)));
         };
         var keyboardBack = new KeyboardAccelerator
         {
@@ -337,9 +409,10 @@ internal sealed class Home
         };
         keyboardBack.Invoked += (_, e) =>
         {
-            if (page.Visibility == Visibility.Visible)
+            if (page.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible)
             {
-                ReturnHome();
+                if (page.Visibility == Visibility.Visible) ReturnHome();
+                else CloseStore();
                 e.Handled = true;
             }
         };
@@ -347,34 +420,38 @@ internal sealed class Home
         View.KeyDown += (_, e) =>
         {
             if (e.Key != Windows.System.VirtualKey.Escape &&
-                !(page.Visibility == Visibility.Visible && e.Key == Windows.System.VirtualKey.Back)) return;
+                !((page.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible) &&
+                    e.Key == Windows.System.VirtualKey.Back)) return;
             if (page.Visibility == Visibility.Visible) ReturnHome();
+            else if (storeSurface.Visibility == Visibility.Visible) CloseStore();
             else if (search.Text.Length > 0) search.Text = "";
             else return;
             e.Handled = true;
         };
-        products.IsItemClickEnabled = true;
-        products.ItemClick += (_, e) =>
+        void OpenProduct(Product current, ListView sourceList, FrameworkElement background)
         {
-            if (libraryOpen || e.ClickedItem is not Product current) return;
+            if (libraryOpen || page.Visibility == Visibility.Visible) return;
+            if (transition.IsRunning) transition.Finish();
             sound.Play(Cue.Confirm);
-            products.SelectedItem = current;
+            sourceList.SelectedItem = current;
+            detailBackground = background;
+            detailList = sourceList;
             title.Text = current.Name;
             action.Visibility = current.Free.HasValue && current.Revision > 0 && cachedAt == null && !unavailable
                 ? Visibility.Visible : Visibility.Collapsed;
             action.Tag = current;
             action.Content = current.Free == true ? "Get free" : "Open Library to redeem a code";
             description.Text = current.Compatibility + " · " + current.Access + Environment.NewLine + Environment.NewLine + current.About;
-            var tile = products.ContainerFromItem(current) as FrameworkElement;
-            detailOrigin = tile is { ActualWidth: > 0, ActualHeight: > 0 }
-                ? tile.TransformToVisual(View).TransformBounds(new Windows.Foundation.Rect(0, 0, tile.ActualWidth, tile.ActualHeight))
-                : null;
+            detailOrigin = sourceList.ContainerFromItem(current) is FrameworkElement tile ? Bounds(tile) : null;
             page.Visibility = Visibility.Visible;
             page.ChangeView(null, 0, null, true);
-            transition.Page(page, hub, home, View, detailOrigin, true, preferences.Motion,
-                () => home.Visibility = Visibility.Collapsed);
+            transition.Page(page, hub, background, View, detailOrigin, true, preferences.Motion,
+                () => background.Visibility = Visibility.Collapsed);
             back.Focus(FocusState.Keyboard);
-        };
+        }
+        products.IsItemClickEnabled = true;
+        products.ItemClick += (_, e) => { if (e.ClickedItem is Product current) OpenProduct(current, products, home); };
+        storeSurface.ProductOpened += current => OpenProduct(current, storeSurface.Products, storeSurface);
         var headerScroll = new ScrollViewer { Content = controls, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Enabled,
             VerticalScrollMode = ScrollMode.Disabled };
@@ -462,6 +539,7 @@ internal sealed class Home
 
     private void ShowSection()
     {
+        if (storeSurface.Visibility == Visibility.Visible) storeSurface.Show(items, unavailable, cachedAt != null);
         if (items is null) return;
         var kind = section.SelectedIndex == 2 ? "STORE" : section.SelectedIndex == 0 ? "GAME" : "SOFTWARE";
         var query = search.Text.Trim();
@@ -608,7 +686,7 @@ internal sealed class Home
             lastCatalogRequest = null;
             unavailable = true;
             if (items is null) status.Text = "Catalog unavailable. Select Refresh to retry.";
-            else ShowSection();
+            ShowSection();
         }
         finally
         {

@@ -20,6 +20,10 @@ Native ambient music uses three deterministic original 8-second PCM loops for Ga
 
 Native AdaptivePerformance subscribes to CompositionTarget.Rendering only while a page transition runs and removes the handler on completion, interruption or shell exit. It treats repeated intervals over 30 ms as a UI cadence warning, lowering only Max visual effects to Balanced after two slow windows and restoring after four healthy windows. This is a local heuristic, not FPS or GPU measurement. It never changes saved motion preferences or application/game performance settings.
 
+StoreSurface is a native WinUI projection of the shared public catalog. The Shop button provides its measured source geometry to the reusable Composition transition; Max opens and reverses a rounded clip, other modes use fades or immediate navigation. Store contents are populated from the same cached or network catalog independently of the transition. Its product tiles open the existing native detail page, which returns to Store and restores list focus. This surface does not expose checkout while payments are disabled. Store visual and rapid-input behavior require physical Windows acceptance.
+
+The transition service carries partial progress only when reversing the same active page. Switching from Store to detail starts the new surface at its closed state, and returning to Store starts at its fully open state; progress from a different page is never reused.
+
 The transition sampler retains at most 256 callback intervals, computes the last transition median/p95/p99 only after eight or more intervals, and exposes those values in Control Center as UI callback cadence. The values are not rendered-frame, input-latency or GPU measurements.
 
 ## Catalog and code contracts

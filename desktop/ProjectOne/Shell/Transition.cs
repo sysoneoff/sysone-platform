@@ -17,6 +17,7 @@ internal sealed class Transition : IDisposable
     private readonly AdaptivePerformance adaptive = new();
     private readonly DispatcherTimer timer = new();
     private RectangleClip? clip;
+    private FrameworkElement? activePage;
     private Visual? pageVisual;
     private Visual? bodyVisual;
     private Visual? homeVisual;
@@ -98,8 +99,9 @@ internal sealed class Transition : IDisposable
     public void Page(FrameworkElement page, FrameworkElement body, FrameworkElement home, FrameworkElement viewport,
         Rect? source, bool opening, MotionMode mode, Action onComplete)
     {
-        var current = CurrentProgress();
+        var current = timer.IsEnabled && ReferenceEquals(activePage, page) ? CurrentProgress() : opening ? 0f : 1f;
         StopAnimations();
+        activePage = page;
         mode = Effective(mode);
         completed = onComplete;
         pageVisual = ElementCompositionPreview.GetElementVisual(page);
@@ -170,6 +172,7 @@ internal sealed class Transition : IDisposable
     {
         completed = null;
         StopAnimations();
+        activePage = null;
         adaptive.Dispose();
     }
 
