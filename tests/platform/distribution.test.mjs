@@ -36,10 +36,18 @@ test('per-product GitHub release targets, signed manifest and no package upload 
  assert.throws(()=>verifiedDistribution(row,config,'game-a','0'.repeat(64)),/invalid_distribution/);
  const bad={...db,first:async()=>({...row,digest:'0'.repeat(64)})};
  await assert.rejects(()=>catalog({...base,db:bad,path:'distribution/game-a',method:'GET'}),/invalid_distribution/);
- let writes=0;
- const mock={...db,batch:async()=>{writes++;return [];},first:async()=>({...row,version:'2.0'})};
+ const batches=[];
+ const mock={...db,batch:async statements=>{batches.push(statements);return [];},first:async()=>({...row,version:'2.0'})};
  await assert.rejects(()=>catalog({...base,db:mock,path:'owner/catalog',method:'POST',b:{product:'game-a',base:1,state:'live',kind:'GAME',price:0,name:'Game',about:'',package:digest}}),/invalid_distribution/);
- assert.equal(writes,1); // Only read-only access guard ran; no edition mutation.
+ // Both guards must run before validation. Neither may mutate a product or edition.
+ assert.equal(batches.length,2);
+ for(const [i,batch] of batches.entries()){
+   assert.equal(batch.length,1);
+   const [query,...bindings]=batch[0];
+   assert.match(query,/^INSERT INTO so_guard\(ok\) SELECT 0 WHERE/);
+   assert.doesNotMatch(query,/so_editions|INSERT INTO products/);
+   assert.ok(bindings.includes(['catalog.write','catalog.publish'][i]));
+ }
  await assert.rejects(()=>catalog({...base,path:'owner/catalog',method:'PUT',b:{}}),/method_not_allowed/);
  await assert.rejects(catalog({...base,user:null,path:'distribution/game-a',method:'GET'}),/login_required/);
  }finally{await rm(dir,{recursive:true,force:true});}
