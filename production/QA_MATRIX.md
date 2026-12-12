@@ -26,3 +26,5 @@ Expand-Archive .\SysOne-staging.zip -DestinationPath .\preview
 ```
 
 Confirm staging title, logo, section labels, published products or honest empty state. Select a second item when available, change sections and return. Require previous selection and matching details. Disconnect and refresh, expect retry within 15 seconds. Reconnect and refresh. Close during a request. Record any crash, focus loss, clipped labels or network error without retry.
+
+For the search and offline build, enter a partial name and open an item, press Escape or Back and verify focus returns to the same item. Clear search and verify the original rail selection. Toggle Windows animation effects off and repeat. Exit after a successful refresh, disconnect, restart and check the last sync timestamp. Cached data is display-only and must never authorize a launch. Repeat after removing the staging cache on a disposable profile and verify retry remains available.

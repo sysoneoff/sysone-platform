@@ -32,15 +32,27 @@ public partial class App : Application
 internal sealed class Home
 {
     private readonly Catalog catalog;
+    private readonly Transition transition = new();
     private readonly CancellationTokenSource lifetime = new();
     private readonly ComboBox section = new() { ItemsSource = new[] { "Gaming", "Programming" }, SelectedIndex = 0, Header = "Section" };
     private readonly Button reload = new() { Content = "Refresh", VerticalAlignment = VerticalAlignment.Bottom };
-    private readonly TextBlock status = new();
+    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBox search = new() { PlaceholderText = "Search", MaxLength = 120, Width = 184, VerticalAlignment = VerticalAlignment.Bottom };
+    private readonly Button back = new() { Content = "← Back" };
+    private readonly TextBlock title = new() { FontSize = 28, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock description = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly StackPanel hub = new() { Spacing = 20, Padding = new Thickness(32) };
+    private readonly Grid home = new() { Padding = new Thickness(32), RowSpacing = 16 };
+    private bool unavailable;
+    private DateTimeOffset? cachedAt;
+    private readonly CatalogCache cache = new(System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "SysOne", "ProjectOne", "Cache"));
     private readonly ListView products = new() { SelectionMode = ListViewSelectionMode.Single };
     private readonly TextBlock details = new() { TextWrapping = TextWrapping.Wrap, MaxLines = 4, TextTrimming = TextTrimming.CharacterEllipsis };
     private Product[]? items;
     private readonly System.Collections.Generic.Dictionary<string, string> selection = new();
-    public Grid View { get; } = new() { Padding = new Thickness(32), RowSpacing = 16 };
+    public Grid View { get; } = new();
 
     public Home(Catalog catalog)
     {
@@ -52,12 +64,64 @@ internal sealed class Home
             Width = 48, Height = 48
         });
         controls.Children.Add(section);
+        controls.Children.Add(search);
         controls.Children.Add(reload);
+        View.SizeChanged += (_, e) =>
+        {
+            controls.Orientation = e.NewSize.Width < 560 ? Orientation.Vertical : Orientation.Horizontal;
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Search this section");
+        search.TextChanged += (_, _) => ShowSection();
+        hub.Children.Add(back);
+        hub.Children.Add(title);
+        hub.Children.Add(description);
+        var page = new ScrollViewer { Content = hub, Visibility = Visibility.Collapsed };
+        View.Children.Add(home);
+        View.Children.Add(page);
+        void ReturnHome()
+        {
+            page.Visibility = Visibility.Collapsed;
+            home.Visibility = Visibility.Visible;
+            transition.Reveal(home, MotionMode.Balanced);
+            if (products.SelectedItem is Product current)
+            {
+                products.ScrollIntoView(current);
+                products.DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (home.Visibility != Visibility.Visible || lifetime.IsCancellationRequested) return;
+                    if (products.ContainerFromItem(current) is ListViewItem tile) tile.Focus(FocusState.Keyboard);
+                    else products.Focus(FocusState.Keyboard);
+                });
+            }
+            else search.Focus(FocusState.Keyboard);
+        }
+        back.Click += (_, _) => ReturnHome();
+        View.KeyDown += (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.Escape) return;
+            if (page.Visibility == Visibility.Visible) ReturnHome();
+            else if (search.Text.Length > 0) search.Text = "";
+            else return;
+            e.Handled = true;
+        };
+        products.IsItemClickEnabled = true;
+        products.ItemClick += (_, e) =>
+        {
+            if (e.ClickedItem is not Product current) return;
+            products.SelectedItem = current;
+            title.Text = current.Name;
+            description.Text = current.Compatibility + Environment.NewLine + Environment.NewLine + current.About;
+            home.Visibility = Visibility.Collapsed;
+            page.Visibility = Visibility.Visible;
+            transition.Reveal(page, MotionMode.Balanced);
+            page.ChangeView(null, 0, null, true);
+            back.Focus(FocusState.Keyboard);
+        };
         foreach (var element in new FrameworkElement[] { controls, status, products, details })
         {
-            Grid.SetRow(element, View.RowDefinitions.Count);
-            View.RowDefinitions.Add(new RowDefinition { Height = element == products ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
-            View.Children.Add(element);
+            Grid.SetRow(element, home.RowDefinitions.Count);
+            home.RowDefinitions.Add(new RowDefinition { Height = element == products ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+            home.Children.Add(element);
         }
         products.ItemsPanel = (ItemsPanelTemplate)Application.Current.Resources["RailPanel"];
         products.ItemTemplate = (DataTemplate)Application.Current.Resources["ProductTile"];
@@ -75,21 +139,45 @@ internal sealed class Home
                 details.Text = "";
                 return;
             }
-            selection[current.Kind] = current.ProductId;
+            if (search.Text.Length == 0) selection[current.Kind] = current.ProductId;
             details.Text = current.Name + Environment.NewLine + current.About;
             products.ScrollIntoView(current);
+            CenterSelection();
         };
+        products.SizeChanged += (_, _) => CenterSelection();
         reload.Click += (_, _) => Refresh();
+    }
+
+    private void CenterSelection()
+    {
+        var current = products.SelectedItem;
+        if (current is null) return;
+        products.DispatcherQueue.TryEnqueue(() =>
+        {
+            if (lifetime.IsCancellationRequested || products.SelectedItem != current ||
+                products.ContainerFromItem(current) is not ListViewItem tile) return;
+            tile.StartBringIntoView(new BringIntoViewOptions
+            {
+                HorizontalAlignmentRatio = 0.5,
+                AnimationDesired = false
+            });
+        });
     }
 
     private void ShowSection()
     {
         if (items is null) return;
         var kind = section.SelectedIndex == 0 ? "GAME" : "SOFTWARE";
-        var visible = items.Where(p => p.Kind == kind).ToArray();
+        var query = search.Text.Trim();
+        var visible = items.Where(p => p.Kind == kind &&
+            p.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)).ToArray();
         selection.TryGetValue(kind, out var previous);
         products.ItemsSource = visible;
-        status.Text = visible.Length == 0 ? "No published products in this section." : $"{visible.Length} products";
+        status.Text = cachedAt is DateTimeOffset saved
+            ? $"Saved catalog · {saved.LocalDateTime:g} · " + (unavailable ? "Refresh failed. Retry available." : "Refreshing…")
+            : unavailable ? "Catalog unavailable. Showing previous results. Select Refresh to retry."
+            : visible.Length > 0 ? $"{visible.Length} products"
+            : query.Length > 0 ? "No matching products." : "No published products in this section.";
         products.SelectedItem = visible.FirstOrDefault(p => p.ProductId == previous) ?? visible.FirstOrDefault();
     }
 
@@ -100,14 +188,32 @@ internal sealed class Home
         status.Text = "Loading catalog…";
         try
         {
-            var result = await catalog.LoadAsync(lifetime.Token);
+            var token = lifetime.Token;
+            if (items is null)
+            {
+                var snapshot = await System.Threading.Tasks.Task.Run(() => cache.ReadAsync(token), token);
+                if (token.IsCancellationRequested) return;
+                if (snapshot != null)
+                {
+                    items = snapshot.Items;
+                    cachedAt = snapshot.SavedUtc;
+                    ShowSection();
+                }
+            }
+            var result = await catalog.LoadAsync(token);
             if (lifetime.IsCancellationRequested) return;
+            unavailable = false;
+            cachedAt = null;
             items = result;
             ShowSection();
+            await System.Threading.Tasks.Task.Run(() => cache.SaveAsync(result, token), token);
         }
         catch (Exception error) when (error is HttpRequestException or OperationCanceledException or JsonException)
         {
-            if (!lifetime.IsCancellationRequested) status.Text = "Catalog unavailable. Select Refresh to retry.";
+            if (lifetime.IsCancellationRequested) return;
+            unavailable = true;
+            if (items is null) status.Text = "Catalog unavailable. Select Refresh to retry.";
+            else ShowSection();
         }
         finally
         {
