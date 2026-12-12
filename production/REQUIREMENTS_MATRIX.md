@@ -23,6 +23,6 @@ IDs reference the full numbered master sections including all subfeatures and re
 |14b / 09|*|P0–2|IN_PROGRESS|Account, family, saves, sync, media, remote, companion, support, UserStorage.cs mobile/android|W8 / —|Define conflict and consent flows|
 |15 / 05|*|P0|NOT_STARTED|Versioned capabilities, IPC and examples, sdk/godot|W6 W9 / —|Negotiate scoped protocol|
 |16–18 / 10|*|P0|IN_PROGRESS|Data, operations, observability, legal, CI, .github/workflows|W1–9 / hardware|Collect automated and Owner evidence|
-|19a / 11|*|P0|IN_PROGRESS|Staging isolation and rehearsal, DEPLOYMENT_RUNBOOK|W9 / Wrangler 10000|Verify migration and storage isolation|
+|19a / 11|*|P0|IN_PROGRESS|Staging isolation and rehearsal, DEPLOYMENT_RUNBOOK; code-only Worker 1906e3fb serving|W9 / isolated credentials|Verify authenticated issue/redeem and rollback rehearsal|
 |19b / 12|*|P0|BLOCKED|Signed release and production promotion, release-trust|W1–9 / mandatory gates|Verify all gates before promotion|
 |20 / 13|*|P0|NOT_STARTED|Verification and Uzbek handoff, production/|W1–9 / —|Attach actual evidence|
