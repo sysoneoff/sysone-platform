@@ -28,3 +28,16 @@ Expand-Archive .\SysOne-staging.zip -DestinationPath .\preview
 Confirm staging title, logo, section labels, published products or honest empty state. Select a second item when available, change sections and return. Require previous selection and matching details. Disconnect and refresh, expect retry within 15 seconds. Reconnect and refresh. Close during a request. Record any crash, focus loss, clipped labels or network error without retry.
 
 For the search and offline build, enter a partial name and open an item, press Escape or Back and verify focus returns to the same item. Clear search and verify the original rail selection. Toggle Windows animation effects off and repeat. Exit after a successful refresh, disconnect, restart and check the last sync timestamp. Cached data is display-only and must never authorize a launch. Repeat after removing the staging cache on a disposable profile and verify retry remains available.
+
+## Windows resource evidence
+
+Use PowerShell on the Owner PC. Start the identified build manually, leave the same display, power and background workload on both runs and wait 60 seconds at Home. Run from the repository root. Pick the PID from the first command. Enter the commit matching the tested artifact, without guessing the installed baseline SHA.
+
+```powershell
+Get-Process -Name SysOne | Select-Object Id,ProcessName,StartTime
+$target = [int](Read-Host 'SysOne process ID')
+$sha = Read-Host 'Tested commit SHA'
+.\production\Measure-SysOne.ps1 -ProcessId $target -Commit $sha -Build native -Workload idle -Seconds 120 -Interval 2 -OutputDirectory $env:TEMP
+```
+
+Repeat for baseline and native using each matching PID and SHA. Use navigation during 1000 cycles, download during concurrent transfers, game during supported play and soak for 28800 seconds with a 30-second interval. Keep the output directory for each workload. The supplied SHA is a label, verify the executable hash separately. device.json and samples.csv contain local hardware and process statistics. Review before sharing. A stopped process leaves partial data. The script excludes subprocesses and does not measure private working set, GPU, input latency, frame pacing or startup. Use WPR/WPA traces for those. No hardware test is complete until matched evidence and deviations are reviewed.

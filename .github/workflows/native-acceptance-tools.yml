@@ -1,0 +1,31 @@
+name: Windows acceptance tools
+on:
+  push:
+    branches: [development/native-platform-2.0]
+    paths:
+      - 'production/Measure-SysOne.ps1'
+      - '.github/workflows/native-acceptance-tools.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate sampler syntax and reject a non-SysOne PID
+        shell: powershell
+        run: |
+          $path = (Resolve-Path production/Measure-SysOne.ps1).Path
+          $diagnostics = $null
+          $tokens = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$diagnostics)
+          if ($diagnostics.Count) { throw ($diagnostics -join [Environment]::NewLine) }
+          try {
+            & $path -ProcessId $PID -Commit $env:GITHUB_SHA -Build native -Workload idle -Seconds 10
+            throw 'Unexpected acceptance of a different process'
+          } catch {
+            if ($_.Exception.Message -ne 'Select the SysOne.exe process.') { throw }
+          }
