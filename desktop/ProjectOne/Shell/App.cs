@@ -22,7 +22,7 @@ public partial class App : Application
             MaxResponseContentBufferSize = 4 * 1024 * 1024
         };
         var account = new Account(http.BaseAddress!);
-        var home = new Home(new Catalog(http), account);
+        var home = new Home(new Catalog(http), account, () => window?.Close());
         window = new Window { Title = "SysOne · Staging", Content = home.View };
         window.Closed += (_, _) => { home.Close(); account.Dispose(); http.Dispose(); };
         window.Activate();
@@ -62,7 +62,7 @@ internal sealed class Home
     private readonly System.Collections.Generic.Dictionary<string, string> selection = new();
     public Grid View { get; } = new();
 
-    public Home(Catalog catalog, Account account)
+    public Home(Catalog catalog, Account account, Action exit)
     {
         this.catalog = catalog;
         this.account = account;
@@ -139,6 +139,40 @@ internal sealed class Home
         controls.Children.Add(profile);
         controls.Children.Add(library);
         controls.Children.Add(settings);
+        var center = new Button { Content = "Control Center", VerticalAlignment = VerticalAlignment.Bottom };
+        center.Click += async (_, _) =>
+        {
+            center.IsEnabled = false;
+            try
+            {
+                var message = new TextBlock
+                {
+                    Text = "Catalog " + (unavailable ? "offline" : "online") + " · Motion " + preferences.Motion +
+                        " · " + (preferences.RememberCatalog ? "Public cache enabled" : "Public cache disabled"),
+                    TextWrapping = TextWrapping.Wrap
+                };
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = View.XamlRoot, Title = "Control Center", Content = message,
+                    PrimaryButtonText = "Settings", SecondaryButtonText = "Power", CloseButtonText = "Back"
+                };
+                var result = await dialog.ShowAsync();
+                if (lifetime.IsCancellationRequested) return;
+                if (result == ContentDialogResult.Primary) EditSettings();
+                if (result == ContentDialogResult.Secondary)
+                {
+                    var confirm = new ContentDialog
+                    {
+                        XamlRoot = View.XamlRoot, Title = "Exit SysOne?",
+                        Content = new TextBlock { Text = "The application will close. Windows will continue running." },
+                        PrimaryButtonText = "Exit application", CloseButtonText = "Cancel"
+                    };
+                    if (await confirm.ShowAsync() == ContentDialogResult.Primary && !lifetime.IsCancellationRequested) exit();
+                }
+            }
+            finally { if (!lifetime.IsCancellationRequested) center.IsEnabled = true; }
+        };
+        controls.Children.Add(center);
         settings.Click += (_, _) => EditSettings();
         View.SizeChanged += (_, e) =>
         {

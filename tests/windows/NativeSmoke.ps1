@@ -48,6 +48,8 @@ try {
     $value.SetValue('')
     [void](Wait-SysOneControl 'Library')
     [void](Wait-SysOneControl 'Refresh')
+    [void](Wait-SysOneControl 'Profile')
+    [void](Wait-SysOneControl 'Control Center')
     $sections = Wait-SysOneControl 'Catalog section'
     $sections.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
     $store = Wait-SysOneControl 'Store'
@@ -55,6 +57,9 @@ try {
     [void](Wait-SysOneControl 'Store access')
     $combo = $sections.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
     if ($combo.Current.ExpandCollapseState -eq [System.Windows.Automation.ExpandCollapseState]::Expanded) { $combo.Collapse() }
+    Invoke-SysOneButton 'Control Center'
+    [void](Wait-SysOneControl 'Power')
+    Invoke-SysOneButton 'Back'
     Invoke-SysOneButton 'Settings'
     [void](Wait-SysOneControl 'Keep a public catalog copy for seven days')
     Invoke-SysOneButton 'Cancel'

@@ -62,3 +62,5 @@ Use an isolated staging catalog with one free game, one software product with an
 |S6|Open product details during a refresh and press Back. Change display scale and use keyboard navigation.|No wrong product action, focus returns to the rail, and empty filters do not strand navigation.|
 
 For each manual case record the row ID, result (PASS, FAIL, BLOCKED), UTC time, machine, artifact SHA256, observed outcome and evidence location. Do not include account secrets, key strings, session cookies or private content.
+
+Control Center acceptance on Windows. Open it during online and offline catalog states. Verify the displayed connection and stored motion setting. Choose Settings and cancel. Choose Power and cancel, then choose Exit application. Confirm cancellation leaves SysOne running and Exit closes only SysOne. Windows must continue running. Repeat with keyboard and Narrator and check focus after returning.
