@@ -10,7 +10,7 @@ class SysOneError(RuntimeError):
     pass
 
 class SysOne:
-    METHODS = ("hello", "ping", "context", "achievement.report", "game.integration")
+    METHODS = ("hello", "ping", "context", "session.ready", "achievement.report", "game.integration")
 
     def __init__(self):
         version = os.environ.get("SYSONE_SDK_VERSION")
@@ -65,6 +65,10 @@ class SysOne:
 
     def ping(self):
         return self.call("ping")["ok"]
+
+    def ready(self):
+        """Call after the product has initialized; the launcher still checks process liveness."""
+        return self.call("session.ready")["ok"]
 
     def hello(self):
         return self.call("hello").get("methods", [])

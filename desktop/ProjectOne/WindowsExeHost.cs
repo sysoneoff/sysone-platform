@@ -58,6 +58,7 @@ namespace SysOne.ProjectOne
         Process process;
         ProductSdk sdk;
         bool disposed,closing;
+        volatile bool sdkReady;
         TimeSpan cpuSample;
         DateTime sampleTime;
         public bool Running=>!disposed&&process!=null&&!process.HasExited;
@@ -94,7 +95,8 @@ namespace SysOne.ProjectOne
             var limits=new ExtendedLimits{Basic=new BasicLimits{LimitFlags=KillOnJobClose}};
             if(!SetInformationJobObject(job,9,ref limits,(uint)Marshal.SizeOf(typeof(ExtendedLimits))))throw LastError("Jarayon nazorati sozlanmadi.");
             var si=new StartupInfo{cb=(uint)Marshal.SizeOf(typeof(StartupInfo))};
-            sdk=new ProductSdk(product,version,account,save,()=>Running,report,saveTicket,gameIntegration);
+            sdkReady=false;
+            sdk=new ProductSdk(product,version,account,save,()=>Running,report,saveTicket,gameIntegration,()=>sdkReady=true);
             ProcessInfo pi=default(ProcessInfo);IntPtr env=EnvironmentBlock(product,save,sdk);
             try{
                 if(!CreateProcess(exe,new StringBuilder("\""+exe+"\""),IntPtr.Zero,IntPtr.Zero,false,CreateSuspended|UnicodeEnvironment,env,Path.GetDirectoryName(exe),ref si,out pi))throw LastError("EXE ishga tushmadi.");
@@ -105,12 +107,12 @@ namespace SysOne.ProjectOne
             var until=DateTime.UtcNow.AddSeconds(25);
             while(DateTime.UtcNow<until){
                 if(!Running)throw new InvalidOperationException("O‘yin oynasi ochilmasdan jarayon yakunlandi.");
-                if(FindGameWindow()!=IntPtr.Zero){
+                if(sdkReady||FindGameWindow()!=IntPtr.Zero){
                     cpuSample=process.TotalProcessorTime;sampleTime=DateTime.UtcNow;return;
                 }
                 await Task.Delay(150);
             }
-            throw new InvalidOperationException("O‘yin oynasi topilmadi. EXE va Runtime mosligini tekshiring.");
+            throw new InvalidOperationException("Mahsulot oynasi yoki SDK tayyorlik signali topilmadi. EXE va Runtime mosligini tekshiring.");
         }
         bool Eligible(IntPtr hwnd){
             if(!OwnWindow(hwnd)||!IsWindowVisible(hwnd)||(GetWindowLong(hwnd,-16)&WsChild)!=0)return false;

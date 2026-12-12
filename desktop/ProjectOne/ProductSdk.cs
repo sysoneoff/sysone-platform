@@ -77,16 +77,17 @@ namespace SysOne.ProjectOne
         readonly Func<SdkRequest,Task<SdkSaveTicket>> saveTicket;
         Task<SdkSaveTicket> pendingSave;
         readonly Func<Task<SdkGameIntegration>> gameIntegration;
+        readonly Action ready;
         Task<SdkGameIntegration> pendingIntegration;
         readonly string nonce;
         TcpClient current;
         volatile bool disposed;
         internal int Port {get;}
         internal string Nonce=>nonce;
-        internal ProductSdk(string product,string version,string account,string saveDirectory,Func<bool> active,Func<string,long,Task<bool>> report=null,Func<SdkRequest,Task<SdkSaveTicket>> saveTicket=null,Func<Task<SdkGameIntegration>> gameIntegration=null)
+        internal ProductSdk(string product,string version,string account,string saveDirectory,Func<bool> active,Func<string,long,Task<bool>> report=null,Func<SdkRequest,Task<SdkSaveTicket>> saveTicket=null,Func<Task<SdkGameIntegration>> gameIntegration=null,Action ready=null)
         {
             if(!PackageFormat.Id(product)||string.IsNullOrWhiteSpace(version)||string.IsNullOrWhiteSpace(account)||active==null)throw new ArgumentException("SDK context invalid.");
-            this.active=active;this.report=report;this.saveTicket=saveTicket;this.gameIntegration=gameIntegration;
+            this.active=active;this.report=report;this.saveTicket=saveTicket;this.gameIntegration=gameIntegration;this.ready=ready;
             context=new SdkContext{product=product,version=version,player=PackageFormat.Digest(Encoding.UTF8.GetBytes("sysone-player-v1\0"+product+"\0"+account)),saveDirectory=Path.GetFullPath(saveDirectory),runtime="windows.exe/1"};
             var secret=new byte[32];using(var rng=RandomNumberGenerator.Create())rng.GetBytes(secret);
             nonce=PackageFormat.Hex(secret);Array.Clear(secret,0,secret.Length);
@@ -99,7 +100,7 @@ namespace SysOne.ProjectOne
             if(supplied==null||supplied.Length!=expected.Length)return false;
             int diff=0;for(int i=0;i<expected.Length;i++)diff|=supplied[i]^expected[i];return diff==0;
         }
-        internal static SdkReply Dispatch(SdkRequest request,string nonce,SdkContext context,bool active,Func<string,long,Task<bool>> report=null,Func<SdkRequest,Task<SdkSaveTicket>> saveTicket=null,Func<Task<SdkGameIntegration>> gameIntegration=null)
+        internal static SdkReply Dispatch(SdkRequest request,string nonce,SdkContext context,bool active,Func<string,long,Task<bool>> report=null,Func<SdkRequest,Task<SdkSaveTicket>> saveTicket=null,Func<Task<SdkGameIntegration>> gameIntegration=null,Action ready=null)
         {
             var reply=new SdkReply{id=request?.id};
             if(request==null||request.v!=1||request.id==null||!Regex.IsMatch(request.id,@"\A[A-Za-z0-9_-]{1,64}\z")){reply.id=null;reply.error="invalid_request";return reply;}
@@ -112,9 +113,13 @@ namespace SysOne.ProjectOne
                     if(report!=null)methods.Add("achievement.report");
                     if(saveTicket!=null)methods.Add("cloud.ticket");
                     if(gameIntegration!=null)methods.Add("game.integration");
+                    if(ready!=null)methods.Add("session.ready");
                     reply.methods=methods.ToArray();break;
                 case "ping":reply.ok=true;break;
                 case "context":reply.ok=true;reply.context=context;break;
+                case "session.ready":
+                    if(ready==null){reply.error="unsupported_method";break;}
+                    ready();reply.ok=true;break;
                 case "achievement.report":
                     if(report==null){reply.error="unsupported_method";break;}
                     if(!PackageFormat.Id(request.achievement)||request.progress<1||request.progress>1000000000){reply.error="invalid_progress";break;}
@@ -182,7 +187,7 @@ namespace SysOne.ProjectOne
                     using(var stream=client.GetStream()){
                         var request=PackageFormat.Parse<SdkRequest>(ReadFrame(client,stream));
                         bool live=!disposed&&active();
-                        var reply=Dispatch(request,nonce,context,live,report==null?(Func<string,long,Task<bool>>)null:BeginReport,saveTicket==null?(Func<SdkRequest,Task<SdkSaveTicket>>)null:BeginSave,gameIntegration==null?(Func<Task<SdkGameIntegration>>)null:BeginIntegration);
+                        var reply=Dispatch(request,nonce,context,live,report==null?(Func<string,long,Task<bool>>)null:BeginReport,saveTicket==null?(Func<SdkRequest,Task<SdkSaveTicket>>)null:BeginSave,gameIntegration==null?(Func<Task<SdkGameIntegration>>)null:BeginIntegration,ready);
                         if(reply.integration!=null&&(disposed||!active())){reply.integration=null;reply.ok=false;reply.error="session_closed";}
                         var bytes=PackageFormat.Serialize(reply);
                         if(bytes.Length>MaxResponse)throw new IOException("SDK response too large");

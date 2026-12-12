@@ -149,6 +149,14 @@ class Suite
         saveRequest.size=4;
         Check(!ProductSdk.Dispatch(saveRequest,"wrong",reportContext,true,null,saveCallback).ok&&saveCalls==1);
         Pass("SDK cloud ticket input and capability bounds");
+        var readyRequest=new SdkRequest{v=1,id="fixture",nonce="nonce",method="session.ready"};
+        int readyCalls=0;
+        Action ready=()=>readyCalls++;
+        Check(ProductSdk.Dispatch(readyRequest,"nonce",reportContext,true,null,null,null,ready).ok&&readyCalls==1);
+        Check(!ProductSdk.Dispatch(readyRequest,"wrong",reportContext,true,null,null,null,ready).ok&&readyCalls==1);
+        Check(!ProductSdk.Dispatch(readyRequest,"nonce",reportContext,false,null,null,null,ready).ok&&readyCalls==1);
+        Check(ProductSdk.Dispatch(readyRequest,"nonce",reportContext,true).error=="unsupported_method");
+        Pass("SDK ready signal requires a live scoped session");
         var gameRequest=new SdkRequest{v=1,id="fixture",nonce="nonce",method="game.integration"};
         int integrationCalls=0;
         var gameConfig=new SdkGameIntegration{product="fixture",revision=1,mode="both",provider="eos",enabled=true,status="configured",transport="game-managed",protocol="1",maxPlayers=6,eosOwnership="external",eosProductId="product-eos1",sandboxId="sandbox-eos1",deploymentId="deploy-eos1",clientId="client-eos1"};

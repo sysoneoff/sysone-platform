@@ -30,6 +30,8 @@ Control Center uses one bounded in-app AcrylicBrush only in effective Max mode a
 
 The WinUI shell reapplies Windows high-contrast system background and theme when it opens or regains focus. Home, Store, Settings, Library, product detail and header use system colors in this mode; custom tab fills and acrylic are omitted. The dark SysOne palette resumes when high contrast is off. Physical contrast acceptance remains on Windows.
 
+The compatibility EXE host retains Job Object ownership and its per-launch loopback SDK. Optional `session.ready` is accepted only after SDK nonce and live-session checks; it can satisfy the 25-second startup wait when a product has no visible top-level window. A visible window remains the other readiness path. This cooperative signal cannot establish process identity, secure isolation or actual rendering, and Windows product acceptance remains required before migration to WinUI.
+
 The transition service carries partial progress only when reversing the same active page. Switching from Store to detail starts the new surface at its closed state, and returning to Store starts at its fully open state; progress from a different page is never reused.
 
 The same Composition service now crossfades the measured source icon or product tile opacity against the expanding page body. On an interrupted reverse it resumes from the current source visibility; on resize or a missing source it clears that visual and uses the page fade fallback.

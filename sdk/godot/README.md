@@ -7,6 +7,8 @@ Targets Godot 4.3+ using built-in GDScript and StreamPeerTCP; no native extensio
 3. Use a windowed Windows x64 export for the existing Launcher runtime. Package and sign the exported EXE and PCK together using the distribution CLI. Do not copy this test project's project.godot over your game.
 4. Read the current context after status becomes connected. Signals may already have fired by the time a scene enters: check get_status() first and connect to status_changed for later changes.
 
+After your scene or service initializes, a product without a visible top-level window may call `await SysOne.signal_ready()`. This cooperative signal is accepted only for the live launcher session. A visible window remains the normal readiness path; see ../windows/README.md.
+
 ## Example
 ```gdscript
 func _ready() -> void:

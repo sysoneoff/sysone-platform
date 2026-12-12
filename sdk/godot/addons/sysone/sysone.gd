@@ -70,6 +70,18 @@ func is_development() -> bool:
 func get_context() -> Dictionary:
 	return _context.duplicate(true) if is_connected_to_launcher() else {}
 
+## Signal only after the product has initialized its own scene or service.
+func signal_ready() -> bool:
+	if not is_connected_to_launcher() or _busy:
+		return false
+	_busy = true
+	var generation := _generation
+	var response: Dictionary = await Transport.request_runtime(get_tree(), _port, _nonce, "session.ready")
+	if generation != _generation:
+		return false
+	_busy = false
+	return response.get("ok") == true and is_connected_to_launcher()
+
 func get_player_id() -> String:
 	return str(_context.get("player", "")) if is_connected_to_launcher() else ""
 
