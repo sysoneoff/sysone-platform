@@ -476,6 +476,29 @@ async function ownerContent(go, params = {}) {
         ['cap','Foydalanuvchilar limiti','number',1],
         ['hours','Kod amal qilish muddati (soat)','number',24],
       ]),
+      btn('Bir martalik kodlar to‘plami', () => {
+        const fields = form([
+          ['product','Mahsulot ID'],
+          ['kind','Kod turi','select','gift',[
+            ['lifetime','Product Key'],['gift','Sovg‘a'],['trial','Sinov'],['beta','Beta'],
+            ['percent','Chegirma (%)'],['fixed_uzs','Chegirma (UZS)']
+          ]],
+          ['value','Qiymat (Product Key va sovg‘a uchun 0)','number',0],
+          ['hours','Amal qilish muddati (soat)','number',24],
+          ['count','Kodlar soni (2–20)','number',2],
+          ['confirm','Kodlar faqat bir marta ko‘rsatilishini tushundim','checkbox',false],
+        ], 'Kodlarni yaratish', async v => {
+          if (!v.confirm) throw Error('Bir martalik ko‘rsatishni tasdiqlang.');
+          const d = await api('owner/codes/issue', { ...v, cap: 1 });
+          if (!Array.isArray(d.items) || d.items.length !== v.count) throw Error('Javob to‘liq emas. Kodlar tarixini tekshiring.');
+          sheet('Yaratilgan kodlar',
+            el('p', {}, 'Kodlar faqat shu oynada ko‘rsatiladi. Oynani yopishdan oldin xavfsiz joyga ko‘chiring; umumiy qurilma yoki ochiq faylga saqlamang.'),
+            list(...d.items.map(x => item(x.codeId, el('code', {}, x.code)))));
+        });
+        const count = fields.querySelector('[name="count"]');
+        count.min = '2'; count.max = '20'; count.step = '1';
+        sheet('Bir martalik kodlar to‘plami', fields);
+      }),
     );
   }
   group('keys','Kalitlar va chegirmalar','Har bir hisob kodni bir marta ishlata oladi.');
