@@ -25,7 +25,10 @@ public partial class App : Application
             MaxResponseContentBufferSize = 4 * 1024 * 1024
         };
         var account = new Account(http.BaseAddress!);
-        var home = new Home(new Catalog(http), account, () => window?.Close());
+        var home = new Home(new Catalog(http), account, () => window?.Close(), () =>
+        {
+            if (window?.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter) presenter.Minimize();
+        });
         window = new Window { Title = "SysOne · Staging", Content = home.View };
         window.Activated += (_, state) => home.SetForeground(state.WindowActivationState != WindowActivationState.Deactivated);
         window.Closed += (_, _) => { home.Close(); account.Dispose(); http.Dispose(); };
@@ -90,7 +93,7 @@ internal sealed class Home
     public Grid View { get; } = new() { RequestedTheme = ElementTheme.Dark,
         Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 8, 14, 24)) };
 
-    public Home(Catalog catalog, Account account, Action exit)
+    public Home(Catalog catalog, Account account, Action exit, Action minimize)
     {
         this.catalog = catalog;
         this.account = account;
@@ -235,9 +238,12 @@ internal sealed class Home
                     {
                         XamlRoot = View.XamlRoot, Title = "Exit SysOne?",
                         Content = new TextBlock { Text = "The application will close. Windows will continue running." },
-                        PrimaryButtonText = "Exit application", CloseButtonText = "Cancel"
+                        PrimaryButtonText = "Exit application", SecondaryButtonText = "Minimize", CloseButtonText = "Cancel"
                     };
-                    if (await confirm.ShowAsync() == ContentDialogResult.Primary && !lifetime.IsCancellationRequested) exit();
+                    var powerAction = await confirm.ShowAsync();
+                    if (lifetime.IsCancellationRequested) return;
+                    if (powerAction == ContentDialogResult.Primary) exit();
+                    if (powerAction == ContentDialogResult.Secondary) minimize();
                 }
             }
             finally { if (!lifetime.IsCancellationRequested) center.IsEnabled = true; }
