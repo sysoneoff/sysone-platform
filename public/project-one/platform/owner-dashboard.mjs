@@ -15,6 +15,7 @@ const ownerNav=[
  ['catalog','Mahsulotlar','store','catalog.write',['publisher','legacy-catalog','achievements','multiplayer']],
  ['users','Foydalanuvchilar','profile','owner',[]],
  ['admins','Adminlar','adminShield','owner',[]],
+ ['keys','Kalitlar va chegirmalar','stack','keys.manage',[]],
  ['finance','Moliya','stack','finance.manage',['billing']],
  ['distribution','Tarqatish','collection','catalog.write',[]],
  ['design-group','Dizayn va brend','studio','design.publish',['design','design-history']],

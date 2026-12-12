@@ -37,7 +37,7 @@ for (const f of ['local.mjs', 'service.mjs', 'export-lib.mjs'])
   copy(path.join(root, 'tools/project-one', f), path.join(dest, 'tools/project-one', f));
 copy(path.join(root, 'desktop/ProjectOne/Owner-Studio.cmd'), path.join(dest, 'Owner-Studio.cmd'));
 copy(path.join(root,'tools/platform'),path.join(dest,'tools/platform'));
-for(const f of ['schema.sql','migrations/project_one_platform.sql']) copy(path.join(root,'database',f),path.join(dest,'database',f));
+for(const f of ['schema.sql','migrations/project_one_platform.sql','migrations/project_one_codes.sql','migrations/project_one_external.sql','migrations/project_one_multiplayer.sql','migrations/project_one_game_lobbies.sql','migrations/project_one_game_integrations.sql']) copy(path.join(root,'database',f),path.join(dest,'database',f));
 }
 if(process.env.SYSONE_BUILD_MODE==='staging'&&process.env.SYSONE_NODE_WINDOWS && process.env.SYSONE_NODE_LICENSE) {
   copy(process.env.SYSONE_NODE_WINDOWS,path.join(dest,'runtime','node.exe'));

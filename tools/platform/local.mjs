@@ -6,7 +6,6 @@ import path from 'node:path';
 import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { localDB, root } from './local-db.mjs';
-import { renewDue } from './renewals.mjs';
 import { platform, configuration } from './service.mjs';
 import { session, reqToken, checkAccess, uuid } from './common.mjs';
 import { service as design } from '../project-one/service.mjs';
@@ -234,18 +233,12 @@ export async function serve(options = {}) {
       ok,
     );
   });
-  const renewalTimer = setInterval(
-    () => renewDue(db).catch((e) => cfg.onError?.(e)),
-    60000,
-  );
-  renewalTimer.unref();
   return {
     url: 'http://127.0.0.1:' + server.address().port,
     db,
     objects,
     config: cfg,
     close: async () => {
-      clearInterval(renewalTimer);
       server.closeAllConnections();
       await new Promise((ok) => server.close(ok));
       db.conn.close();

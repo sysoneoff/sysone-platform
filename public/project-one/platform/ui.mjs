@@ -28,7 +28,7 @@ const terms = {
     'Mehmon',
     'Ochish',
     'Yordam',
-    'Hamyon',
+    'Kodni kiritish',
     'Musiqa',
     'Yutuqlar',
     'Oila',
@@ -50,7 +50,7 @@ const terms = {
     'Меҳмон',
     'Очиш',
     'Ёрдам',
-    'Ҳамён',
+    'Кодни киритиш',
     'Мусиқа',
     'Ютуқлар',
     'Оила',
@@ -72,7 +72,7 @@ const terms = {
     'Гость',
     'Открыть',
     'Помощь',
-    'Кошелёк',
+    'Активировать код',
     'Музыка',
     'Достижения',
     'Семья',
@@ -94,7 +94,7 @@ const terms = {
     'Guest',
     'Open',
     'Help',
-    'Wallet',
+    'Redeem Code',
     'Music',
     'Achievements',
     'Family',
@@ -178,7 +178,8 @@ const reasons = {
   scope_or_mfa_required: 'Ushbu amal uchun vakolat va tasdiqlovchi kod kerak.',
   operation_conflict:
     'Amalga ruxsat berilmadi yoki ma’lumot o‘zgargan. Holatni yangilang.',
-  insufficient_sb: 'SB yetarli emas.',
+  code_unavailable: 'Kod yaroqsiz, ishlatilgan yoki muddati tugagan.',
+  product_key_required: 'Product Key kerak.',
   mail_unavailable: 'Email orqali kirish hozir sozlanmagan.',
   mail_delivery_failed: 'Tasdiqlash xatini yetkazib bo‘lmadi.',
   code_expired: 'Kod yaroqsiz yoki muddati tugagan.',
@@ -394,7 +395,7 @@ export async function refresh() {
   state.lib=previous?.lib||[];state.pref=previous?.pref||guestPrefs();state.facts=previous?.facts||{};
   globalThis.window?.chrome?.webview?.postMessage({kind:'download-account',account:me.profile?.id||''});
   if(me.profile){
-    const keys=['library','settings','notifications','wallet'];
+    const keys=['library','settings','notifications'];
     const results=await Promise.allSettled(keys.map(key=>api(key,undefined,{signal:AbortSignal.timeout(6000)})));
     if(epoch!==refreshEpoch||state.me!==me)return;
     const result=Object.fromEntries(keys.map((key,i)=>[key,results[i]]));
@@ -404,8 +405,6 @@ export async function refresh() {
     state.facts={...state.facts};
     if(result.notifications.status==='fulfilled')state.facts.unread=result.notifications.value.unread;
     else delete state.facts.unread;
-    if(result.wallet.status==='fulfilled')state.facts.balance=result.wallet.value.paid+result.wallet.value.bonus;
-    else delete state.facts.balance;
   }
   state.locale=state.pref.locale||'uz';
   document.documentElement.lang=state.locale;

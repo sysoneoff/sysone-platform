@@ -1,3 +1,4 @@
+import { codes } from './codes.mjs';
 import { hash, json, fail, readBody, reqToken, session } from './common.mjs';
 import { passwords } from './passwords.mjs';
 import { consent } from './renewals.mjs';
@@ -32,6 +33,7 @@ const routes = [
   external,
   multiplayer,
   gameLobbies,
+  codes,
   commerce,
   billing,
   gameAchievements,
@@ -179,6 +181,16 @@ export async function platform(
           ? 'Windows Launcher'
           : 'Web',
       };
+    // Historical ledger fixtures are injected only by isolated migration tests.
+    // Never derive this option from request data, provider flags or environment variables.
+    if (config?.historicalLedgerFixture !== true) {
+      if (/^(wallet|topups(?:\/.*)?|promos\/redeem|plans|memberships\/(subscribe|renewal)|owner\/(offer|offer-status|promo|plan|refund))$/.test(path)) {
+        if (!user) fail(401, 'login_required');
+        fail(410, 'wallet_retired');
+      }
+      if (path === 'billing/click') fail(503, 'merchant_unavailable');
+      ctx.config = { ...config, freeClaimsOnly: true };
+    }
     for (const route of routes) {
       const result = await route(ctx);
       if (result !== undefined)

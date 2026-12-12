@@ -40,10 +40,11 @@ async function productDetail(p, go, offline=null) {
   if(owned&&p.kind==='GAME')actions.push(btn('Yutuqlar',()=>go('achievements',{product:p.product})));
   async function buy() {
     if (!state.me?.profile) return go('signin');
+    if (p.price > 0) return go('wallet');
     const k = uid();
     sheet(
       p.name,
-      el('p', {}, p.price===0?'Bepul mahsulot kutubxonangizga qo‘shiladi.':fmt(p.price) + ' SB hisobingizdan yechiladi.'),
+      el('p', {}, 'Bepul mahsulot kutubxonangizga qo‘shiladi.'),
       yes('Xaridni tasdiqlash', async () => {
         await api('purchases', {
           product: p.product,
@@ -60,7 +61,7 @@ async function productDetail(p, go, offline=null) {
   if (!owned && Number.isInteger(p.price))
     actions.push(
       yes(
-        p.price ? fmt(p.price) + ' SB · Xarid qilish' : 'Kutubxonaga olish',
+        p.price ? 'Product Key' : 'Kutubxonaga olish',
         buy,
       ),
     );
@@ -235,7 +236,7 @@ export async function screen(name, go, params = {}) {
       items.map((p) =>
         el('div',{class:'storeMediaRow'},readMedia(p).cover||readMedia(p).icon?mediaImage(readMedia(p).cover||readMedia(p).icon,p.name,{class:'storeMediaThumb'}):null,item(
           p.name,
-          p.kind + (name === 'store' ? ' · ' + fmt(p.price) + ' SB' : ''),
+          p.kind,
           [btn('Batafsil', () => detail(p, go))],
         )),
       ),
@@ -381,66 +382,25 @@ export async function screen(name, go, params = {}) {
       need(),
       btn(tr('signin'), () => go('signin')),
     );
-  if (name === 'wallet') {
-    const [w, orders, payments] = await Promise.all([api('wallet'), api('orders'),api('topups')]);
-    const labels={pending:'Kutilmoqda',prepared:'Tasdiq kutilmoqda',paid:'Tasdiqlangan',cancelled:'Bekor qilingan',expired:'Muddati tugagan'};
-    const account=state.me?.profile?.id;
-    const paymentText=p=>fmt(p.sb)+' SB · '+fmt(p.uzs)+' UZS · '+(labels[p.state]||p.state);
-    async function showPayment(p){
-      if(state.me?.profile?.id!==account)return;
-      const checkout=p.checkout?new URL(p.checkout):null;
-      const link=checkout?.origin==='https://my.click.uz'&&checkout.pathname==='/services/pay'?el('a',{href:checkout.href,target:'_blank',rel:'noopener noreferrer',class:'link'},'CLICK orqali to‘lash'):null;
-      sheet('To‘lov buyurtmasi',item(p.id,paymentText(p)),el('p',{class:'muted'},payments.mode==='sandbox'?'Sandbox buyurtmasi. Haqiqiy pul to‘lamang.':'Balans faqat server tasdiqlaganidan keyin to‘ldiriladi.'),link,btn('Holatni tekshirish',async()=>{const fresh=await api('topups/'+p.id);if(state.me?.profile?.id===account)await showPayment(fresh);}));
-    }
-    const nodes = [
-      el('div', { class: 'balance' }, fmt(w.paid + w.bonus) + ' SB'),
-      el(
-        'p',
-        { class: 'muted' },
-        'To‘ldirilgan ' + fmt(w.paid) + ' SB · Bonus ' + fmt(w.bonus) + ' SB',
-      ),
-      btn('Promokodni kiritish', () =>
-        sheet(
-          'Promokod',
-          form([['code', 'Promokod']], 'Faollashtirish', async (v) => {
-            await api('promos/redeem', v);
-            await reload();
-          }),
-        ),
-      ),
-    ];
-    nodes.push(el('p',{class:'muted'},payments.mode==='sandbox'?'CLICK · Sinov rejimi. Haqiqiy to‘lovlar qabul qilinmaydi.':payments.mode==='live'?'CLICK · Haqiqiy to‘lov':'Balansni pul orqali to‘ldirish hozircha yopiq.'));
-    const requests=new Map(),busy=new Set();
-    for (const o of w.offers || [])
-      nodes.push(
-        btn(fmt(o.sb) + ' SB · ' + fmt(o.uzs) + ' UZS', async () => {
-          if(busy.has(o.id)||state.me?.profile?.id!==account)return;
-          busy.add(o.id);if(!requests.has(o.id))requests.set(o.id,uid());
-          try{
-            const result=await api('topups',{offer:o.id,key:requests.get(o.id)});
-            requests.delete(o.id);
-            if(state.me?.profile?.id===account)await showPayment(result);
-          }finally{busy.delete(o.id);}
-        }),
-      );
-    return list(
-      ...nodes,
-      payments.items.length?el('h2',{},'Balans to‘ldirish tarixi'):null,
-      ...payments.items.map(p=>item(p.id,paymentText(p),[btn('Holat',async()=>showPayment(await api('topups/'+p.id)))])),
-      orders.items.length ? el('h2', {}, 'Xaridlar') : null,
-      ...orders.items.map((p) =>
-        item(p.product, p.status + ' · ' + fmt(p.price) + ' SB'),
-      ),
-      w.items.length ? el('h2', {}, 'Balans tarixi') : null,
-      ...w.items.map((x) =>
-        item(
-          (x.real_sb + x.bonus_sb > 0 ? '+' : '') +
-            fmt(x.real_sb + x.bonus_sb) +
-            ' SB',
-          x.kind + ' · ' + x.created,
-        ),
-      ),
-    );
+  if (name === 'wallet' || name === 'plans') {
+    const account = state.me.profile.id;
+    const entry = form([['code', 'Product Key / Discount Key', 'password']], 'Kodni tekshirish', async v => {
+      if (account !== state.me?.profile?.id) return;
+      const result = await api('redeem', v);
+      entry.reset();
+      if (account !== state.me?.profile?.id) return;
+      if (result.effect === 'discount') {
+        const amount = result.kind === 'percent' ? result.value + '%' : fmt(result.value) + ' UZS';
+        sheet('Chegirma saqlandi', item(result.product, amount),
+          el('p', {}, 'Chegirma litsenziya bermaydi. To‘lovlar o‘chirilgan.'));
+        return;
+      }
+      if (result.effect !== 'entitlement') throw Error('Kodni tekshirib bo‘lmadi.');
+      await refresh();
+      if (account === state.me?.profile?.id) await go('library');
+    });
+    entry.querySelector('input').autocomplete = 'off';
+    return list(el('p', {}, 'Mahsulot kaliti yoki chegirma kodini kiriting. To‘lovlar o‘chirilgan.'), entry);
   }
   if (name === 'notifications') {
     const data = await api('notifications');
@@ -554,7 +514,7 @@ export async function screen(name, go, params = {}) {
       ...d.approvals.map((x) =>
         item(
           x.product,
-          x.purpose + ' · ' + x.amount + ' SB · ' + x.state,
+          x.purpose + ' · ' + x.state,
           x.state === 'pending' && x.child !== profile.id
             ? [true, false].map((v) =>
                 btn(v ? 'Tasdiqlash' : 'Rad etish', async () => {
@@ -565,53 +525,6 @@ export async function screen(name, go, params = {}) {
             : [],
         ),
       ),
-    );
-  }
-  if (name === 'plans') {
-    const [p, m] = await Promise.all([api(name), api('memberships')]);
-    return list(
-      ...p.items.map((x) =>
-        item(x.name, fmt(x.price) + ' SB · ' + x.days + ' kun', [
-          btn('A’zo bo‘lish', () =>
-            sheet(
-              x.name,
-              yes(fmt(x.price) + ' SB · Tasdiqlash', async () => {
-                await api('memberships/subscribe', {
-                  plan: x.id,
-                  revision: x.rev,
-                  key: uid(),
-                });
-                await reload();
-              }),
-            ),
-          ),
-        ]),
-      ),
-      ...m.items.map((x) =>
-        item(
-          x.name,
-          'Muddat ' + new Date(x.ends * 1000).toLocaleDateString(),
-          x.active
-            ? [
-                btn(
-                  x.renew
-                    ? 'Avtomatik uzaytirishni bekor qilish'
-                    : 'Avtomatik uzaytirishga rozilik berish',
-                  async () => {
-                    await api('memberships/renewal', {
-                      period: x.id,
-                      enabled: !x.renew,
-                    });
-                    await reload();
-                  },
-                ),
-              ]
-            : [],
-        ),
-      ),
-      !p.items.length && !m.items.length
-        ? empty('A’zolik tariflari hali nashr qilinmagan')
-        : null,
     );
   }
   if (name === 'cloud') return cloudSavePage(go,params);

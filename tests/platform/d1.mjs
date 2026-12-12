@@ -38,6 +38,7 @@ try {
     'database/schema.sql',
     'database/migrations/project_one_design.sql',
     'database/migrations/project_one_platform.sql',
+    'database/migrations/project_one_codes.sql',
     'database/migrations/project_one_external.sql',
     'database/migrations/project_one_multiplayer.sql',
     'database/migrations/project_one_game_lobbies.sql',
@@ -102,6 +103,7 @@ try {
       body: body ? JSON.stringify(body) : undefined,
     });
     const r = await platform(request, path, db, objects, {
+      historicalLedgerFixture: true,
       gameLobbies: true,
       onError: (e) => console.error(e.message),
     });

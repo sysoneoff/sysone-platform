@@ -1,11 +1,3 @@
-// Deploy this wrapper only in the separately provisioned staging Worker.
-import worker from '../../.open-next/worker.js';
-import { d1Adapter } from './common.mjs';
-import { renewDue } from './renewals.mjs';
+// Scheduled balance debits are retired. Keep the existing staging entrypoint.
 export * from '../../.open-next/worker.js';
-export default {
-  ...worker,
-  scheduled(controller, env, context) {
-    context.waitUntil(renewDue(d1Adapter(env.SYSONE_DB)));
-  },
-};
+export { default } from '../../.open-next/worker.js';

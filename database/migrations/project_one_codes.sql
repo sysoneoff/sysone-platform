@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS so_codes(
+  id TEXT PRIMARY KEY,
+  digest TEXT NOT NULL UNIQUE,
+  issuer TEXT NOT NULL REFERENCES users(id),
+  product TEXT NOT NULL REFERENCES products(id),
+  target TEXT REFERENCES users(id),
+  kind TEXT NOT NULL CHECK(kind IN ('lifetime','gift','beta','trial','percent','fixed_uzs')),
+  value INTEGER NOT NULL CHECK(typeof(value)='integer' AND value>=0),
+  cap INTEGER NOT NULL CHECK(cap BETWEEN 1 AND 100000),
+  expires INTEGER NOT NULL,
+  revoked INTEGER,
+  created INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE TABLE IF NOT EXISTS so_code_claims(
+  code_id TEXT NOT NULL REFERENCES so_codes(id),
+  user_id TEXT NOT NULL REFERENCES users(id),
+  state TEXT NOT NULL CHECK(state IN ('reserved','granted','consumed')),
+  created INTEGER NOT NULL DEFAULT (unixepoch()),
+  PRIMARY KEY(code_id,user_id)
+);
+CREATE INDEX IF NOT EXISTS so_code_claims_user ON so_code_claims(user_id,created);

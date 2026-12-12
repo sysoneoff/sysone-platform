@@ -53,6 +53,7 @@ test('Isolated platform via HTTP and physical SQLite/object storage', async (t) 
     port: 0,
     mailDir: mail,
     config: {
+      historicalLedgerFixture: true,
       packageKey: pkgKey,
       click,
       onError: (e) => console.error('unexpected service exception', e.message),

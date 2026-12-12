@@ -18,6 +18,7 @@ export function localDB(dir) {
     'schema.sql',
     'migrations/project_one_design.sql',
     'migrations/project_one_platform.sql',
+    'migrations/project_one_codes.sql',
     'migrations/project_one_external.sql',
     'migrations/project_one_multiplayer.sql',
     'migrations/project_one_game_lobbies.sql',

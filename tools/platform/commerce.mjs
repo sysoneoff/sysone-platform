@@ -151,6 +151,7 @@ export async function commerce(c) {
         );
         if (!quote) fail(409, 'quote_changed');
         const price = quote.price;
+        if (price > 0 && c.config.freeClaimsOnly) fail(403, 'product_key_required');
         if(quote.runtime==='android.apk/1'){if(!c.config.androidDistribution)fail(503,'android_distribution_disabled');if(price>0)await androidPaidReady(db,c.config,p,quote.package_digest,price);}
         if(price>0&&quote.runtime==='windows.exe/1')await paidDistributionReady(db,c.config,p,quote.package_digest,price);
         await db.batch([

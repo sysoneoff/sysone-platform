@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { localDB } from '../../tools/platform/local-db.mjs';
+import { hash } from '../../tools/platform/common.mjs';
+import { platform } from '../../tools/platform/service.mjs';
+
+test('Code issue, atomic grants, reservations and revocation across HTTP sessions', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'sysone-codes-'));
+  const db = localDB(dir);
+  t.after(async () => {
+    db.conn.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  for (const user of ['owner', 'first', 'second']) {
+    db.conn.prepare('INSERT INTO users(id,name,role) VALUES(?,?,?)')
+      .run(user, user, user === 'owner' ? 'OWNER' : 'USER');
+    db.conn.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,datetime('now','+1 day'))")
+      .run(user, user, hash(user));
+  }
+  db.conn.exec(`
+    INSERT INTO products(id,slug,name) VALUES('app','app','App');
+    INSERT INTO so_editions(product,revision,name,about,kind,price,state,author)
+      VALUES('app',1,'App','','SOFTWARE',42,'live','owner');
+  `);
+  async function post(user, path, body) {
+    const request = new Request('https://fixture.invalid/api/v1/' + path, {
+      method: 'POST',
+      headers: { origin: 'https://fixture.invalid', cookie: 'sysone_session=' + user,
+        'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const response = await platform(request, path, db, {}, { factorKey: 'ab'.repeat(32) });
+    return { status: response.status, data: await response.json() };
+  }
+  for (const path of ['topups', 'memberships/subscribe', 'memberships/renewal', 'owner/promo', 'promos/redeem'])
+    assert.equal((await post('owner', path, {})).status, 410);
+  const paid = await post('first', 'purchases', { product: 'app', revision: 1, key: 'fixture-request-001' });
+  assert.equal(paid.status, 403);
+  assert.equal(paid.data.error, 'product_key_required');
+  const issue = (kind, extra = {}) => post('owner', 'owner/codes/issue',
+    { product: 'app', kind, hours: 2, cap: 1, ...extra });
+  assert.equal((await issue('gift')).status, 403);
+  db.conn.exec("INSERT INTO so_stepups VALUES('owner',unixepoch()+300)");
+  assert.equal((await post('first', 'owner/codes/issue', {})).status, 403);
+  const promo = await issue('percent', { value: 25 });
+  assert.equal(promo.status, 200);
+  const discount = await post('first', 'redeem', { code: promo.data.code });
+  assert.equal(discount.data.effect, 'discount');
+  assert.equal(discount.data.checkout, false);
+  assert.equal((await db.first('SELECT count(*) n FROM entitlements')).n, 0);
+  assert.equal((await db.first("SELECT count(*) n FROM so_code_claims WHERE state='reserved'")).n, 1);
+  assert.equal((await post('first', 'redeem', promo.data)).status, 409);
+  const grant = await issue('lifetime');
+  assert.equal(grant.status, 200);
+  const code = grant.data.code.toLowerCase().replaceAll('-', '');
+  assert.notEqual((await db.first('SELECT digest FROM so_codes WHERE id=?', grant.data.codeId)).digest, code);
+  const results = await Promise.all(['first', 'second'].map(user => post(user, 'redeem', { code })));
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+  const revoke = body => post('owner', 'owner/codes/revoke', body);
+  assert.equal((await revoke({ codeId: grant.data.codeId })).status, 400);
+  assert.equal((await revoke({ codeId: grant.data.codeId, confirm: true })).status, 200);
+  assert.equal((await db.first('SELECT count(*) n FROM entitlements')).n, 1);
+  const trial = await issue('trial', { value: 24, target: 'second' });
+  assert.equal((await post('first', 'redeem', trial.data)).status, 409);
+  db.conn.prepare('UPDATE so_codes SET expires=unixepoch()-1 WHERE id=?').run(trial.data.codeId);
+  assert.equal((await post('second', 'redeem', trial.data)).status, 409);
+  assert.equal((await db.first('SELECT count(*) n FROM so_ledger')).n, 0);
+});

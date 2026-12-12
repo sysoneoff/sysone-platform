@@ -235,7 +235,7 @@ async function catalogEditor(go) {
     el('label', {}, 'Imzolangan paket papkasini qo‘shish', upload),
     list(
       d.items.map((x) =>
-        item(x.name, x.state + ' · v' + x.revision + ' · ' + x.price + ' SB', [
+        item(x.name, x.state + ' · v' + x.revision + (x.price ? ' · Product Key' : ' · Bepul'), [
           btn('Tahrir / qaytarish', () => edit(x)),
           ...(x.state === 'live' && d.items.find(r => r.product === x.product && r.state !== 'draft') === x ? [btn('Katalogdan yashirish', () => sheet('Mahsulot yashirilsinmi?', btn('Tasdiqlash', async () => { await api('owner/catalog', {product:x.product, name:x.name, about:x.about, kind:x.kind, price:x.price, base:d.items.find(r => r.product === x.product).revision, state:'hidden'}); await go('owner',{section:'legacy-catalog'}); }))) ] : []),
         ]),
@@ -297,7 +297,8 @@ async function multiplayerEditor(go) {
 
 const adminScopes={
   'catalog.write':'Mahsulotlar va katalog',
-  'finance.manage':'Bucks va moliya',
+  'finance.manage':'Moliya',
+  'keys.manage':'Mahsulot va chegirma kodlari',
   'support.manage':'Texnik yordam',
   'design.publish':'Dizayn va brend',
   'platform.audit':'Xavfsizlik auditi',
@@ -377,7 +378,7 @@ async function ownerContent(go, params = {}) {
           sheet(
             label,
             d.code
-              ? el('code', {}, d.code)
+              ? el('div', {}, el('p', {}, 'Kod faqat bir marta ko‘rsatiladi. Uni xavfsiz saqlang.'), el('code', {}, d.code), item('ID', d.codeId))
               : item('Saqlandi', d.id || d.revision || ''),
           );
         }),
@@ -398,14 +399,13 @@ async function ownerContent(go, params = {}) {
       data.readiness?el('div',{},
         el('p',{class:'muted'},'Konfiguratsiya auditi. CLICK serverida tasdiqlash bajarilmagan.'),
         list(Object.entries(data.readiness.checks).map(([code,ok])=>item(({liveMode:'Live rejim',liveEnabled:'Live ruxsati',contractAttested:'Shartnoma tasdig‘i (operator)',notSandbox:'Sandbox belgisi o‘chiq',serviceConfigured:'Service ID',merchantConfigured:'Merchant ID',userConfigured:'Merchant User ID',secretConfigured:'Maxfiy kalit'})[code]||code,ok?'Bajarilgan':'Bajarilmagan'))),
-        list([item('Sandbox buyurtmalari',data.readiness.sandboxOrdersPresent?'Mavjud · live uchun alohida baza kerak':'Aniqlanmadi'),item('Bucks paketlari',data.readiness.enabledOfferPresent?'Faol paket mavjud':'Faol paket yo‘q')])
+        list([item('Sandbox buyurtmalari',data.readiness.sandboxOrdersPresent?'Mavjud · live uchun alohida baza kerak':'Aniqlanmadi')])
       ):empty('Merchant konfiguratsiyasi haqida ma’lumot yo‘q'),
-      el('h3',{},'To‘lovlar holati'),list(data.totals.length?data.totals.map(t=>item(labels[t.state]||t.state,money(t.count)+' ta · '+money(t.uzs)+' UZS · '+money(t.sb)+' SB')):empty('To‘lovlar yo‘q')),
+      el('h3',{},'To‘lovlar holati'),list(data.totals.length?data.totals.map(t=>item(labels[t.state]||t.state,money(t.count)+' ta · '+money(t.uzs)+' UZS')):empty('To‘lovlar yo‘q')),
       el('h3',{},'Mahalliy to‘lov auditi'),
       el('p',{class:'muted'},data.reconciliation?'Tekshirildi: '+money(data.reconciliation.checked)+' ta · CLICK bilan solishtirish bajarilmagan':'Audit ma’lumoti mavjud emas'),
-      data.reconciliation?list(data.reconciliation.items.length?data.reconciliation.items.map(p=>item(p.id,p.issues.map(code=>({prepare_mismatch:'Prepare mos emas',complete_mismatch:'Complete mos emas',ledger_mismatch:'Bucks yozuvi mos emas',unexpected_credit:'Kutilmagan Bucks yozuvi',unexpected_complete:'Kutilmagan Complete',unexpected_prepare:'Kutilmagan Prepare',expired_prepared:'Prepare muddati tugagan; merchant tekshiruvi kerak'})[code]||code).join(' · '))):empty('Tekshirilgan buyurtmalarda nomuvofiqlik aniqlanmadi')):null,
-      el('h3',{},'Bucks paketlari'),list(data.offers.length?data.offers.map(o=>item(o.id,money(o.sb)+' SB · '+money(o.uzs)+' UZS',[btn(o.enabled?'O‘chirish':'Yoqish',async()=>{await api('owner/offer-status',{id:o.id,enabled:!o.enabled});await go('owner',{section:'billing'});})])):empty('Paketlar yo‘q')),
-      el('h3',{},'So‘nggi 50 ta buyurtma'),list(data.items.length?data.items.map(p=>item(p.id,(labels[p.state]||p.state)+' · '+money(p.sb)+' SB · '+money(p.uzs)+' UZS')):empty('Buyurtmalar yo‘q')));
+      data.reconciliation?list(data.reconciliation.items.length?data.reconciliation.items.map(p=>item(p.id,p.issues.map(code=>({prepare_mismatch:'Prepare mos emas',complete_mismatch:'Complete mos emas',ledger_mismatch:'Arxiv yozuvi mos emas',unexpected_credit:'Kutilmagan Arxiv yozuvi',unexpected_complete:'Kutilmagan Complete',unexpected_prepare:'Kutilmagan Prepare',expired_prepared:'Prepare muddati tugagan; merchant tekshiruvi kerak'})[code]||code).join(' · '))):empty('Tekshirilgan buyurtmalarda nomuvofiqlik aniqlanmadi')):null,
+      el('h3',{},'So‘nggi 50 ta buyurtma'),list(data.items.length?data.items.map(p=>item(p.id,(labels[p.state]||p.state)+' · '+money(p.uzs)+' UZS')):empty('Buyurtmalar yo‘q')));
   }
   if(params.section==='admins')return has('owner')?adminManager():empty('Owner vakolati kerak');
   if(params.section==='design-history')return has('design.publish')?history(go):empty('Dizayn boshqaruvi vakolati kerak');
@@ -442,32 +442,27 @@ async function ownerContent(go, params = {}) {
 
     );
   group('catalog','Mahsulotlar','Katalog, tarqatish va multiplayer.');
-  if (has('finance.manage'))
+  if (has('keys.manage')) {
     ops.push(
-      btn('Payment Center · To‘lovlar',()=>go('owner',{section:'billing'})),
-      action('Bucks paketi yaratish','owner/offer',[
-        ['id','Paket ID'],['uzs','Narx (UZS)','number',1000],['sb','SB miqdori','number',1],['enabled','Faol','checkbox',false],
+      action('Kod yaratish', 'owner/codes/issue', [
+        ['product', 'Mahsulot ID'],
+        ['kind', 'Kod turi', 'select', 'lifetime', [
+          ['lifetime','Product Key'], ['gift','Sovg‘a'], ['trial','Sinov'], ['beta','Beta'],
+          ['percent','Chegirma (%)'], ['fixed_uzs','Chegirma (UZS)']
+        ]],
+        ['value','Qiymat (Product Key va sovg‘a uchun 0, sinov yoki beta uchun soat, chegirma uchun % yoki UZS)','number',0],
+        ['cap','Foydalanuvchilar limiti','number',1],
+        ['hours','Kod amal qilish muddati (soat)','number',24],
       ]),
-      action('Promokod chiqarish', 'owner/promo', [
-        ['amount', 'Bir kod qiymati (SB)', 'number', 1],
-        ['cap', 'Ishlatishlar limiti', 'number', 1],
-        ['hours', 'Amal qilish soati', 'number', 1],
-      ]),
-      action('Xaridni qaytarish', 'owner/refund', [
-        ['order', 'Buyurtma ID'],
-        ['reason', 'Sabab'],
-      ]),
-      action('A’zolik tarifi', 'owner/plan', [
-        ['id', 'Tarif ID'],
-        ['base', 'Joriy tahrir', 'number', 0],
-        ['name', 'Nomi'],
-        ['price', 'Narx (SB)', 'number', 0],
-        ['days', 'Kun', 'number', 30],
-        ['extraBytes', 'Qo‘shimcha xotira (bayt)', 'number', 0],
-        ['live', 'Nashr qilish', 'checkbox', false],
+      action('Kodni bekor qilish', 'owner/codes/revoke', [
+        ['codeId','Kod ID'], ['confirm','Avvalgi litsenziyalar saqlanadi. Bekor qilishni tasdiqlayman','checkbox',false]
       ]),
     );
-  group('finance','Bucks va moliya','Promokodlar, qaytarish va a’zolik.');
+  }
+  group('keys','Kalitlar va chegirmalar','Har bir hisob kodni bir marta ishlata oladi.');
+  if (has('finance.manage'))
+    ops.push(btn('Payment Center · To‘lovlar o‘chirilgan',()=>go('owner',{section:'billing'})));
+  group('finance','Moliya','CLICK · To‘lovlar o‘chirilgan.');
   if (has('support.manage'))
     ops.push(
       btn('Murojaatlar',()=>go('owner',{section:'tickets'})),
@@ -506,7 +501,7 @@ export async function owner(go,params={}){
  const section=params.section||'overview';
  const active=entries.find(n=>n[0]===section||n[4].includes(section));
  const openSection=id=>go('owner',id==='overview'?{}:{section:id});
- const groups=[['Umumiy',['overview']],['Mahsulot va biznes',['catalog','distribution','finance','design-group','support']],['Kirish va xavfsizlik',['users','admins','security']],['Infratuzilma',['storage','backup','audit']]];
+ const groups=[['Umumiy',['overview']],['Mahsulot va biznes',['catalog','distribution','keys','finance','design-group','support']],['Kirish va xavfsizlik',['users','admins','security']],['Infratuzilma',['storage','backup','audit']]];
  const rail=el('nav',{class:'ownerV2Rail',ariaLabel:'Boshqaruv bo‘limlari'},groups.map(([title,ids])=>{
   const nodes=entries.filter(n=>ids.includes(n[0]));
   return nodes.length?el('section',{class:'ownerV3NavGroup'},el('h2',{},title),nodes.map(n=>btn([glyph(n[2]),el('span',{},n[1])],()=>openSection(n[0]),{class:'ownerV2Nav','aria-current':active===n?'page':undefined}))):null;

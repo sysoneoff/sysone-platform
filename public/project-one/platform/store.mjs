@@ -21,7 +21,7 @@ function revealStore(node,duration=200){
  if(motionReduced()||document.body.dataset.quality==='eco'||typeof node.animate!=='function')return;
  storeAnimations.set(node,node.animate([{opacity:.55,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration,easing:'ease-out'}));
 }
-export const priceLabel=p=>Number.isInteger(p.price)?p.price===0?'Bepul':fmt(p.price)+' SB':'Narx mavjud emas';
+export const priceLabel=p=>Number.isInteger(p.price)?p.price===0?'Bepul':'Product Key':'Narx mavjud emas';
 const sortName=(a,b)=>a.name.localeCompare(b.name)||a.product.localeCompare(b.product);
 const sortRecent=(a,b)=>String(b.created||'').localeCompare(String(a.created||''))||sortName(a,b);
 export function filterCatalog(items,filters,owned=new Set()){
