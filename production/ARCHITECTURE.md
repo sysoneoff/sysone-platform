@@ -24,6 +24,8 @@ StoreSurface is a native WinUI projection of the shared public catalog. The Shop
 
 SettingsSurface is a native full-viewport form. Its Settings icon uses the same measured source clip and reverse transition; controls continue to read and save the existing staging preferences, then apply motion/material and audio changes immediately. A failed save stays on the page with an error. Physical Windows keyboard, focus and visual review remain open.
 
+LibrarySurface is a native full-viewport view of authenticated owned products. It opens from the measured Library icon while account and entitlement requests run independently with a linked cancellation token. Guest, empty, loading and request-failure states use actual account responses. The existing native sign-in and Redeem Code dialogs remain the action path from this surface; paid checkout remains disabled. Closing Library cancels its request and reverses the icon transition.
+
 Control Center uses one bounded in-app AcrylicBrush only in effective Max mode and a solid color in the other modes. High contrast selects the Windows system background color. Its content uses a short Composition opacity/vertical-offset rise; Off and reduced motion skip it.
 
 The transition service carries partial progress only when reversing the same active page. Switching from Store to detail starts the new surface at its closed state, and returning to Store starts at its fully open state; progress from a different page is never reused.

@@ -55,6 +55,10 @@ try {
     [void](Wait-SysOneControl 'Store access')
     Invoke-SysOneButton 'Store Back'
     Start-Sleep -Milliseconds 450
+    Invoke-SysOneButton 'Library'
+    [void](Wait-SysOneControl 'Owned products')
+    Invoke-SysOneButton 'Library Back'
+    Start-Sleep -Milliseconds 450
     [void](Wait-SysOneControl 'Search this section')
     Invoke-SysOneButton 'Commands'
     [void](Wait-SysOneControl 'Find an action')

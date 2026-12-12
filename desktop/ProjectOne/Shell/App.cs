@@ -43,6 +43,7 @@ internal sealed class Home
     private readonly SoundEngine sound = new();
     private readonly StoreSurface storeSurface = new();
     private readonly SettingsSurface settingsSurface = new();
+    private readonly LibrarySurface librarySurface = new();
     private ScrollViewer? detailPage;
     private Windows.Foundation.Rect? settingsOrigin;
     private bool settingsClosing;
@@ -55,6 +56,7 @@ internal sealed class Home
         IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom };
     private Border? headerSurface;
     private readonly CancellationTokenSource lifetime = new();
+    private CancellationTokenSource? libraryLoad;
     private readonly Button gamingTab = new() { Content = "Gaming", MinWidth = 92 };
     private readonly Button programmingTab = new() { Content = "Programming", MinWidth = 130 };
     private int sectionIndex;
@@ -116,7 +118,10 @@ internal sealed class Home
         controls.Children.Add(reload);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(reload, "Refresh");
         ToolTipService.SetToolTip(reload, "Refresh catalog");
-        var library = new Button { Content = "Library", VerticalAlignment = VerticalAlignment.Bottom };
+        var library = new Button { Content = new SymbolIcon(Symbol.Library), Width = 48, Height = 48,
+            VerticalAlignment = VerticalAlignment.Bottom };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(library, "Library");
+        ToolTipService.SetToolTip(library, "Library");
         var panel = new LibraryPanel(account, View, lifetime.Token, sound);
         var action = new Button();
         async System.Threading.Tasks.Task OpenLibrary(Product? claim = null)
@@ -125,7 +130,6 @@ internal sealed class Home
             action.IsEnabled = false;
             libraryOpen = true;
             library.IsEnabled = settings.IsEnabled = false;
-            library.Content = "Loading…";
             try { await panel.Open(claim); }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
             finally
@@ -134,13 +138,11 @@ internal sealed class Home
                 if (!lifetime.IsCancellationRequested)
                 {
                     action.IsEnabled = true;
-                    library.Content = "Library";
                     library.IsEnabled = true;
                     settings.IsEnabled = reload.IsEnabled;
                 }
             }
         }
-        library.Click += async (_, _) => await OpenLibrary();
         action.Click += async (_, _) =>
         {
             if (action.Tag is Product product && cachedAt == null && !unavailable &&
@@ -257,6 +259,7 @@ internal sealed class Home
         View.Children.Add(home);
         View.Children.Add(storeSurface);
         View.Children.Add(settingsSurface);
+        View.Children.Add(librarySurface);
         View.Children.Add(page);
         View.Children.Add(boot);
         FrameworkElement detailBackground = home;
@@ -264,12 +267,15 @@ internal sealed class Home
         FrameworkElement? detailSource = null;
         bool storeClosing = false;
         Windows.Foundation.Rect? storeOrigin = null;
+        bool libraryClosing = false;
+        Windows.Foundation.Rect? libraryOrigin = null;
         Windows.Foundation.Rect? Bounds(FrameworkElement source) => source.ActualWidth > 0 && source.ActualHeight > 0
             ? source.TransformToVisual(View).TransformBounds(new Windows.Foundation.Rect(0, 0, source.ActualWidth, source.ActualHeight))
             : null;
         void OpenStore()
         {
             if (page.Visibility == Visibility.Visible || settingsSurface.Visibility == Visibility.Visible ||
+                librarySurface.Visibility == Visibility.Visible ||
                 (storeSurface.Visibility == Visibility.Visible && !storeClosing)) return;
             storeClosing = false;
             sound.Play(Cue.Confirm);
@@ -303,10 +309,76 @@ internal sealed class Home
         }
         storeButton.Click += (_, _) => OpenStore();
         storeSurface.BackButton.Click += (_, _) => CloseStore();
+        async System.Threading.Tasks.Task RefreshLibrarySurface()
+        {
+            libraryLoad?.Cancel();
+            libraryLoad?.Dispose();
+            libraryLoad = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            var token = libraryLoad.Token;
+            librarySurface.Loading();
+            try
+            {
+                var identity = await account.Me(token);
+                if (token.IsCancellationRequested || librarySurface.Visibility != Visibility.Visible) return;
+                if (identity.Profile is null) { librarySurface.Guest(); return; }
+                var owned = await account.Library(token);
+                if (token.IsCancellationRequested || librarySurface.Visibility != Visibility.Visible) return;
+                librarySurface.Show(identity.Profile.Name, owned);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException)
+            {
+                if (!token.IsCancellationRequested && librarySurface.Visibility == Visibility.Visible)
+                    librarySurface.Failure();
+            }
+        }
+        void OpenLibrarySurface()
+        {
+            if (page.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible ||
+                settingsSurface.Visibility == Visibility.Visible ||
+                (librarySurface.Visibility == Visibility.Visible && !libraryClosing)) return;
+            var reversing = libraryClosing;
+            libraryClosing = false;
+            sound.Play(Cue.Confirm);
+            if (librarySurface.Visibility != Visibility.Visible)
+                libraryOrigin = Bounds(library);
+            if (librarySurface.Visibility != Visibility.Visible || reversing) _ = RefreshLibrarySurface();
+            librarySurface.Visibility = Visibility.Visible;
+            transition.Page(librarySurface, librarySurface.Body, home, View, libraryOrigin, true, preferences.Motion,
+                () => home.Visibility = Visibility.Collapsed, library);
+            librarySurface.BackButton.Focus(FocusState.Keyboard);
+        }
+        void CloseLibrarySurface(Action? after = null)
+        {
+            if (librarySurface.Visibility != Visibility.Visible) { after?.Invoke(); return; }
+            if (libraryClosing) return;
+            libraryClosing = true;
+            libraryLoad?.Cancel();
+            sound.Play(Cue.Back);
+            home.Visibility = Visibility.Visible;
+            transition.Page(librarySurface, librarySurface.Body, home, View, libraryOrigin, false, preferences.Motion, () =>
+            {
+                libraryClosing = false;
+                librarySurface.Visibility = Visibility.Collapsed;
+                libraryOrigin = null;
+                if (after == null) library.Focus(FocusState.Keyboard);
+                after?.Invoke();
+            }, libraryOrigin is null ? null : library);
+        }
+        library.Click += (_, _) => OpenLibrarySurface();
+        librarySurface.BackButton.Click += (_, _) => CloseLibrarySurface();
+        librarySurface.ActionButton.Click += async (_, _) =>
+        {
+            librarySurface.ActionButton.IsEnabled = false;
+            try { await OpenLibrary(); }
+            finally { if (!lifetime.IsCancellationRequested && librarySurface.Visibility == Visibility.Visible)
+                    await RefreshLibrarySurface(); }
+        };
         void EditSettings()
         {
             if (!preferencesLoaded) { status.Text = "Settings are loading. Try again shortly."; return; }
             if (detailPage?.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible ||
+                librarySurface.Visibility == Visibility.Visible ||
                 (settingsSurface.Visibility == Visibility.Visible && !settingsClosing)) return;
             settingsClosing = false;
             sound.Play(Cue.Confirm);
@@ -380,7 +452,7 @@ internal sealed class Home
                     reload.IsEnabled = settings.IsEnabled = settingsSurface.SaveButton.IsEnabled = true;
             }
         }
-        void CloseOverlay(Action? after = null) => CloseSettings(() => CloseStore(after));
+        void CloseOverlay(Action? after = null) => CloseSettings(() => CloseStore(() => CloseLibrarySurface(after)));
         var commands = new Button { Content = new SymbolIcon(Symbol.Keyboard), Width = 48, Height = 48,
             VerticalAlignment = VerticalAlignment.Bottom };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(commands, "Commands");
@@ -417,9 +489,10 @@ internal sealed class Home
                 {
                     case "Gaming": NavigateHome(0); break;
                     case "Programming": NavigateHome(1); break;
-                    case "Store": if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseSettings(OpenStore));
-                        else CloseSettings(OpenStore); break;
-                    case "Library": NavigateHomeAction(() => _ = OpenLibrary()); break;
+                    case "Store": if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseOverlay(OpenStore));
+                        else if (storeSurface.Visibility == Visibility.Visible) OpenStore();
+                        else CloseOverlay(OpenStore); break;
+                    case "Library": NavigateHomeAction(OpenLibrarySurface); break;
                     case "Settings": NavigateHomeAction(EditSettings); break;
                     case "Search": NavigateHomeAction(() => search.Focus(FocusState.Keyboard)); break;
                     case "Refresh": NavigateHomeAction(Refresh); break;
@@ -447,8 +520,9 @@ internal sealed class Home
                 e.Handled = true;
                 if (destination == 2)
                 {
-                    if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseSettings(OpenStore));
-                    else CloseSettings(OpenStore);
+                    if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseOverlay(OpenStore));
+                    else if (storeSurface.Visibility == Visibility.Visible) OpenStore();
+                    else CloseOverlay(OpenStore);
                 }
                 else NavigateHome(destination);
             };
@@ -461,6 +535,7 @@ internal sealed class Home
             detailSource = null;
             storeOrigin = null;
             settingsOrigin = null;
+            libraryOrigin = null;
         };
         void NavigateHome(int destination)
         {
@@ -519,10 +594,11 @@ internal sealed class Home
         keyboardBack.Invoked += (_, e) =>
         {
             if (page.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible ||
-                settingsSurface.Visibility == Visibility.Visible)
+                settingsSurface.Visibility == Visibility.Visible || librarySurface.Visibility == Visibility.Visible)
             {
                 if (page.Visibility == Visibility.Visible) ReturnHome();
                 else if (settingsSurface.Visibility == Visibility.Visible) CloseSettings();
+                else if (librarySurface.Visibility == Visibility.Visible) CloseLibrarySurface();
                 else CloseStore();
                 e.Handled = true;
             }
@@ -532,10 +608,11 @@ internal sealed class Home
         {
             if (e.Key != Windows.System.VirtualKey.Escape &&
                 !((page.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible ||
-                    settingsSurface.Visibility == Visibility.Visible) &&
+                    settingsSurface.Visibility == Visibility.Visible || librarySurface.Visibility == Visibility.Visible) &&
                     e.Key == Windows.System.VirtualKey.Back)) return;
             if (page.Visibility == Visibility.Visible) ReturnHome();
             else if (settingsSurface.Visibility == Visibility.Visible) CloseSettings();
+            else if (librarySurface.Visibility == Visibility.Visible) CloseLibrarySurface();
             else if (storeSurface.Visibility == Visibility.Visible) CloseStore();
             else if (search.Text.Length > 0) search.Text = "";
             else return;
@@ -748,6 +825,8 @@ internal sealed class Home
     public void Close()
     {
         lifetime.Cancel();
+        libraryLoad?.Cancel();
+        libraryLoad?.Dispose();
         clockTimer.Stop();
         boot.Stop();
         transition.Dispose();
