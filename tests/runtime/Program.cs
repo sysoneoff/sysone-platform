@@ -41,6 +41,8 @@ class Suite
 
     static async Task Main()
     {
+        CatalogFixture.Run();
+        Pass("Guest catalog compatibility, hidden themes, malformed payload and cancellation");
         await HttpsObjectFixture.Run();
         Pass("HTTPS origin, public IPv4 policy, signed provider and bounded HTTP response fixture");
         // Native signing uses only an ephemeral test key; no game or GitHub publication.

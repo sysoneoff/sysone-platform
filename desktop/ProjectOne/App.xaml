@@ -3,6 +3,20 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Microsoft.UI.Xaml.Controls">
     <Application.Resources>
-        <controls:XamlControlsResources/>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <controls:XamlControlsResources/>
+            </ResourceDictionary.MergedDictionaries>
+            <ItemsPanelTemplate x:Key="RailPanel">
+                <ItemsStackPanel Orientation="Horizontal"/>
+            </ItemsPanelTemplate>
+            <DataTemplate x:Key="ProductTile">
+                <StackPanel Width="180" Padding="12" Spacing="8">
+                    <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold"
+                               TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Compatibility}" Opacity="0.85"/>
+                </StackPanel>
+            </DataTemplate>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

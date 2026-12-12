@@ -1,0 +1,28 @@
+# Native production requirements
+
+IDs reference the full numbered master sections including all subfeatures and references. Rows cover upgrade work. Existing code paths indicate reuse candidates. QA IDs identify pending gates, completed evidence lives in MASTER_PRODUCTION_STATUS. W = Windows, A = Android, B = browser/backend, * = shared. A dash indicates no known external blocker.
+
+|ID / phase|Target|Priority|State|Scope and code|Gate / blocker|Next|
+|---|---|---|---|---|---|---|
+|00–01 / 00|*|P0|IN_PROGRESS|Identity, baseline, branch, infrastructure, production/|W9 / deployed SHA unknown|Map Worker versions to source|
+|02 / 01|W|P0|IN_PROGRESS|WinUI, typed catalog, state migration, desktop/ProjectOne/Shell|W1–2 / Windows hardware|Prove build then migrate host|
+|03 / 02|W B|P0–1|IN_PROGRESS|Boot, rail, hubs, Store, Library, profile, power, Spaces, command center, all original features, Shell and public/project-one/platform|W2–3 / —|Center rail focus and restore navigation|
+|04 / 03|W B|P0|NOT_STARTED|Composition, reversible motion and fallbacks, Shell|W3–4 / —|Implement source geometry|
+|05 / 03|W|P0–1|NOT_STARTED|Original cues, music, buses, device changes, Shell|W3 / —|Add bounded mixer|
+|06 / 03|W|P0|NOT_STARTED|SAPE, frame pacing, caches, Freeze Guard, Shell|W4 / real device|Add timing probes|
+|07 / 05|W|P0–1|NOT_STARTED|SIRE, streamer, OBS, privacy, restore, DesktopCore.cs|W6 / —|Scope policies to owned work|
+|08 / 05|W B|P0–1|NOT_STARTED|Session, game overlay, HUD, capture, resume, multiplayer, WindowsExeHost.cs and Capture.cs|W6 W8 / —|Define ready and exit protocol|
+|09 / 05|W|P0|NOT_STARTED|Finished software, permissions, isolation, files and windows, WindowsExeHost.cs|W6 / —|Separate trusted EXE and web profiles|
+|10 / 04|W B|P0|NOT_STARTED|Queue, patch, storage, offline, signed update, DownloadQueue.cs Packages.cs LauncherUpdate.cs|W1 W5 / release signing unverified|Test recovery and secure floor|
+|11a / 01+06|*|P0|NOT_STARTED|AEGIS, MFA, RBAC, device, DRM, IPC, security center and recovery, tools/platform/common.mjs|W7 W9 / —|Map publish scopes and revocation|
+|11b / 09|W B|P1|BLOCKED|Per-title EOS/EAC, moderation, sdk/godot|W8 / provisioning unverified|Document integration and fixtures|
+|12a / 06|*|P0|NOT_STARTED|Product Key, discount, free grants, UZS and wallet retirement, commerce.mjs|W7 / —|Inventory ledger writers and clients|
+|12b / 08|B|P0–1|IN_PROGRESS|CLICK first, reserve providers, orders, journal, Telegram, service.mjs billing.mjs|W9 / live DISABLED|Validate isolated callbacks and bot authorization|
+|13 / 07|B|P0–1|NOT_STARTED|All Owner Center groups, permissions, releases, experience, finance and operations, owner.mjs|W7 / —|Enforce action scopes and step-up|
+|14a / 03|W|P0–1|NOT_STARTED|Input, device, accessibility, persistent settings, Shell|W3 / —|Persist supported controls|
+|14b / 09|*|P0–2|NOT_STARTED|Account, family, saves, sync, media, remote, companion, support, UserStorage.cs mobile/android|W8 / —|Define conflict and consent flows|
+|15 / 05|*|P0|NOT_STARTED|Versioned capabilities, IPC and examples, sdk/godot|W6 W9 / —|Negotiate scoped protocol|
+|16–18 / 10|*|P0|IN_PROGRESS|Data, operations, observability, legal, CI, .github/workflows|W1–9 / hardware|Collect automated and Owner evidence|
+|19a / 11|*|P0|IN_PROGRESS|Staging isolation and rehearsal, DEPLOYMENT_RUNBOOK|W9 / Wrangler 10000|Verify migration and storage isolation|
+|19b / 12|*|P0|BLOCKED|Signed release and production promotion, release-trust|W1–9 / mandatory gates|Verify all gates before promotion|
+|20 / 13|*|P0|NOT_STARTED|Verification and Uzbek handoff, production/|W1–9 / —|Attach actual evidence|

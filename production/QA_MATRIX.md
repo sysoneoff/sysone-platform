@@ -1,0 +1,28 @@
+# Windows Owner acceptance
+
+All rows pending. Record result, UTC, SHA, installer hash, OS build, hardware, display scale, network, steps, expected vs actual, redacted screenshot or trace per row. Use isolated accounts and staging only. Mark missing features blocked. Never use customer data or real payments.
+
+|ID|Procedure and required outcome|
+|---|---|
+|W1|Verify signature and SHA256. Install clean as standard user. Upgrade previous build with settings, installed game and saves. Repair, rollback to trusted build, uninstall. Check one shortcut, preserved ownership, documents and saves. Reject unsigned, expired, replayed and downgraded updates.|
+|W2|Boot online, offline and throttled. Switch Gaming/Programming, empty catalog, search, Store, Library, product, profile, settings, Back/Home, tray, exit and cancel. Check focus restoration, retry, no stale privileges, no IDE or Bucks. No OS shutdown on exit.|
+|W3|Use keyboard, mouse, Xbox, compatible DualSense, touch, Narrator, high contrast, text scaling, UZ/RU/EN, 1366×768 and mixed DPI monitors. Resize, minimize and reverse mid-transition in each motion mode. Remove source, enable reduced motion, change audio device, mute each bus. Check focus, no clipping, stuck panels or doubled cues.|
+|W4|On i7-9700/UHD630/24GB Windows 11 compare old/new with same workload via WPR/WPA. Record cold/warm startup, idle and in-game CPU/GPU/private RAM, median/p95/p99 frames, drops and input p95. Target cold ≤3s, idle CPU ≤3%, GPU ≤5%, RAM <300MB, input ≤50ms and 16.67ms at 60Hz. Exercise 120/144Hz if available, 1000 transitions, 8h soak, large catalog and memory pressure.|
+|W5|Queue concurrent installs, throttle, pause, restart, change ETag, disconnect disk, deny writes, exhaust disk, corrupt a test package, repair and move. Require verified resume or clean restart, no partial activation, intact saves and safe rollback.|
+|W6|Launch EXE, web and dual products repeatedly. Test SDK ready/timeout, switch, overlay, capture consent, OBS and Discord, stream privacy, save acknowledgment, cancel exit, crash and restart. Verify protected processes unchanged, restore resource settings, no update restart during play.|
+|W7|Use guest, user, scoped/revoked Admin and Owner. Try direct privileged links, publish draft, grant/revoke scopes, MFA, recovery, logout, private diagnostics. Verify denial, audit, no draft leakage. Race two redemptions, expire/revoke unused keys, try discount alone. Require one valid grant, retained ownership and no checkout.|
+|W8|Compare web, Android and Windows catalog and licenses. Disconnect trusted device, expire offline license, conflict local/cloud saves and retain both. Check quota, pairing revocation, family, privacy, export, support and deletion on fixtures. Test lobby invite, disconnect/reconnect, mute/report and unlink only with provisioned services.|
+|W9|Review Actions evidence for malformed IPC, auth, package traversal, signature failures, secrets/dependencies, migration restore, duplicate/reordered/refund callback fixtures and payment lock. Require staging smoke and rollback rehearsal before approval.|
+
+## Early WinUI preview only
+
+Download the matching SysOne-WinUI-UNSIGNED-staging artifact from the native Actions job. Extract the outer artifact into an empty folder. In PowerShell run the following from that folder on an isolated test machine. Compare with the job summary as well. Respect Windows security prompts. This unsigned preview covers only the catalog subset of W2 and W3.
+
+```powershell
+$actual = (Get-FileHash .\SysOne-staging.zip -Algorithm SHA256).Hash
+if ($actual -ne ((Get-Content .\SHA256SUMS -Raw) -split '\s+')[0]) { throw 'Hash mismatch' }
+Expand-Archive .\SysOne-staging.zip -DestinationPath .\preview
+.\preview\SysOne.exe
+```
+
+Confirm staging title, logo, section labels, published products or honest empty state. Select a second item when available, change sections and return. Require previous selection and matching details. Disconnect and refresh, expect retry within 15 seconds. Reconnect and refresh. Close during a request. Record any crash, focus loss, clipped labels or network error without retry.

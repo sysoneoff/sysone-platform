@@ -25,6 +25,7 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(NativeShell)' == 'true'">
     <Compile Include="Shell/**/*.cs"/>
+    <Content Include="../../public/project-one/assets/brand/app-512.png" Link="brand.png" CopyToOutputDirectory="PreserveNewest"/>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260317003"/>
   </ItemGroup>
   <ItemGroup Condition="'$(NativeShell)' != 'true'">

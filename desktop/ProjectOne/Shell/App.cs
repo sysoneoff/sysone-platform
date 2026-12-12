@@ -39,12 +39,18 @@ internal sealed class Home
     private readonly ListView products = new() { SelectionMode = ListViewSelectionMode.Single };
     private readonly TextBlock details = new() { TextWrapping = TextWrapping.Wrap, MaxLines = 4, TextTrimming = TextTrimming.CharacterEllipsis };
     private Product[]? items;
+    private readonly System.Collections.Generic.Dictionary<string, string> selection = new();
     public Grid View { get; } = new() { Padding = new Thickness(32), RowSpacing = 16 };
 
     public Home(Catalog catalog)
     {
         this.catalog = catalog;
         var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
+        controls.Children.Add(new Image
+        {
+            Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///brand.png")),
+            Width = 48, Height = 48
+        });
         controls.Children.Add(section);
         controls.Children.Add(reload);
         foreach (var element in new FrameworkElement[] { controls, status, products, details })
@@ -53,9 +59,26 @@ internal sealed class Home
             View.RowDefinitions.Add(new RowDefinition { Height = element == products ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
             View.Children.Add(element);
         }
+        products.ItemsPanel = (ItemsPanelTemplate)Application.Current.Resources["RailPanel"];
+        products.ItemTemplate = (DataTemplate)Application.Current.Resources["ProductTile"];
+        products.VerticalAlignment = VerticalAlignment.Center;
+        ScrollViewer.SetHorizontalScrollMode(products, ScrollMode.Enabled);
+        ScrollViewer.SetHorizontalScrollBarVisibility(products, ScrollBarVisibility.Auto);
+        ScrollViewer.SetVerticalScrollMode(products, ScrollMode.Disabled);
+        ScrollViewer.SetVerticalScrollBarVisibility(products, ScrollBarVisibility.Disabled);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(products, "Catalog");
         section.SelectionChanged += (_, _) => ShowSection();
-        products.SelectionChanged += (_, _) => details.Text = (products.SelectedItem as Product)?.About ?? "";
+        products.SelectionChanged += (_, _) =>
+        {
+            if (products.SelectedItem is not Product current)
+            {
+                details.Text = "";
+                return;
+            }
+            selection[current.Kind] = current.ProductId;
+            details.Text = current.Name + Environment.NewLine + current.About;
+            products.ScrollIntoView(current);
+        };
         reload.Click += (_, _) => Refresh();
     }
 
@@ -64,9 +87,10 @@ internal sealed class Home
         if (items is null) return;
         var kind = section.SelectedIndex == 0 ? "GAME" : "SOFTWARE";
         var visible = items.Where(p => p.Kind == kind).ToArray();
+        selection.TryGetValue(kind, out var previous);
         products.ItemsSource = visible;
         status.Text = visible.Length == 0 ? "No published products in this section." : $"{visible.Length} products";
-        if (visible.Length > 0) products.SelectedIndex = 0;
+        products.SelectedItem = visible.FirstOrDefault(p => p.ProductId == previous) ?? visible.FirstOrDefault();
     }
 
     public async void Refresh()
