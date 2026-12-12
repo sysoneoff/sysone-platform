@@ -213,7 +213,7 @@ jobs:
         shell: pwsh
         run: |
           $root = 'desktop/ProjectOne/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64'
-          foreach ($file in 'SysOne.exe','SysOne.dll','Microsoft.UI.Xaml.dll','brand.png','instant.gif','startup.ogg','focus.wav','confirm.wav','back.wav','error.wav') {
+          foreach ($file in 'SysOne.exe','SysOne.dll','Microsoft.UI.Xaml.dll','brand.png','instant.gif','startup.ogg','focus.wav','confirm.wav','back.wav','error.wav','notification.wav') {
             if (!(Test-Path "$root/$file")) { throw "Missing $file" }
           }
           tar.exe -a -cf SysOne-staging.zip -C $root .

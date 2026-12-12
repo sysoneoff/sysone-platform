@@ -6,7 +6,7 @@ using Windows.Media.Playback;
 
 namespace SysOne.ProjectOne;
 
-internal enum Cue { Startup, Focus, Confirm, Back, Error }
+internal enum Cue { Startup, Focus, Confirm, Back, Error, Notification }
 
 // Local, bounded UI bus. The OS owns the output device; no capture or network access.
 internal sealed class SoundEngine : IDisposable
@@ -19,14 +19,15 @@ internal sealed class SoundEngine : IDisposable
     public void Apply(SoundPreferences? next)
     {
         levels = next ?? new SoundPreferences();
-        foreach (var player in players.Values) player.Volume = Volume;
+        foreach (var (cue, player) in players) player.Volume = Volume(cue);
     }
 
-    private double Volume => levels.Muted ? 0 : Math.Clamp(levels.Master * levels.Ui, 0, 1);
+    private double Volume(Cue cue) => levels.Muted ? 0 : Math.Clamp(levels.Master *
+        (cue == Cue.Notification ? levels.Notification : levels.Ui), 0, 1);
 
     public void Play(Cue cue)
     {
-        if (disposed || Volume <= 0) return;
+        if (disposed || Volume(cue) <= 0) return;
         var now = Environment.TickCount64;
         var gap = cue == Cue.Focus ? 90 : 65;
         if (lastPlayed.TryGetValue(cue, out var previous) && now - previous < gap) return;
@@ -41,11 +42,12 @@ internal sealed class SoundEngine : IDisposable
                     Cue.Focus => "focus.wav",
                     Cue.Confirm => "confirm.wav",
                     Cue.Back => "back.wav",
-                    _ => "error.wav"
+                    Cue.Error => "error.wav",
+                    _ => "notification.wav"
                 };
                 var path = Path.Combine(AppContext.BaseDirectory, name);
                 if (!File.Exists(path)) return;
-                player = new MediaPlayer { AutoPlay = false, Volume = Volume,
+                player = new MediaPlayer { AutoPlay = false, Volume = Volume(cue),
                     Source = MediaSource.CreateFromUri(new Uri(Path.GetFullPath(path))) };
                 player.CommandManager.IsEnabled = false;
                 players.Add(cue, player);

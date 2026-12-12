@@ -102,7 +102,7 @@ internal sealed class Home
         clockTimer.Start();
         controls.Children.Add(reload);
         var library = new Button { Content = "Library", VerticalAlignment = VerticalAlignment.Bottom };
-        var panel = new LibraryPanel(account, View, lifetime.Token);
+        var panel = new LibraryPanel(account, View, lifetime.Token, sound);
         var action = new Button();
         async System.Threading.Tasks.Task OpenLibrary(Product? claim = null)
         {
@@ -204,6 +204,26 @@ internal sealed class Home
         };
         controls.Children.Add(center);
         settings.Click += (_, _) => EditSettings();
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Search this section");
+        search.TextChanged += (_, _) => ShowSection();
+        var detailNavigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        detailNavigation.Children.Add(back);
+        detailNavigation.Children.Add(homeButton);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(homeButton, "Home");
+        hub.Children.Add(detailNavigation);
+        hub.Children.Add(title);
+        hub.Children.Add(description);
+        hub.Children.Add(action);
+        var filters = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Visibility = Visibility.Collapsed };
+        filters.Children.Add(access);
+        filters.Children.Add(order);
+        access.SelectionChanged += (_, _) => ShowSection();
+        order.SelectionChanged += (_, _) => ShowSection();
+        var page = new ScrollViewer { Content = hub, Visibility = Visibility.Collapsed,
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 13, 25, 41)) };
+        View.Children.Add(home);
+        View.Children.Add(page);
+        View.Children.Add(boot);
         var commands = new Button { Content = "Commands", VerticalAlignment = VerticalAlignment.Bottom };
         controls.Children.Add(commands);
         var commandNames = new[] { "Gaming", "Programming", "Store", "Library", "Settings", "Search", "Refresh" };
@@ -250,26 +270,6 @@ internal sealed class Home
             Modifiers = Windows.System.VirtualKeyModifiers.Control };
         commandKey.Invoked += async (_, e) => { e.Handled = true; await OpenCommands(); };
         View.KeyboardAccelerators.Add(commandKey);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Search this section");
-        search.TextChanged += (_, _) => ShowSection();
-        var detailNavigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        detailNavigation.Children.Add(back);
-        detailNavigation.Children.Add(homeButton);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(homeButton, "Home");
-        hub.Children.Add(detailNavigation);
-        hub.Children.Add(title);
-        hub.Children.Add(description);
-        hub.Children.Add(action);
-        var filters = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Visibility = Visibility.Collapsed };
-        filters.Children.Add(access);
-        filters.Children.Add(order);
-        access.SelectionChanged += (_, _) => ShowSection();
-        order.SelectionChanged += (_, _) => ShowSection();
-        var page = new ScrollViewer { Content = hub, Visibility = Visibility.Collapsed,
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 13, 25, 41)) };
-        View.Children.Add(home);
-        View.Children.Add(page);
-        View.Children.Add(boot);
         View.SizeChanged += (_, _) =>
         {
             if (transition.IsRunning) transition.Finish();
@@ -402,7 +402,7 @@ internal sealed class Home
             CenterSelection();
             products.DispatcherQueue.TryEnqueue(() =>
             {
-                if (lifetime.IsCancellationRequested || products.SelectedItem != current) return;
+                if (lifetime.IsCancellationRequested || !ReferenceEquals(products.SelectedItem, current)) return;
                 var tile = products.ContainerFromItem(current) as ListViewItem;
                 if (highlightedTile != null && highlightedTile != tile)
                     transition.Focus(highlightedTile, false, preferences.Motion);
@@ -425,7 +425,7 @@ internal sealed class Home
         if (current is null) return;
         products.DispatcherQueue.TryEnqueue(() =>
         {
-            if (lifetime.IsCancellationRequested || products.SelectedItem != current ||
+            if (lifetime.IsCancellationRequested || !ReferenceEquals(products.SelectedItem, current) ||
                 products.ContainerFromItem(current) is not ListViewItem tile) return;
             tile.StartBringIntoView(new BringIntoViewOptions
             {
@@ -476,6 +476,8 @@ internal sealed class Home
             StepFrequency = 5, Value = levels.Master * 100 };
         var ui = new Slider { Header = "UI sounds", Minimum = 0, Maximum = 100,
             StepFrequency = 5, Value = levels.Ui * 100 };
+        var notification = new Slider { Header = "Notifications", Minimum = 0, Maximum = 100,
+            StepFrequency = 5, Value = levels.Notification * 100 };
         var mute = new CheckBox { Content = "Mute SysOne sounds", IsChecked = levels.Muted };
         var form = new StackPanel { Spacing = 12 };
         form.Children.Add(motion);
@@ -483,6 +485,7 @@ internal sealed class Home
         form.Children.Add(remember);
         form.Children.Add(master);
         form.Children.Add(ui);
+        form.Children.Add(notification);
         form.Children.Add(mute);
         var dialog = new ContentDialog
         {
@@ -494,7 +497,8 @@ internal sealed class Home
         {
             if (await dialog.ShowAsync() != ContentDialogResult.Primary || token.IsCancellationRequested || motion.SelectedIndex < 0) return;
             var next = new Preferences(modes[motion.SelectedIndex], remember.IsChecked == true,
-                new SoundPreferences(master.Value / 100, ui.Value / 100, mute.IsChecked == true));
+                new SoundPreferences(master.Value / 100, ui.Value / 100, mute.IsChecked == true,
+                    notification.Value / 100));
             await System.Threading.Tasks.Task.Run(async () =>
             {
                 if (!next.RememberCatalog) cache.Clear();

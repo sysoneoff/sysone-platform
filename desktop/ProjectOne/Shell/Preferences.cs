@@ -7,7 +7,8 @@ using System.Threading.Tasks;
 namespace SysOne.ProjectOne;
 
 // Separate, additive staging preferences. No changes to installed-client settings.
-internal sealed record SoundPreferences(double Master = 0.7, double Ui = 0.55, bool Muted = false);
+internal sealed record SoundPreferences(double Master = 0.7, double Ui = 0.55, bool Muted = false,
+    double Notification = 0.5);
 
 internal sealed record Preferences(MotionMode Motion = MotionMode.Balanced, bool RememberCatalog = true,
     SoundPreferences? Sound = null)
@@ -28,7 +29,8 @@ internal sealed record Preferences(MotionMode Motion = MotionMode.Balanced, bool
                 return new(MotionMode.Off, false);
             if (result.Sound is { } sound &&
                 (double.IsNaN(sound.Master) || sound.Master is < 0 or > 1 ||
-                 double.IsNaN(sound.Ui) || sound.Ui is < 0 or > 1))
+                 double.IsNaN(sound.Ui) || sound.Ui is < 0 or > 1 ||
+                 double.IsNaN(sound.Notification) || sound.Notification is < 0 or > 1))
                 return new(MotionMode.Off, false);
             return result;
         }

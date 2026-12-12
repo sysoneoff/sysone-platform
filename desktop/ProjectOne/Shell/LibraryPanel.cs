@@ -10,7 +10,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace SysOne.ProjectOne;
 
-internal sealed class LibraryPanel(Account account, FrameworkElement root, CancellationToken token)
+internal sealed class LibraryPanel(Account account, FrameworkElement root, CancellationToken token, SoundEngine sound)
 {
     private async Task<ContentDialogResult> Prompt(string title, FrameworkElement content,
         string primary = "", string secondary = "")
@@ -87,6 +87,7 @@ internal sealed class LibraryPanel(Account account, FrameworkElement root, Cance
                     if (await Prompt(claim.Name, Message("Add this free product to your staging library?"),
                         "Add to Library") != ContentDialogResult.Primary) return;
                     await account.ClaimFree(claim, token);
+                    sound.Play(Cue.Notification);
                 }
             }
             while (!token.IsCancellationRequested)
@@ -119,6 +120,7 @@ internal sealed class LibraryPanel(Account account, FrameworkElement root, Cance
                     "discount" => "Discount reserved. Payments are disabled. No license was granted.",
                     _ => throw new JsonException()
                 };
+                if (redemption.Effect == "entitlement") sound.Play(Cue.Notification);
                 await Prompt(redemption.Product, Message(message));
             }
         }
