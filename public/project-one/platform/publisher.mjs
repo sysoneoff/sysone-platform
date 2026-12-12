@@ -220,6 +220,7 @@ export async function publisher(go){
      const n=type==='select'?el('select',attrs,options.map(([v,t])=>el('option',{value:v},t))):type==='textarea'?el('textarea',attrs):el('input',{type,...attrs});n.value=value??'';input[key]=n;n.addEventListener('input',()=>{dirty=true;});parent.append(el('label',{},label,n));return n;
    }
    function values(){return Object.fromEntries(Object.entries(input).map(([k,n])=>[k,n.value]));}
+   const canPublish=state.me?.elevated&&state.me.scopes?.includes('catalog.publish');
    function show(step){stage=step;panels.forEach((x,i)=>x.hidden=i!==step);[...nav.children].forEach((x,i)=>x.setAttribute('aria-pressed',String(i===step)));back.hidden=step===0;next.hidden=step===steps.length-1;review();}
    function locked(flag){busy=flag;controls.forEach(x=>x.disabled=flag);}
    function action(text,fn,attrs={}){const b=btn(text,async()=>{if(busy)return;locked(true);try{await fn();}catch(e){status.textContent=e.message;}finally{locked(false);}},attrs);controls.push(b);return b;}
@@ -289,8 +290,9 @@ export async function publisher(go){
    const publish=action('Store’ga nashr qilish',async()=>{productPayload(values(),base,mode,attachment,'live');if(!latest)throw Error('Avval qoralama yarating.');sheet('Nashrni tasdiqlash',el('p',{},values().name+' · '+(values().price==='0'?'Bepul':'Product Key')),btn('Nashr qilish',async()=>{close();if(busy)return;locked(true);try{await persist('live');}catch(e){status.textContent=e.message;}finally{locked(false);}}),btn('Bekor qilish',close));},{class:'primary'});
    steps.forEach((x,i)=>nav.append(action(x,()=>show(i))));
    if(latest)title.append(action('Nashrlar tarixi',async()=>{if(!(await confirmDiscard()))return;await showHistory(latest);}));
-   if(latest?.live_revision)title.append(action('Store’dan yashirish',async()=>{sheet('Mahsulot Store’dan yashirilsinmi?',el('p',{},'Yangi xaridlar to‘xtaydi. Mavjud egalik yozuvlari o‘chirilmaydi.'),btn('Yashirish',async()=>{close();if(busy)return;locked(true);try{await persist('hidden');}catch(e){status.textContent=e.message;}finally{locked(false);}}),btn('Bekor qilish',close));}));
-   foot.append(back,next,draft,publish,status);main.append(title,nav,body,foot);renderAttachment();show(initialStep);
+   if(canPublish&&latest?.live_revision)title.append(action('Store’dan yashirish',async()=>{sheet('Mahsulot Store’dan yashirilsinmi?',el('p',{},'Yangi xaridlar to‘xtaydi. Mavjud egalik yozuvlari o‘chirilmaydi.'),btn('Yashirish',async()=>{close();if(busy)return;locked(true);try{await persist('hidden');}catch(e){status.textContent=e.message;}finally{locked(false);}}),btn('Bekor qilish',close));}));
+   if(!canPublish)panels[3].append(el('p',{class:'muted'},'Nashr uchun alohida vakolat va Authenticator tasdig‘i kerak.'));
+   foot.append(back,next,draft,...(canPublish?[publish]:[]),status);main.append(title,nav,body,foot);renderAttachment();show(initialStep);
  }
  async function showHistory(latest){
    const history=el('div',{class:'publisherHistory'});let before=2147483647;

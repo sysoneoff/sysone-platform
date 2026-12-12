@@ -298,7 +298,8 @@ async function multiplayerEditor(go) {
 }
 
 const adminScopes={
-  'catalog.write':'Mahsulotlar va katalog',
+  'catalog.write':'Katalog va qoralamalar',
+  'catalog.publish':'Nashr va yashirish (katalog vakolati va MFA kerak)',
   'finance.manage':'Moliya',
   'keys.manage':'Mahsulot va chegirma kodlari',
   'support.manage':'Texnik yordam',
@@ -445,7 +446,26 @@ async function ownerContent(go, params = {}) {
     );
   group('catalog','Mahsulotlar','Katalog, tarqatish va multiplayer.');
   if (has('keys.manage')) {
+    async function codeHistory(offset = 0) {
+      const page = await api('owner/codes?offset=' + offset);
+      if (state.me?.profile?.id !== me.profile.id) return;
+      const rows = page.items.map(r => item(r.product + ' · ' + r.kind,
+        r.id + ' · ' + r.status + ' · ' + r.used + '/' + r.cap +
+        ' · Band qilingan: ' + r.reserved + ' · ' + new Date(r.expires * 1000).toLocaleString(),
+        r.status === 'active' ? [btn('Bekor qilish', () =>
+          sheet('Kodni bekor qilish', item(r.product, r.id),
+            el('p', {}, 'Avval berilgan litsenziyalar saqlanadi.'),
+            btn('Tasdiqlash', async () => {
+              await api('owner/codes/revoke', { codeId: r.id, confirm: true });
+              await codeHistory(offset);
+            }), btn('Ortga', () => codeHistory(offset))))] : []));
+      sheet('Kalitlar va chegirmalar', list(...rows,
+        !rows.length ? empty('Kalitlar hali yaratilmagan') : null,
+        offset ? btn('← Oldingi', () => codeHistory(offset - 50)) : null,
+        page.next != null ? btn('Keyingi →', () => codeHistory(page.next)) : null));
+    }
     ops.push(
+      btn('Kodlar tarixi', () => codeHistory()),
       action('Kod yaratish', 'owner/codes/issue', [
         ['product', 'Mahsulot ID'],
         ['kind', 'Kod turi', 'select', 'lifetime', [
@@ -455,9 +475,6 @@ async function ownerContent(go, params = {}) {
         ['value','Qiymat (Product Key va sovg‘a uchun 0, sinov yoki beta uchun soat, chegirma uchun % yoki UZS)','number',0],
         ['cap','Foydalanuvchilar limiti','number',1],
         ['hours','Kod amal qilish muddati (soat)','number',24],
-      ]),
-      action('Kodni bekor qilish', 'owner/codes/revoke', [
-        ['codeId','Kod ID'], ['confirm','Avvalgi litsenziyalar saqlanadi. Bekor qilishni tasdiqlayman','checkbox',false]
       ]),
     );
   }

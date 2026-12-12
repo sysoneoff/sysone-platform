@@ -35,6 +35,12 @@ test('Code issue, atomic grants, reservations and revocation across HTTP session
     const response = await platform(request, path, db, {}, { factorKey: 'ab'.repeat(32) });
     return { status: response.status, data: await response.json() };
   }
+  async function get(user, path) {
+    const request = new Request('https://fixture.invalid/api/v1/' + path,
+      { headers: { cookie: 'sysone_session=' + user } });
+    const response = await platform(request, path, db, {}, { factorKey: 'ab'.repeat(32) });
+    return { status: response.status, data: await response.json() };
+  }
   for (const path of ['topups', 'memberships/subscribe', 'memberships/renewal', 'owner/promo', 'promos/redeem'])
     assert.equal((await post('owner', path, {})).status, 410);
   const paid = await post('first', 'purchases', { product: 'app', revision: 1, key: 'fixture-request-001' });
@@ -45,11 +51,33 @@ test('Code issue, atomic grants, reservations and revocation across HTTP session
   assert.equal((await issue('gift')).status, 403);
   db.conn.exec("INSERT INTO so_stepups VALUES('owner',unixepoch()+300)");
   assert.equal((await post('first', 'owner/codes/issue', {})).status, 403);
+  const edition = { product: 'draft', name: 'Test', kind: 'SOFTWARE', about: '', price: 1,
+    priceUzs: 19000, base: 0, state: 'draft' };
+  const change = (scope, grant) => post('owner', 'owner/grants', { user: 'first', scope, grant });
+  assert.equal((await change('catalog.write', true)).status, 200);
+  assert.equal((await post('first', 'owner/catalog', edition)).status, 200);
+  assert.equal((await db.first("SELECT amount FROM so_prices_uzs WHERE product='draft'")).amount, 19000);
+  const hide = { ...edition, base: 1, state: 'hidden' };
+  assert.equal((await post('first', 'owner/catalog', hide)).status, 403);
+  assert.equal((await change('catalog.publish', true)).status, 200);
+  assert.equal((await post('first', 'owner/catalog', { ...hide, state: 'live' })).status, 403);
+  db.conn.exec("INSERT INTO so_stepups VALUES('first',unixepoch()+300)");
+  assert.equal((await post('first', 'owner/catalog', hide)).status, 200);
+  assert.equal((await change('catalog.publish', false)).status, 200);
+  assert.equal((await post('first', 'owner/catalog', { ...hide, base: 2 })).status, 403);
   const promo = await issue('percent', { value: 25 });
   assert.equal(promo.status, 200);
   const discount = await post('first', 'redeem', { code: promo.data.code });
   assert.equal(discount.data.effect, 'discount');
   assert.equal(discount.data.checkout, false);
+  assert.equal((await get('first', 'owner/codes')).status, 403);
+  const report = await get('owner', 'owner/codes');
+  assert.equal(report.data.items[0].reserved, 1);
+  assert.equal(report.data.items[0].used, 0);
+  assert.equal(JSON.stringify(report.data).includes(promo.data.code), false);
+  assert.equal(Object.hasOwn(report.data.items[0], 'digest'), false);
+  assert.equal((await get('first', 'redeem/history')).data.items[0].status, 'reserved');
+  assert.deepEqual((await get('second', 'redeem/history')).data.items, []);
   assert.equal((await db.first('SELECT count(*) n FROM entitlements')).n, 0);
   assert.equal((await db.first("SELECT count(*) n FROM so_code_claims WHERE state='reserved'")).n, 1);
   assert.equal((await post('first', 'redeem', promo.data)).status, 409);
@@ -63,6 +91,8 @@ test('Code issue, atomic grants, reservations and revocation across HTTP session
   assert.equal((await revoke({ codeId: grant.data.codeId })).status, 400);
   assert.equal((await revoke({ codeId: grant.data.codeId, confirm: true })).status, 200);
   assert.equal((await db.first('SELECT count(*) n FROM entitlements')).n, 1);
+  const winner = results[0].status === 200 ? 'first' : 'second';
+  assert.ok((await get(winner, 'redeem/history')).data.items.some(item => item.status === 'granted'));
   const trial = await issue('trial', { value: 24, target: 'second' });
   assert.equal((await post('first', 'redeem', trial.data)).status, 409);
   db.conn.prepare('UPDATE so_codes SET expires=unixepoch()-1 WHERE id=?').run(trial.data.codeId);

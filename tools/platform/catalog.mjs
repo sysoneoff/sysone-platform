@@ -348,6 +348,7 @@ export async function catalog(c) {
       name = str(b.name, 1, 120),
       about = str(b.about || '', 0, 4000),
       digest = b.package || null;
+    if (state !== 'draft') await checkAccess(c, 'catalog.publish');
     if (digest && !digestPattern.test(digest)) fail(400, 'invalid_package');
     let ext = b.external == null ? null : externalSpec(b.external, c.url.origin);
     if(b.externalRevision!=null){
@@ -372,6 +373,7 @@ export async function catalog(c) {
     if (state === 'live' && !digest && !ext) fail(409, 'signed_package_required');
     const ops = [
       access(c, 'catalog.write'),
+      ...(state !== 'draft' ? [access(c, 'catalog.publish')] : []),
       ...(state==='live'&&digest&&price>0&&await db.first("SELECT digest FROM so_packages WHERE product=? AND digest=? AND runtime='android.apk/1'",p,digest)?[access(c,'owner')]:[]),
       guard(
         'COALESCE((SELECT MAX(revision) FROM so_editions WHERE product=?),0)=?',

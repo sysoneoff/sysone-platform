@@ -6,3 +6,11 @@
 4. Deploy only validated matching artifacts with explicit isolated configuration. Smoke /api/v1/health, catalog, signup/login, Owner denial, grants, redeem races, disabled billing, Store, library, storage and saves. Inspect redacted logs, latency and costs. Roll back traffic to recorded compatible version on regression. Retain additive schema and reconcile intervening writes before any data recovery.
 5. Windows workflow legacy QA artifacts are ineligible for native release. Require signed native installer and feed, SHA256, increasing version above installed and published versions, both trust roots, clean/upgrade/repair and rollback evidence. Reject unsigned, replayed or downgraded packages. Keep last trusted compatible version available.
 6. Hold production until QA_MATRIX, staging, backup and manual Owner gates pass. Record release SHA, deployment IDs, artifact hashes and URLs, smoke and rollback evidence. No live payments.
+
+## Staging preparation · 2026-12-12 UTC
+
+The account connector reported one D1 and one KV per Worker, with no shared IDs. Local ignored wrangler.platform.staging.generated.json was generated with the existing staging IDs, mode 0600, workers.dev enabled, no R2 or cron. After regeneration preserve dashboard configuration with keep_vars=true, set SYSONE_ZERO_COST=1 and SYSONE_CLICK_MODE=disabled. Recheck isolation before every deployment. The generated file is not a backup.
+
+Wrangler d1 info sysone-launcher-staging-db --config wrangler.platform.staging.generated.json returned authentication error 10000. No export or database write was attempted. Once account permissions are restored use the encrypted export procedure in docs/platform/RUNBOOK.md. Apply database/migrations/project_one_codes.sql only after baseline tables and restore evidence. Verify so_codes, so_code_claims and so_prices_uzs before enabling updated handlers. Rollback must preserve these tables, existing HMAC key material and grant history. Do not revert to an API that accepts live billing or balance debits.
+
+Admin scope migration requires an Owner review. Existing catalog.write grants allow drafts. Publishing or hiding also requires catalog.publish with current step-up. Never bulk-grant this scope. keys.manage is independent.

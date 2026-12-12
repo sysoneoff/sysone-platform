@@ -10,6 +10,27 @@ const invalid = () => fail(409, 'code_unavailable');
 
 export async function codes(c) {
   const { path, method, db, b, config } = c;
+  if (method === 'GET' && ['owner/codes', 'redeem/history'].includes(path)) {
+    const user = asUser(c);
+    const admin = path === 'owner/codes';
+    if (admin) await checkAccess(c, scope);
+    const offset = number(Number(c.url.searchParams.get('offset') || 0), 0, 1000000);
+    const rows = admin
+      ? await db.all(`SELECT k.id,k.product,k.kind,k.value,k.created,k.expires,k.cap,
+          CASE WHEN k.revoked IS NOT NULL THEN 'revoked' WHEN k.expires<=unixepoch() THEN 'expired'
+          ELSE 'active' END AS status,
+          (SELECT count(*) FROM so_code_claims WHERE code_id=k.id AND state='reserved') AS reserved,
+          (SELECT count(*) FROM so_code_claims WHERE code_id=k.id AND state<>'reserved') AS used
+          FROM so_codes k ORDER BY k.rowid DESC LIMIT 51 OFFSET ?`, offset)
+      : await db.all(`SELECT k.product,k.kind,k.value,c.created,
+          CASE WHEN c.state<>'reserved' THEN c.state
+               WHEN k.revoked IS NOT NULL THEN 'revoked'
+               WHEN k.expires<=unixepoch() THEN 'expired'
+               ELSE 'reserved' END AS status
+          FROM so_code_claims c JOIN so_codes k ON k.id=c.code_id
+          WHERE c.user_id=? ORDER BY c.created DESC,c.rowid DESC LIMIT 51 OFFSET ?`, user, offset);
+    return { items: rows.slice(0, 50), next: rows.length > 50 ? offset + 50 : null };
+  }
   if (method !== 'POST') return;
   if (path === 'owner/codes/issue') {
     await checkAccess(c, scope);

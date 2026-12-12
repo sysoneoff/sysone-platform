@@ -171,11 +171,12 @@ export async function commerce(c) {
           ),
           family(u, p, 'buy', price),
           sql(
-            "INSERT INTO orders(id,user_id,status,subtotal_minor,total_minor,currency,payment_provider,paid_at) VALUES(?,?,'COMPLETED',?,?,'SB','sysone',CURRENT_TIMESTAMP)",
+            "INSERT INTO orders(id,user_id,status,subtotal_minor,total_minor,currency,payment_provider,paid_at) VALUES(?,?,'COMPLETED',?,?,?,'sysone',CURRENT_TIMESTAMP)",
             order,
             u,
             price,
             price,
+            c.config.freeClaimsOnly ? 'UZS' : 'SB',
           ),
           sql(
             'INSERT INTO order_items(id,order_id,product_id,unit_price_minor) VALUES(?,?,?,?)',

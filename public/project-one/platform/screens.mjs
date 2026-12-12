@@ -400,7 +400,21 @@ export async function screen(name, go, params = {}) {
       if (account === state.me?.profile?.id) await go('library');
     });
     entry.querySelector('input').autocomplete = 'off';
-    return list(el('p', {}, 'Mahsulot kaliti yoki chegirma kodini kiriting. To‘lovlar o‘chirilgan.'), entry);
+    async function history(offset = 0) {
+      const page = await api('redeem/history?offset=' + offset);
+      if (account !== state.me?.profile?.id) return;
+      const labels = {granted:'Litsenziya berildi', reserved:'Chegirma saqlandi', expired:'Muddati tugagan', revoked:'Bekor qilingan', consumed:'Ishlatilgan'};
+      sheet('Kodlar tarixi', list(
+        ...page.items.map(r => item(r.product, (labels[r.status] || r.status) + ' · ' +
+          (r.kind === 'percent' ? r.value + '%' : r.kind === 'fixed_uzs' ? fmt(r.value) + ' UZS' : r.kind) +
+          ' · ' + new Date(r.created * 1000).toLocaleDateString())),
+        !page.items.length ? empty('Kodlar tarixi bo‘sh') : null,
+        offset ? btn('← Oldingi', () => history(offset - 50)) : null,
+        page.next != null ? btn('Keyingi →', () => history(page.next)) : null,
+      ));
+    }
+    return list(el('p', {}, 'Mahsulot kaliti yoki chegirma kodini kiriting. To‘lovlar o‘chirilgan.'), entry,
+      btn('Kodlar tarixi', () => history()));
   }
   if (name === 'notifications') {
     const data = await api('notifications');

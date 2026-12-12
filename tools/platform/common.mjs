@@ -75,6 +75,7 @@ export function totp(seed, step) {
 }
 export const scopes = [
   'catalog.write',
+  'catalog.publish',
   'finance.manage',
   'keys.manage',
   'support.manage',
