@@ -39,10 +39,12 @@ public partial class App : Application
 
 internal sealed class Home
 {
+    private readonly long shellStarted = Stopwatch.GetTimestamp();
     private readonly Catalog catalog;
     private readonly Account account;
     private readonly Transition transition = new();
     private readonly BootOverlay boot = new();
+    private TimeSpan? bootDuration;
     private readonly SoundEngine sound = new();
     private readonly StoreSurface storeSurface = new();
     private readonly SettingsSurface settingsSurface = new();
@@ -97,7 +99,12 @@ internal sealed class Home
     {
         this.catalog = catalog;
         this.account = account;
-        boot.Completed += () => { if (!lifetime.IsCancellationRequested) sound.StartMusic(); };
+        boot.Completed += () =>
+        {
+            if (lifetime.IsCancellationRequested) return;
+            bootDuration = Stopwatch.GetElapsedTime(shellStarted);
+            sound.StartMusic();
+        };
         transition.QualityChanged += UpdateMaterials;
         var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         controls.Children.Add(new Image
@@ -207,11 +214,16 @@ internal sealed class Home
             center.IsEnabled = false;
             try
             {
+                using var process = Process.GetCurrentProcess();
+                process.Refresh();
+                var privateMiB = process.PrivateMemorySize64 / 1048576;
                 var message = new TextBlock
                 {
                     Text = "Catalog " + (unavailable ? "offline" : "online") + " · Motion " + preferences.Motion +
                         (transition.Effective(preferences.Motion) != preferences.Motion ? " (adaptive Balanced)" : "") +
                         " · " + (preferences.RememberCatalog ? "Public cache enabled" : "Public cache disabled") +
+                        (bootDuration is TimeSpan bootElapsed ? $" · Shell-to-boot {bootElapsed.TotalMilliseconds:N0} ms" : "") +
+                        $" · Shell private memory {privateMiB:N0} MiB" +
                         (lastCatalogRequest is TimeSpan elapsed ? $" · Last catalog request {elapsed.TotalMilliseconds:N0} ms" : "") +
                         transition.CadenceSummary,
                     TextWrapping = TextWrapping.Wrap

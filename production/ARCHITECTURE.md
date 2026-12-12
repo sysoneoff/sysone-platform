@@ -40,6 +40,8 @@ Each EXE host receives a random session ID and records launch time after process
 
 The native carousel reapplies its selected tile's target Composition scale when motion preferences are saved or the shell regains focus. Off and Windows reduced motion target scale 1 even if the previous mode left the tile enlarged.
 
+Home records a monotonic construction-to-boot-completion interval and shows it in Control Center. This interval includes preference loading and approved boot playback but excludes process startup before Home construction and catalog readiness. Control Center also samples actual process private memory when opened; it does not infer GPU or CPU usage. Cold startup and resource profiling remain Windows hardware gates.
+
 The transition service carries partial progress only when reversing the same active page. Switching from Store to detail starts the new surface at its closed state, and returning to Store starts at its fully open state; progress from a different page is never reused.
 
 The same Composition service now crossfades the measured source icon or product tile opacity against the expanding page body. On an interrupted reverse it resumes from the current source visibility; on resize or a missing source it clears that visual and uses the page fade fallback.
