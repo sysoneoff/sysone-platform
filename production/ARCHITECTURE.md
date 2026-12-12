@@ -28,6 +28,8 @@ LibrarySurface is a native full-viewport view of authenticated owned products. I
 
 Control Center uses one bounded in-app AcrylicBrush only in effective Max mode and a solid color in the other modes. High contrast selects the Windows system background color. Its content uses a short Composition opacity/vertical-offset rise; Off and reduced motion skip it.
 
+The WinUI shell reapplies Windows high-contrast system background and theme when it opens or regains focus. Home, Store, Settings, Library, product detail and header use system colors in this mode; custom tab fills and acrylic are omitted. The dark SysOne palette resumes when high contrast is off. Physical contrast acceptance remains on Windows.
+
 The transition service carries partial progress only when reversing the same active page. Switching from Store to detail starts the new surface at its closed state, and returning to Store starts at its fully open state; progress from a different page is never reused.
 
 The same Composition service now crossfades the measured source icon or product tile opacity against the expanding page body. On an interrupted reverse it resumes from the current source visibility; on resize or a missing source it clears that visual and uses the page fade fallback.

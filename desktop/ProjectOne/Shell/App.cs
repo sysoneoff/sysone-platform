@@ -710,6 +710,7 @@ internal sealed class Home
                 sound.Play(Cue.Focus);
         };
         reload.Click += (_, _) => Refresh();
+        UpdateMaterials();
     }
 
     private void ChooseSection(int index)
@@ -730,6 +731,12 @@ internal sealed class Home
 
     private void UpdateTabs()
     {
+        if (new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
+        {
+            gamingTab.Background = null;
+            programmingTab.Background = null;
+            return;
+        }
         var active = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 15, 96, 182));
         var inactive = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 33, 50));
         gamingTab.Background = sectionIndex == 0 ? active : inactive;
@@ -772,8 +779,22 @@ internal sealed class Home
     private void UpdateMaterials()
     {
         if (headerSurface == null) return;
+        var highContrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+        View.RequestedTheme = highContrast ? ElementTheme.Default : ElementTheme.Dark;
+        var background = highContrast
+            ? new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Background)
+            : Windows.UI.Color.FromArgb(255, 8, 14, 24);
+        var surface = highContrast
+            ? background : Windows.UI.Color.FromArgb(255, 13, 25, 41);
+        View.Background = new SolidColorBrush(background);
+        storeSurface.Background = new SolidColorBrush(surface);
+        settingsSurface.Background = new SolidColorBrush(surface);
+        librarySurface.Background = new SolidColorBrush(surface);
+        if (detailPage != null) detailPage.Background = new SolidColorBrush(surface);
+        UpdateTabs();
         var tint = Windows.UI.Color.FromArgb(255, 20, 33, 50);
-        headerSurface.Background = transition.Effective(preferences.Motion) == MotionMode.Max
+        headerSurface.Background = highContrast ? new SolidColorBrush(background)
+            : transition.Effective(preferences.Motion) == MotionMode.Max
             ? new AcrylicBrush { TintColor = tint, TintOpacity = 0.72, FallbackColor = tint }
             : new SolidColorBrush(tint);
     }
@@ -849,5 +870,9 @@ internal sealed class Home
         sound.Dispose();
     }
 
-    public void SetForeground(bool foreground) => sound.SetForeground(foreground);
+    public void SetForeground(bool foreground)
+    {
+        sound.SetForeground(foreground);
+        if (foreground) UpdateMaterials();
+    }
 }
