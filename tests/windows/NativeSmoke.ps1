@@ -52,7 +52,7 @@ try {
     [void](Wait-SysOneControl 'Control Center')
     Invoke-SysOneButton 'Open Store'
     [void](Wait-SysOneControl 'Store products')
-    Invoke-SysOneButton '← Back'
+    Invoke-SysOneButton 'Store Back'
     Start-Sleep -Milliseconds 450
     [void](Wait-SysOneControl 'Search this section')
     Invoke-SysOneButton 'Commands'

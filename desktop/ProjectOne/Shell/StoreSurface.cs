@@ -50,6 +50,7 @@ internal sealed class StoreSurface : Grid
         ScrollViewer.SetVerticalScrollMode(Products, ScrollMode.Disabled);
         ScrollViewer.SetVerticalScrollBarVisibility(Products, ScrollBarVisibility.Disabled);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Products, "Store products");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(BackButton, "Store Back");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(query, "Search Store");
         query.TextChanged += (_, _) => Filter();
         access.SelectionChanged += (_, _) => Filter();
