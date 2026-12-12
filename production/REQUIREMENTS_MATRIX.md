@@ -6,7 +6,7 @@ IDs reference the full numbered master sections including all subfeatures and re
 |---|---|---|---|---|---|---|
 |00–01 / 00|*|P0|IN_PROGRESS|Identity, baseline, branch, infrastructure, production/|W9 / deployed SHA unknown|Map Worker versions to source|
 |02 / 01|W|P0|IN_PROGRESS|WinUI, typed catalog, state migration, desktop/ProjectOne/Shell|W1–2 / Windows hardware|Migrate audited services after WinUI smoke pass|
-|03 / 02|W B|P0–1|IN_PROGRESS|Boot, rail, hubs, Store, Library, profile, power, Spaces, command center, all original features, Shell and public/project-one/platform; approved boot/Home and native Ctrl+K candidate|W2–3 / Windows visuals|Verify Home, command keyboard flow, focus, Back and empty states|
+|03 / 02|W B|P0–1|IN_PROGRESS|Boot, rail, hubs, Store, Library, profile, power, Spaces, command center, all original features, Shell and public/project-one/platform; approved boot/Home and native Ctrl+K / Ctrl+1–3 candidate|W2–3 / Windows visuals|Verify Home, command keyboard flow, focus, Back and empty states|
 |04 / 03|W B|P0|IN_PROGRESS|Composition, reversible motion and fallbacks, Shell; Max persisted, rounded clip candidate|W3–4 / Windows visuals|Verify reverse, resize, reduced motion and source removal|
 |05 / 03|W|P0–1|IN_PROGRESS|Original startup/UI/notification cues, three native ambient loops and crossfade, master/music/UI/notification levels and mute, Shell/SoundEngine.cs|W3 / Windows audio|Verify listening, game pause policy and device handling|
 |06 / 03|W|P0|IN_PROGRESS|SAPE, frame pacing, caches, Freeze Guard, Shell; catalog request timer and transition-only cadence adaptation candidate|W4 / real device|Verify adaptation, then measure startup, frame pacing and resource modes|

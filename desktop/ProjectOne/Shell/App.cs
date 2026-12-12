@@ -227,6 +227,7 @@ internal sealed class Home
         View.Children.Add(page);
         View.Children.Add(boot);
         var commands = new Button { Content = "Commands", VerticalAlignment = VerticalAlignment.Bottom };
+        ToolTipService.SetToolTip(commands, "Ctrl+K");
         controls.Children.Add(commands);
         var commandNames = new[] { "Gaming", "Programming", "Store", "Library", "Settings", "Search", "Refresh" };
         bool commandOpen = false;
@@ -273,6 +274,25 @@ internal sealed class Home
             Modifiers = Windows.System.VirtualKeyModifiers.Control };
         commandKey.Invoked += async (_, e) => { e.Handled = true; await OpenCommands(); };
         View.KeyboardAccelerators.Add(commandKey);
+        foreach (var (key, index) in new[]
+        {
+            (Windows.System.VirtualKey.Number1, 0),
+            (Windows.System.VirtualKey.Number2, 1),
+            (Windows.System.VirtualKey.Number3, 2)
+        })
+        {
+            var destination = index;
+            var shortcut = new KeyboardAccelerator { Key = key,
+                Modifiers = Windows.System.VirtualKeyModifiers.Control };
+            shortcut.Invoked += (_, e) =>
+            {
+                e.Handled = true;
+                ReturnHome();
+                section.SelectedIndex = destination;
+                products.Focus(FocusState.Keyboard);
+            };
+            View.KeyboardAccelerators.Add(shortcut);
+        }
         View.SizeChanged += (_, _) =>
         {
             if (transition.IsRunning) transition.Finish();

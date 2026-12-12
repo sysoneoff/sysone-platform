@@ -15,6 +15,7 @@ internal sealed class AmbientMusic : IDisposable
     private int theme = -1;
     private long started;
     private double volume;
+    private double outgoingStart;
     private SoundPreferences levels = new();
     private bool active = true;
 
@@ -32,9 +33,9 @@ internal sealed class AmbientMusic : IDisposable
             return;
         }
         volume = target;
-        if (section == theme && current != null)
+        if (section == theme && (current != null || incoming != null))
         {
-            if (!fade.IsEnabled) current.Volume = volume;
+            if (!fade.IsEnabled && current != null) current.Volume = volume;
             return;
         }
         theme = section;
@@ -43,7 +44,13 @@ internal sealed class AmbientMusic : IDisposable
             var name = section switch { 0 => "ambient-gaming.wav", 1 => "ambient-programming.wav", _ => "ambient-store.wav" };
             var path = Path.Combine(AppContext.BaseDirectory, name);
             if (!File.Exists(path)) return;
-            incoming?.Dispose();
+            if (incoming != null)
+            {
+                current?.Dispose();
+                current = incoming;
+                incoming = null;
+            }
+            outgoingStart = current?.Volume ?? 0;
             incoming = new MediaPlayer { AutoPlay = false, Volume = 0, IsLoopingEnabled = true,
                 Source = MediaSource.CreateFromUri(new Uri(Path.GetFullPath(path))) };
             incoming.CommandManager.IsEnabled = false;
@@ -70,7 +77,7 @@ internal sealed class AmbientMusic : IDisposable
         try
         {
             var progress = Math.Clamp(Stopwatch.GetElapsedTime(started).TotalMilliseconds / 400, 0, 1);
-            if (current != null) current.Volume = volume * (1 - progress);
+            if (current != null) current.Volume = outgoingStart * (1 - progress);
             if (incoming != null) incoming.Volume = volume * progress;
             if (progress < 1) return;
             fade.Stop();
