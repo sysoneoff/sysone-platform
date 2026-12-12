@@ -66,8 +66,18 @@ try {
     Invoke-SysOneButton 'Back'
     Invoke-SysOneButton 'Settings'
     [void](Wait-SysOneControl 'Keep a public catalog copy for seven days')
-    [void](Wait-SysOneControl 'Mute SysOne sounds')
-    Invoke-SysOneButton 'Cancel'
+    $mute = Wait-SysOneControl 'Mute SysOne sounds'
+    $toggle = $mute.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+    $before = $toggle.Current.ToggleState
+    $toggle.Toggle()
+    Invoke-SysOneButton 'Save settings'
+    Start-Sleep -Milliseconds 550
+    Invoke-SysOneButton 'Settings'
+    $mute = Wait-SysOneControl 'Mute SysOne sounds'
+    $toggle = $mute.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+    if ($toggle.Current.ToggleState -eq $before) { throw 'Native settings were not saved and reopened' }
+    Invoke-SysOneButton 'Settings Back'
+    Start-Sleep -Milliseconds 450
     [void](Wait-SysOneControl 'Settings')
     if (!$process.CloseMainWindow() -or !$process.WaitForExit(10000) -or $process.ExitCode -ne 0) {
         throw 'Preview did not close cleanly'

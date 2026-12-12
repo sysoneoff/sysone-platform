@@ -42,6 +42,10 @@ internal sealed class Home
     private readonly BootOverlay boot = new();
     private readonly SoundEngine sound = new();
     private readonly StoreSurface storeSurface = new();
+    private readonly SettingsSurface settingsSurface = new();
+    private ScrollViewer? detailPage;
+    private Windows.Foundation.Rect? settingsOrigin;
+    private bool settingsClosing;
     private readonly DispatcherTimer clockTimer = new();
     private readonly TextBlock clock = new() { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.78 };
     private Preferences preferences = new();
@@ -241,8 +245,10 @@ internal sealed class Home
         hub.Children.Add(action);
         var page = new ScrollViewer { Content = hub, Visibility = Visibility.Collapsed,
             Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 13, 25, 41)) };
+        detailPage = page;
         View.Children.Add(home);
         View.Children.Add(storeSurface);
+        View.Children.Add(settingsSurface);
         View.Children.Add(page);
         View.Children.Add(boot);
         FrameworkElement detailBackground = home;
@@ -254,7 +260,7 @@ internal sealed class Home
             : null;
         void OpenStore()
         {
-            if (page.Visibility == Visibility.Visible ||
+            if (page.Visibility == Visibility.Visible || settingsSurface.Visibility == Visibility.Visible ||
                 (storeSurface.Visibility == Visibility.Visible && !storeClosing)) return;
             storeClosing = false;
             sound.Play(Cue.Confirm);
@@ -288,6 +294,84 @@ internal sealed class Home
         }
         storeButton.Click += (_, _) => OpenStore();
         storeSurface.BackButton.Click += (_, _) => CloseStore();
+        void EditSettings()
+        {
+            if (!preferencesLoaded) { status.Text = "Settings are loading. Try again shortly."; return; }
+            if (detailPage?.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible ||
+                (settingsSurface.Visibility == Visibility.Visible && !settingsClosing)) return;
+            settingsClosing = false;
+            sound.Play(Cue.Confirm);
+            if (settingsSurface.Visibility != Visibility.Visible)
+            {
+                settingsOrigin = Bounds(settings);
+                settingsSurface.Load(preferences);
+            }
+            settingsSurface.Visibility = Visibility.Visible;
+            transition.Page(settingsSurface, settingsSurface.Body, home, View, settingsOrigin, true, preferences.Motion,
+                () => home.Visibility = Visibility.Collapsed);
+            settingsSurface.BackButton.Focus(FocusState.Keyboard);
+        }
+        void CloseSettings(Action? after = null)
+        {
+            if (settingsSurface.Visibility != Visibility.Visible) { after?.Invoke(); return; }
+            if (settingsClosing) return;
+            settingsClosing = true;
+            sound.Play(Cue.Back);
+            home.Visibility = Visibility.Visible;
+            transition.Page(settingsSurface, settingsSurface.Body, home, View, settingsOrigin, false, preferences.Motion, () =>
+            {
+                settingsClosing = false;
+                settingsSurface.Visibility = Visibility.Collapsed;
+                settingsOrigin = null;
+                if (after == null) settings.Focus(FocusState.Keyboard);
+                after?.Invoke();
+            });
+        }
+        settingsSurface.BackButton.Click += (_, _) => CloseSettings();
+        settingsSurface.SaveButton.Click += async (_, _) => await SaveSettings();
+        async System.Threading.Tasks.Task SaveSettings()
+        {
+            if (settingsSurface.Visibility != Visibility.Visible || !settingsSurface.SaveButton.IsEnabled) return;
+            var token = lifetime.Token;
+            var next = settingsSurface.Read();
+            reload.IsEnabled = settings.IsEnabled = settingsSurface.SaveButton.IsEnabled = false;
+            try
+            {
+                await System.Threading.Tasks.Task.Run(async () =>
+                {
+                    if (!next.RememberCatalog) cache.Clear();
+                    await next.SaveAsync(token);
+                }, token);
+                if (token.IsCancellationRequested) return;
+                preferences = next;
+                sound.Apply(next.Sound);
+                UpdateMaterials();
+                if (!next.RememberCatalog && cachedAt != null)
+                {
+                    cachedAt = null;
+                    items = null;
+                    products.ItemsSource = null;
+                    details.Text = "";
+                }
+                status.Text = "Settings saved.";
+                CloseSettings();
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+            {
+                if (!token.IsCancellationRequested)
+                {
+                    sound.Play(Cue.Error);
+                    settingsSurface.Status.Text = "Settings could not be saved. Check storage permissions.";
+                }
+            }
+            finally
+            {
+                if (!token.IsCancellationRequested)
+                    reload.IsEnabled = settings.IsEnabled = settingsSurface.SaveButton.IsEnabled = true;
+            }
+        }
+        void CloseOverlay(Action? after = null) => CloseSettings(() => CloseStore(after));
         var commands = new Button { Content = new SymbolIcon(Symbol.Keyboard), Width = 48, Height = 48,
             VerticalAlignment = VerticalAlignment.Bottom };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(commands, "Commands");
@@ -324,7 +408,8 @@ internal sealed class Home
                 {
                     case "Gaming": NavigateHome(0); break;
                     case "Programming": NavigateHome(1); break;
-                    case "Store": if (page.Visibility == Visibility.Visible) ReturnHome(OpenStore); else OpenStore(); break;
+                    case "Store": if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseSettings(OpenStore));
+                        else CloseSettings(OpenStore); break;
                     case "Library": NavigateHomeAction(() => _ = OpenLibrary()); break;
                     case "Settings": NavigateHomeAction(EditSettings); break;
                     case "Search": NavigateHomeAction(() => search.Focus(FocusState.Keyboard)); break;
@@ -353,8 +438,8 @@ internal sealed class Home
                 e.Handled = true;
                 if (destination == 2)
                 {
-                    if (page.Visibility == Visibility.Visible) ReturnHome(OpenStore);
-                    else OpenStore();
+                    if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseSettings(OpenStore));
+                    else CloseSettings(OpenStore);
                 }
                 else NavigateHome(destination);
             };
@@ -365,6 +450,7 @@ internal sealed class Home
             if (transition.IsRunning) transition.Finish();
             detailOrigin = null;
             storeOrigin = null;
+            settingsOrigin = null;
         };
         void NavigateHome(int destination)
         {
@@ -373,13 +459,13 @@ internal sealed class Home
                 ChooseSection(destination);
                 products.Focus(FocusState.Keyboard);
             }
-            if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseStore(Show));
-            else CloseStore(Show);
+            if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseOverlay(Show));
+            else CloseOverlay(Show);
         }
         void NavigateHomeAction(Action action)
         {
-            if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseStore(action));
-            else CloseStore(action);
+            if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseOverlay(action));
+            else CloseOverlay(action);
         }
         void ReturnHome(Action? after = null)
         {
@@ -422,9 +508,11 @@ internal sealed class Home
         };
         keyboardBack.Invoked += (_, e) =>
         {
-            if (page.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible)
+            if (page.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible ||
+                settingsSurface.Visibility == Visibility.Visible)
             {
                 if (page.Visibility == Visibility.Visible) ReturnHome();
+                else if (settingsSurface.Visibility == Visibility.Visible) CloseSettings();
                 else CloseStore();
                 e.Handled = true;
             }
@@ -433,9 +521,11 @@ internal sealed class Home
         View.KeyDown += (_, e) =>
         {
             if (e.Key != Windows.System.VirtualKey.Escape &&
-                !((page.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible) &&
+                !((page.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible ||
+                    settingsSurface.Visibility == Visibility.Visible) &&
                     e.Key == Windows.System.VirtualKey.Back)) return;
             if (page.Visibility == Visibility.Visible) ReturnHome();
+            else if (settingsSurface.Visibility == Visibility.Visible) CloseSettings();
             else if (storeSurface.Visibility == Visibility.Visible) CloseStore();
             else if (search.Text.Length > 0) search.Text = "";
             else return;
@@ -582,81 +672,6 @@ internal sealed class Home
         headerSurface.Background = transition.Effective(preferences.Motion) == MotionMode.Max
             ? new AcrylicBrush { TintColor = tint, TintOpacity = 0.72, FallbackColor = tint }
             : new SolidColorBrush(tint);
-    }
-
-    private async void EditSettings()
-    {
-        var token = lifetime.Token;
-        var modes = new[] { MotionMode.Off, MotionMode.Performance, MotionMode.Balanced, MotionMode.Max };
-        var motion = new ComboBox
-        {
-            Header = "Motion",
-            ItemsSource = modes.Select(m => m.ToString()).ToArray(),
-            SelectedIndex = Array.IndexOf(modes, preferences.Motion)
-        };
-        var remember = new CheckBox { Content = "Keep a public catalog copy for seven days", IsChecked = preferences.RememberCatalog };
-        var levels = preferences.Sound ?? new SoundPreferences();
-        var master = new Slider { Header = "Master volume", Minimum = 0, Maximum = 100,
-            StepFrequency = 5, Value = levels.Master * 100 };
-        var ui = new Slider { Header = "UI sounds", Minimum = 0, Maximum = 100,
-            StepFrequency = 5, Value = levels.Ui * 100 };
-        var notification = new Slider { Header = "Notifications", Minimum = 0, Maximum = 100,
-            StepFrequency = 5, Value = levels.Notification * 100 };
-        var music = new Slider { Header = "Ambient music", Minimum = 0, Maximum = 100,
-            StepFrequency = 5, Value = levels.Music * 100 };
-        var mute = new CheckBox { Content = "Mute SysOne sounds", IsChecked = levels.Muted };
-        var form = new StackPanel { Spacing = 12 };
-        form.Children.Add(motion);
-        form.Children.Add(new TextBlock { Text = "Windows reduced motion takes priority.", TextWrapping = TextWrapping.Wrap });
-        form.Children.Add(remember);
-        form.Children.Add(master);
-        form.Children.Add(ui);
-        form.Children.Add(notification);
-        form.Children.Add(music);
-        form.Children.Add(mute);
-        var dialog = new ContentDialog
-        {
-            XamlRoot = View.XamlRoot, Title = "Settings", Content = form,
-            PrimaryButtonText = "Save", CloseButtonText = "Cancel"
-        };
-        reload.IsEnabled = settings.IsEnabled = false;
-        try
-        {
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary || token.IsCancellationRequested || motion.SelectedIndex < 0) return;
-            var next = new Preferences(modes[motion.SelectedIndex], remember.IsChecked == true,
-                new SoundPreferences(master.Value / 100, ui.Value / 100, mute.IsChecked == true,
-                    notification.Value / 100, music.Value / 100));
-            await System.Threading.Tasks.Task.Run(async () =>
-            {
-                if (!next.RememberCatalog) cache.Clear();
-                await next.SaveAsync(token);
-            }, token);
-            if (token.IsCancellationRequested) return;
-            preferences = next;
-            sound.Apply(next.Sound);
-            UpdateMaterials();
-            if (!next.RememberCatalog && cachedAt != null)
-            {
-                cachedAt = null;
-                items = null;
-                products.ItemsSource = null;
-                details.Text = "";
-            }
-            status.Text = "Settings saved.";
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
-        {
-            if (!token.IsCancellationRequested)
-            {
-                sound.Play(Cue.Error);
-                status.Text = "Settings could not be saved. Check storage permissions.";
-            }
-        }
-        finally
-        {
-            if (!token.IsCancellationRequested) reload.IsEnabled = settings.IsEnabled = true;
-        }
     }
 
     public async void Refresh()

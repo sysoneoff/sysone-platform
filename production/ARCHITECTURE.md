@@ -22,6 +22,8 @@ Native AdaptivePerformance subscribes to CompositionTarget.Rendering only while 
 
 StoreSurface is a native WinUI projection of the shared public catalog. The Shop button provides its measured source geometry to the reusable Composition transition; Max opens and reverses a rounded clip, other modes use fades or immediate navigation. Store contents are populated from the same cached or network catalog independently of the transition. Its product tiles open the existing native detail page, which returns to Store and restores list focus. This surface does not expose checkout while payments are disabled. Store visual and rapid-input behavior require physical Windows acceptance.
 
+SettingsSurface is a native full-viewport form. Its Settings icon uses the same measured source clip and reverse transition; controls continue to read and save the existing staging preferences, then apply motion/material and audio changes immediately. A failed save stays on the page with an error. Physical Windows keyboard, focus and visual review remain open.
+
 The transition service carries partial progress only when reversing the same active page. Switching from Store to detail starts the new surface at its closed state, and returning to Store starts at its fully open state; progress from a different page is never reused.
 
 The transition sampler retains at most 256 callback intervals, computes the last transition median/p95/p99 only after eight or more intervals, and exposes those values in Control Center as UI callback cadence. The values are not rendered-frame, input-latency or GPU measurements.
