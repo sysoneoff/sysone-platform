@@ -631,7 +631,7 @@ internal sealed class Home
                 if (identity.Profile is null) throw new InvalidOperationException("Sign in required.");
                 if (downloadQueue?.AccountId != identity.Profile.Id)
                     throw new InvalidOperationException("Account changed. Reopen Library.");
-                if (downloadQueue is { } queue) await queue.PauseAll(moveToken);
+                if (downloadQueue is { } queue) await queue.PauseAll(moveToken, policy: true);
                 if (nativeRuntime.Running || runtimeStartTask != null)
                     throw new InvalidOperationException("Close the product before moving its library.");
                 var target = await nativePackages.MoveLibrary(identity.Profile.Id, selected.Path, moveToken);
@@ -650,6 +650,7 @@ internal sealed class Home
             }
             finally
             {
+                if (!lifetime.IsCancellationRequested) await ResumeOwnDownloads();
                 moveCancel?.Dispose();
                 moveCancel = null;
                 libraryMutationActive = false;
