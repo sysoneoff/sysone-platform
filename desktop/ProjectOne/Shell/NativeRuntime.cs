@@ -9,14 +9,30 @@ internal sealed class NativeRuntime(NativePackages packages) : IDisposable
 {
     private WindowsExeHost? host;
     private InstalledLaunch? launch;
-    public bool Running => host?.Running == true;
-    public string? Product => launch?.Product;
+    private NativeWebRuntime? web;
+    private string? webProduct;
+    public bool Running => host?.Running == true || web?.Running == true;
+    public string? Product => launch?.Product ?? webProduct;
     public string? Metrics => host?.Running == true ? host.Metrics() : null;
 
     public async Task Start(OwnedProduct product, string accountId, CancellationToken token)
     {
-        if (host != null) throw new InvalidOperationException("A product is already running.");
-        var prepared = await packages.PrepareWindowsLaunch(product, accountId, token);
+        if (host != null || web != null) throw new InvalidOperationException("A product is already running.");
+        if (product.Runtime == "web/1")
+        {
+            var preparedWeb = await packages.PrepareLaunch(product, accountId, "web/1", token);
+            var candidateWeb = new NativeWebRuntime();
+            try
+            {
+                await candidateWeb.Start(preparedWeb, token);
+                web = candidateWeb;
+                webProduct = preparedWeb.Product;
+                return;
+            }
+            catch { candidateWeb.Dispose(); throw; }
+        }
+        if (product.Runtime != "windows.exe/1") throw new InvalidOperationException("Runtime is not supported yet.");
+        var prepared = await packages.PrepareLaunch(product, accountId, "windows.exe/1", token);
         var candidate = new WindowsExeHost();
         try
         {
@@ -37,6 +53,7 @@ internal sealed class NativeRuntime(NativePackages packages) : IDisposable
 
     public async Task<bool> RequestClose()
     {
+        if (web != null) return false;
         if (host == null) return true;
         if (await host.RequestClose())
         {
@@ -48,6 +65,7 @@ internal sealed class NativeRuntime(NativePackages packages) : IDisposable
 
     public bool CheckExited()
     {
+        if (web != null && !web.Running) { Dispose(); return true; }
         if (host == null || host.Running) return false;
         Dispose();
         return true;
@@ -59,5 +77,8 @@ internal sealed class NativeRuntime(NativePackages packages) : IDisposable
         host = null;
         launch?.Dispose();
         launch = null;
+        web?.Dispose();
+        web = null;
+        webProduct = null;
     }
 }

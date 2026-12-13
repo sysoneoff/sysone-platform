@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace SysOne.ProjectOne;
 
 internal sealed record PackageProgress(long Done, long Total, string Phase);
-internal sealed record InstalledLaunch(string Entry, string SaveDirectory, string Product, string Version,
+internal sealed record InstalledLaunch(string Entry, string Payload, string SaveDirectory, string Product, string Version,
     string Account, IDisposable Lease) : IDisposable
 {
     public void Dispose() => Lease.Dispose();
@@ -21,7 +21,7 @@ internal sealed class NativePackages(Account account)
         "SysOne", "ProjectOne", "Staging", "product-key.json");
     public bool TrustAvailable => File.Exists(KeyFile);
 
-    private static void NoReparse(string path)
+    internal static void NoReparse(string path)
     {
         for (var directory = new DirectoryInfo(Path.GetFullPath(path)); directory != null; directory = directory.Parent)
             if (directory.Exists && (directory.Attributes & FileAttributes.ReparsePoint) != 0)
@@ -125,15 +125,16 @@ internal sealed class NativePackages(Account account)
         }
     }
 
-    public async Task<InstalledLaunch> PrepareWindowsLaunch(OwnedProduct product, string accountId,
-        CancellationToken token)
+    public async Task<InstalledLaunch> PrepareLaunch(OwnedProduct product, string accountId,
+        string runtime, CancellationToken token)
     {
         if (!PackageFormat.Id(product.Product)) throw new InvalidDataException("Invalid product ID.");
         var envelope = await account.PackageEnvelope(product.Product, token);
         if (envelope.account != accountId) throw new InvalidDataException("Package account does not match the active session.");
         var key = await Task.Run(TrustKey, token);
         var authorized = PackageFormat.Verify(envelope, product.Product, key);
-        if (authorized.runtime != "windows.exe/1") throw new InvalidDataException("Windows EXE package required.");
+        if (authorized.runtime != runtime || runtime is not ("windows.exe/1" or "web/1"))
+            throw new InvalidDataException("Installed runtime differs from current authorization.");
         var store = await Task.Run(() => OpenStore(accountId, key), token);
         return await Task.Run(() =>
         {
@@ -147,7 +148,7 @@ internal sealed class NativePackages(Account account)
                 token.ThrowIfCancellationRequested();
                 var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "SysOne", "ProjectOne", "StagingAccounts", PackageFormat.Digest(Encoding.UTF8.GetBytes(accountId)));
-                var result = new InstalledLaunch(Path.Combine(payload, installed.entry),
+                var result = new InstalledLaunch(Path.Combine(payload, installed.entry), payload,
                     Path.Combine(folder, "Saves", product.Product), product.Product, installed.version, accountId, lease);
                 lease = null;
                 return result;

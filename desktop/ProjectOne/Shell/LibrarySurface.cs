@@ -79,7 +79,7 @@ internal sealed class LibrarySurface : Grid
             row.Children.Add(new TextBlock { Text = product.Name + " · " + (product.Runtime ?? "Compatibility unknown"),
                 MinWidth = 280, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
             var hasPackage = present.Contains(product.Product);
-            var canOpen = hasPackage && product.Runtime == "windows.exe/1";
+            var canOpen = hasPackage && product.Runtime is "windows.exe/1" or "web/1";
             var canInstall = !hasPackage && trustAvailable &&
                 (product.Runtime is "windows.exe/1" or "web/1" or "native.canvas/1");
             var action = new Button { Content = canOpen ? "Open" : hasPackage ? "Installed" : "Install",
