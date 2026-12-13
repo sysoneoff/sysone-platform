@@ -28,7 +28,7 @@ internal sealed record Preferences(MotionMode Motion = MotionMode.Balanced, bool
         {
             await using var input = new FileStream(FileName, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
                 4096, FileOptions.Asynchronous);
-            if (input.Length > 32768) return new(MotionMode.Off, false);
+            if (input.Length > 65536) return new(MotionMode.Off, false);
             var result = await JsonSerializer.DeserializeAsync<Preferences>(input, cancellationToken: token).ConfigureAwait(false);
             if (result is null || result.Motion is not (MotionMode.Off or MotionMode.Performance or MotionMode.Balanced or MotionMode.Max))
                 return new(MotionMode.Off, false);

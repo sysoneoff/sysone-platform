@@ -21,8 +21,9 @@ namespace SysOne.ProjectOne
             if(expected==null)throw new InvalidDataException("Bo‘lak manifestda mavjud emas.");
             bool encrypted=manifest.encryption!=null;string wireHash=encrypted?expected.cipherSha256:hash;int wireSize=encrypted?expected.cipherBytes:expected.bytes;
             bool https=manifest.distribution.provider=="https-objects";
+            var jitter=new Random(Guid.NewGuid().GetHashCode());
             foreach(var repo in https?manifest.distribution.origins:manifest.distribution.repositories)
-                for(int retry=0;retry<2;retry++)
+                for(int retry=0;retry<3;retry++)
                 {
                     token.ThrowIfCancellationRequested();
                     using(var attempt=CancellationTokenSource.CreateLinkedTokenSource(token))
@@ -61,7 +62,7 @@ namespace SysOne.ProjectOne
                         }
                     }catch(OperationCanceledException){token.ThrowIfCancellationRequested();}
                      catch(HttpRequestException){} catch(System.Net.Sockets.SocketException){} catch(InvalidDataException){} catch(IOException){}
-                    await Task.Delay(300,token);
+                    if(retry<2)await Task.Delay((1<<retry)*300+jitter.Next(0,201),token);
                 }
             throw new IOException("Yuklash serverlari javob bermadi yoki fayl buzilgan. Davom ettirishni qayta bosing.");
         }
