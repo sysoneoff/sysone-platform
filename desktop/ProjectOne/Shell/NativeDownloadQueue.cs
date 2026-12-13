@@ -21,6 +21,7 @@ internal sealed class NativeDownloadJob
     public long reused { get; set; }
     public bool deltaPlanned { get; set; }
     public string updated { get; set; } = "";
+    public bool policyPaused { get; set; }
     public NativeDownloadJob Copy() => (NativeDownloadJob)MemberwiseClone();
 }
 
@@ -106,6 +107,7 @@ internal sealed class NativeDownloadQueue : IDisposable
                 jobs.Add(job);
             }
             job.state = "queued";
+            job.policyPaused = false;
             job.phase = "waiting";
             job.error = null;
             job.updated = DateTime.UtcNow.ToString("o");
@@ -125,6 +127,7 @@ internal sealed class NativeDownloadQueue : IDisposable
             if (action == "resume" && (job.state is "paused" or "failed"))
             {
                 job.state = "queued";
+                job.policyPaused = false;
                 job.phase = "waiting";
                 job.error = null;
                 StartPump();
@@ -134,6 +137,7 @@ internal sealed class NativeDownloadQueue : IDisposable
                 var target = action == "pause" ? "paused" : "cancelled";
                 if (job == activeJob) { stopState = target; active?.Cancel(); }
                 else job.state = target;
+                job.policyPaused = false;
             }
             else throw new InvalidOperationException("Download action is unavailable.");
             job.updated = DateTime.UtcNow.ToString("o");
@@ -149,7 +153,7 @@ internal sealed class NativeDownloadQueue : IDisposable
         pumpTask = Task.Run(Pump);
     }
 
-    public async Task PauseAll(CancellationToken token)
+    public async Task PauseAll(CancellationToken token, bool policy = false)
     {
         Task? running = null;
         await Task.Run(() =>
@@ -158,8 +162,13 @@ internal sealed class NativeDownloadQueue : IDisposable
             {
                 if (disposed) return;
                 stopState = "paused";
+                if (activeJob != null) activeJob.policyPaused = policy;
                 active?.Cancel();
-                foreach (var job in jobs.Where(j => j.state == "queued")) job.state = "paused";
+                foreach (var job in jobs.Where(j => j.state == "queued"))
+                {
+                    job.state = "paused";
+                    job.policyPaused = policy;
+                }
                 running = pumpTask;
                 Save();
             }
@@ -167,6 +176,27 @@ internal sealed class NativeDownloadQueue : IDisposable
         }, token);
         if (running != null) await running.WaitAsync(token);
     }
+
+    public Task ResumePolicyPaused() => Task.Run(() =>
+    {
+        lock (gate)
+        {
+            if (disposed) return;
+            var changed = false;
+            foreach (var job in jobs.Where(j => j.policyPaused && j.state == "paused"))
+            {
+                job.state = "queued";
+                job.phase = "waiting";
+                job.policyPaused = false;
+                job.updated = DateTime.UtcNow.ToString("o");
+                changed = true;
+            }
+            if (!changed) return;
+            Save();
+            StartPump();
+        }
+        Notify();
+    });
 
     private async Task Pump()
     {
@@ -222,6 +252,7 @@ internal sealed class NativeDownloadQueue : IDisposable
                 {
                     if (disposed) break;
                     job.state = result;
+                    if (result != "paused") job.policyPaused = false;
                     job.phase = result == "completed" ? "complete" : "stopped";
                     if (result == "completed") job.done = job.total;
                     job.speed = 0;

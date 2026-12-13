@@ -559,7 +559,7 @@ internal sealed class Home
             {
                 if (preferences.PauseDownloadsForProduct && downloadQueue is { } queue)
                 {
-                    await queue.PauseAll(token);
+                    await queue.PauseAll(token, policy: true);
                     if (queue.Snapshot().Any(j => j.state is "running" or "queued"))
                         throw new InvalidOperationException("Downloads are still active.");
                 }
@@ -590,12 +590,13 @@ internal sealed class Home
             }
             finally
             {
+                if (!nativeRuntime.Running && !lifetime.IsCancellationRequested) await ResumeOwnDownloads();
                 runtimeStartCancel?.Dispose();
                 runtimeStartCancel = null;
                 runtimeStartTask = null;
             }
         }
-        runtimeTimer.Tick += (_, _) =>
+        runtimeTimer.Tick += async (_, _) =>
         {
             if (!nativeRuntime.CheckExited()) return;
             runtimeTimer.Stop();
@@ -604,6 +605,7 @@ internal sealed class Home
             librarySurface.RuntimeExited();
             sound.Play(Cue.Notification);
             sound.SetForeground(shellForeground);
+            await ResumeOwnDownloads();
         };
         librarySurface.StopButton.Click += async (_, _) =>
         {
@@ -1115,6 +1117,16 @@ internal sealed class Home
     public bool HasRunningProduct => runtimeStartTask != null || nativeRuntime.Running;
     public bool StorageMoving => storageMoveActive;
 
+    private async System.Threading.Tasks.Task ResumeOwnDownloads()
+    {
+        try { if (downloadQueue != null) await downloadQueue.ResumePolicyPaused(); }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            if (!lifetime.IsCancellationRequested && librarySurface.Visibility == Visibility.Visible)
+                librarySurface.DownloadsBusy();
+        }
+    }
+
     public async System.Threading.Tasks.Task<bool> ConfirmProductExit()
     {
         if (runtimeStartTask is { } starting)
@@ -1128,6 +1140,7 @@ internal sealed class Home
             runtimeTimer.Stop();
             librarySurface.SetRuntime(false);
             sound.SetForeground(shellForeground);
+            await ResumeOwnDownloads();
             return true;
         }
         if (await nativeRuntime.RequestClose())
@@ -1135,6 +1148,7 @@ internal sealed class Home
             runtimeTimer.Stop();
             librarySurface.SetRuntime(false);
             sound.SetForeground(shellForeground);
+            await ResumeOwnDownloads();
             return true;
         }
         var dialog = new ContentDialog
@@ -1151,6 +1165,7 @@ internal sealed class Home
         runtimeTimer.Stop();
         librarySurface.SetRuntime(false);
         sound.SetForeground(shellForeground);
+        await ResumeOwnDownloads();
         return true;
     }
 
