@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 namespace SysOne.ProjectOne;
 
 // Keeps one signed, account-authorized standalone EXE and its package lock alive.
-internal sealed class NativeRuntime(NativePackages packages) : IDisposable
+internal sealed class NativeRuntime(NativePackages packages, Account account) : IDisposable
 {
     private WindowsExeHost? host;
     private InstalledLaunch? launch;
@@ -13,6 +13,7 @@ internal sealed class NativeRuntime(NativePackages packages) : IDisposable
     private string? webProduct;
     private NativeCanvasRuntime? canvas;
     private string? canvasProduct;
+    private CancellationTokenSource? sessionCancel;
     public bool Running => host?.Running == true || web?.Running == true || canvas?.Running == true;
     public string? Product => launch?.Product ?? webProduct ?? canvasProduct;
     public string? Metrics => host?.Running == true ? host.Metrics() : null;
@@ -49,10 +50,31 @@ internal sealed class NativeRuntime(NativePackages packages) : IDisposable
         if (product.Runtime != "windows.exe/1") throw new InvalidOperationException("Runtime is not supported yet.");
         var prepared = await packages.PrepareLaunch(product, accountId, "windows.exe/1", token);
         var candidate = new WindowsExeHost();
+        var requests = new CancellationTokenSource();
         try
         {
+            sessionCancel = requests;
             await Task.Run(() => candidate.Start(prepared.Entry, prepared.Product, prepared.SaveDirectory,
-                prepared.Version, prepared.Account, cancellation: token), token);
+                prepared.Version, prepared.Account,
+                report: async (achievement, progress) =>
+                {
+                    if (!candidate.Running || requests.IsCancellationRequested) return false;
+                    var accepted = await account.ReportAchievement(prepared.Product, prepared.Account,
+                        achievement, progress, requests.Token);
+                    return candidate.Running && !requests.IsCancellationRequested && accepted;
+                },
+                saveTicket: async request =>
+                {
+                    if (!candidate.Running || requests.IsCancellationRequested) return null!;
+                    var ticket = await account.SaveTicket(prepared.Product, prepared.Account, request, requests.Token);
+                    return candidate.Running && !requests.IsCancellationRequested ? ticket! : null!;
+                },
+                gameIntegration: async () =>
+                {
+                    if (!candidate.Running || requests.IsCancellationRequested) return null!;
+                    var integration = await account.GameIntegration(prepared.Product, prepared.Account, requests.Token);
+                    return candidate.Running && !requests.IsCancellationRequested ? integration! : null!;
+                }, cancellation: token), token);
             token.ThrowIfCancellationRequested();
             if (!candidate.Running) throw new InvalidOperationException("Product exited during startup.");
             host = candidate;
@@ -60,6 +82,9 @@ internal sealed class NativeRuntime(NativePackages packages) : IDisposable
         }
         catch
         {
+            requests.Cancel();
+            requests.Dispose();
+            sessionCancel = null;
             candidate.Dispose();
             prepared.Dispose();
             throw;
@@ -90,6 +115,9 @@ internal sealed class NativeRuntime(NativePackages packages) : IDisposable
 
     public void Dispose()
     {
+        sessionCancel?.Cancel();
+        sessionCancel?.Dispose();
+        sessionCancel = null;
         host?.Dispose();
         host = null;
         launch?.Dispose();

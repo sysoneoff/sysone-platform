@@ -140,7 +140,7 @@ internal sealed class Home
         this.catalog = catalog;
         this.account = account;
         nativePackages = new NativePackages(account);
-        nativeRuntime = new NativeRuntime(nativePackages);
+        nativeRuntime = new NativeRuntime(nativePackages, account);
         this.windowProvider = windowProvider;
         minimizeWindow = minimize;
         restoreWindow = restore;

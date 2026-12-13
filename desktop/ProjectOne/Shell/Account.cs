@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Linq;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -16,6 +17,7 @@ internal sealed record OwnedProduct(string Product, string Name, string? Runtime
 internal sealed record LibraryResponse(OwnedProduct[] Items);
 internal sealed record Receipt(string Product, int Revision, long? Price);
 internal sealed record Redemption(string Effect, string Product, string Kind, long? Value);
+internal sealed record AchievementAccepted(bool Accepted);
 
 internal sealed class Account : IDisposable
 {
@@ -114,6 +116,64 @@ internal sealed class Account : IDisposable
         if (hex is null || hex.Length != 128 || hex.Any(c => c is not (>= '0' and <= '9' or >= 'a' and <= 'f')))
             throw new JsonException();
         return Convert.FromHexString(hex);
+    }
+
+    private async Task<byte[]> SmallPost(string route, object payload, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, route) { Content = JsonContent.Create(payload) };
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentLength > 4096) throw new InvalidDataException("SDK response is too large.");
+        await using var input = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        using var buffer = new MemoryStream();
+        var block = new byte[1024];
+        int read;
+        while ((read = await input.ReadAsync(block, token).ConfigureAwait(false)) > 0)
+        {
+            if (buffer.Length + read > 4096) throw new InvalidDataException("SDK response is too large.");
+            buffer.Write(block, 0, read);
+        }
+        return buffer.ToArray();
+    }
+
+    public async Task<bool> ReportAchievement(string product, string accountId, string achievement,
+        long progress, CancellationToken token)
+    {
+        var response = await SmallPost("game-achievements/report", new { product, account = accountId,
+            achievement, progress }, token).ConfigureAwait(false);
+        return JsonSerializer.Deserialize<AchievementAccepted>(response, new JsonSerializerOptions(JsonSerializerDefaults.Web))?.Accepted == true;
+    }
+
+    public async Task<SdkGameIntegration?> GameIntegration(string product, string accountId, CancellationToken token)
+    {
+        var response = await SmallPost("multiplayer/integration", new { product, account = accountId }, token)
+            .ConfigureAwait(false);
+        var integration = PackageFormat.Parse<SdkGameIntegration>(response);
+        return integration?.Valid(product) == true ? integration : null;
+    }
+
+    public async Task<SdkSaveTicket?> SaveTicket(string product, string accountId, SdkRequest sdk,
+        CancellationToken token)
+    {
+        var response = await SmallPost("game-saves/ticket", new { product, account = accountId,
+            operation = sdk.operation, slot = sdk.slot, @base = sdk.baseVersion, version = sdk.version,
+            size = sdk.size, digest = sdk.digest }, token).ConfigureAwait(false);
+        var ticket = PackageFormat.Parse<SdkSaveTicket>(response);
+        if (ticket?.missing == true && sdk.operation == "download") return ticket;
+        if (ticket == null) return null;
+        if (ticket.size < 1 || ticket.size > 16_777_216 || !PackageFormat.Id(ticket.version) ||
+            ticket.digest is null || ticket.digest.Length != 64 ||
+            ticket.digest.Any(c => c is not (>= '0' and <= '9' or >= 'a' and <= 'f')) ||
+            ticket.ticket is null || !System.Text.RegularExpressions.Regex.IsMatch(ticket.ticket, @"\A[A-Za-z0-9_-]{32}\z") ||
+            !Uri.TryCreate(ticket.url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+            !uri.IsDefaultPort || uri.AbsolutePath != "/v1/save" || uri.UserInfo.Length != 0 ||
+            uri.Query.Length != 0 || uri.Fragment.Length != 0 || ticket.expires <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+            return null;
+        if (sdk.operation == "upload" && (ticket.digest != sdk.digest || ticket.size != sdk.size ||
+            ticket.baseVersion != sdk.baseVersion)) return null;
+        if (sdk.operation == "download" && !string.IsNullOrEmpty(sdk.version) && ticket.version != sdk.version)
+            return null;
+        return ticket;
     }
 
     public async Task SendCode(string email, CancellationToken token) =>
