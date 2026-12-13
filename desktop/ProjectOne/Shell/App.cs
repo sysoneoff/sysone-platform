@@ -36,7 +36,7 @@ public partial class App : Application
         window = new Window { Title = "SysOne · Staging", Content = home.View };
         var allowClose = false;
         var closePromptOpen = false;
-        window.AppWindow.Closing += (_, e) =>
+        window.AppWindow.Closing += (appWindow, e) =>
         {
             if (allowClose || !home.HasRunningProduct) return;
             e.Cancel = true;
