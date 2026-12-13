@@ -180,6 +180,8 @@ internal sealed class Home
         ToolTipService.SetToolTip(library, "Library");
         var panel = new LibraryPanel(account, View, lifetime.Token, sound);
         var action = new Button();
+        OwnedProduct? detailOwned = null;
+        var detailInstalled = false;
         async System.Threading.Tasks.Task OpenLibrary(Product? claim = null)
         {
             if (libraryOpen) return;
@@ -201,6 +203,12 @@ internal sealed class Home
         }
         action.Click += async (_, _) =>
         {
+            if (action.Tag is Product current && detailOwned?.Product == current.ProductId)
+            {
+                if (detailInstalled) BeginNative(detailOwned);
+                else ReturnHome(() => CloseOverlay(OpenLibrarySurface));
+                return;
+            }
             if (action.Tag is Product product && cachedAt == null && !unavailable &&
                 items?.Any(p => p.ProductId == product.ProductId && p.Revision == product.Revision &&
                     p.Free == product.Free) == true)
@@ -580,18 +588,20 @@ internal sealed class Home
                 libraryMutationActive = false;
             }
         };
-        librarySurface.OpenRequested += product =>
+        void BeginNative(OwnedProduct product)
         {
             if (downloadQueue?.Snapshot().Any(j => j.state is "running" or "queued") == true &&
                 !preferences.PauseDownloadsForProduct)
             {
-                librarySurface.DownloadsBusy();
+                if (page.Visibility == Visibility.Visible) status.Text = "Pause or finish downloads before opening this product.";
+                else librarySurface.DownloadsBusy();
                 return;
             }
             if (runtimeStartTask != null || nativeRuntime.Running || lifetime.IsCancellationRequested) return;
             runtimeStartCancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
             runtimeStartTask = LaunchNative(product, runtimeStartCancel.Token);
-        };
+        }
+        librarySurface.OpenRequested += BeginNative;
         async System.Threading.Tasks.Task LaunchNative(OwnedProduct product, CancellationToken token)
         {
             librarySurface.SetRuntime(true, "Starting " + product.Name);
@@ -627,6 +637,7 @@ internal sealed class Home
                 sound.Play(Cue.Error);
                 librarySurface.SetRuntime(false);
                 if (librarySurface.Visibility == Visibility.Visible) librarySurface.LaunchFailed();
+                else if (page.Visibility == Visibility.Visible) status.Text = "Product could not start. Check its package and license.";
             }
             finally
             {
@@ -917,6 +928,8 @@ internal sealed class Home
             action.Visibility = current.Free.HasValue && current.Revision > 0 && cachedAt == null && !unavailable
                 ? Visibility.Visible : Visibility.Collapsed;
             action.Tag = current;
+            detailOwned = null;
+            detailInstalled = false;
             action.Content = current.Free == true ? "Get free" : "Open Library to redeem a code";
             description.Text = current.Compatibility + " · " + current.Access + Environment.NewLine + Environment.NewLine + current.About;
             detailSource = sourceList.ContainerFromItem(current) as FrameworkElement;
@@ -926,6 +939,30 @@ internal sealed class Home
             transition.Page(page, hub, background, View, detailOrigin, true, preferences.Motion,
                 () => background.Visibility = Visibility.Collapsed, detailSource);
             back.Focus(FocusState.Keyboard);
+            _ = RefreshDetailOwnership(current);
+        }
+        async System.Threading.Tasks.Task RefreshDetailOwnership(Product current)
+        {
+            try
+            {
+                var identity = await account.Me(lifetime.Token);
+                if (identity.Profile == null) return;
+                var owned = (await account.Library(lifetime.Token))
+                    .FirstOrDefault(item => item.Product == current.ProductId);
+                if (owned == null) return;
+                var installed = (await nativePackages.Installed(identity.Profile.Id, lifetime.Token))
+                    .Contains(current.ProductId, StringComparer.Ordinal);
+                if (lifetime.IsCancellationRequested || page.Visibility != Visibility.Visible ||
+                    !ReferenceEquals(action.Tag, current)) return;
+                detailOwned = owned;
+                detailInstalled = installed;
+                action.Content = installed ? "Open" : "Install in Library";
+                action.Visibility = Visibility.Visible;
+                action.IsEnabled = true;
+            }
+            catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException or
+                System.IO.IOException or UnauthorizedAccessException or System.Runtime.Serialization.SerializationException)
+            { /* Keep the public catalog action; launch still rechecks entitlement. */ }
         }
         products.IsItemClickEnabled = true;
         products.ItemClick += (_, e) => { if (e.ClickedItem is Product current) OpenProduct(current, products, home); };
