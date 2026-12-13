@@ -402,6 +402,7 @@ internal sealed class Home
                         if (lifetime.IsCancellationRequested || !ReferenceEquals(downloadQueue, next)) return;
                         var snapshot = next.Snapshot();
                         if (librarySurface.Visibility == Visibility.Visible) librarySurface.ApplyQueue(snapshot);
+                        foreach (var job in snapshot.Where(j => j.state != "completed")) seenCompleted.Remove(job.product);
                         var completed = snapshot.Where(j => j.state == "completed")
                             .Any(j => seenCompleted.Add(j.product));
                         if (completed)

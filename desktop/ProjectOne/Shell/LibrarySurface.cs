@@ -21,7 +21,7 @@ internal sealed class LibrarySurface : Grid
     public event Action<OwnedProduct>? OpenRequested;
     public event Action<string, string>? DownloadActionRequested;
     private bool runtimeActive;
-    private readonly Dictionary<string, (Button Action, Button Cancel, string DefaultAction, string DefaultLabel)> queueButtons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (Button Action, Button Cancel, Button Repair, string DefaultAction, string DefaultLabel)> queueButtons = new(StringComparer.Ordinal);
 
     public LibrarySurface()
     {
@@ -98,11 +98,16 @@ internal sealed class LibrarySurface : Grid
                 }
             };
             row.Children.Add(action);
+            var repair = new Button { Content = "Verify / Repair", IsEnabled = hasPackage && trustAvailable && !runtimeActive,
+                Visibility = hasPackage ? Visibility.Visible : Visibility.Collapsed };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(repair, "Verify or repair " + product.Name);
+            repair.Click += (_, _) => InstallRequested?.Invoke(product);
+            row.Children.Add(repair);
             var cancel = new Button { Content = "Cancel download", Visibility = Visibility.Collapsed };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(cancel, "Cancel " + product.Name + " download");
             cancel.Click += (_, _) => DownloadActionRequested?.Invoke(product.Product, "cancel");
             row.Children.Add(cancel);
-            queueButtons[product.Product] = (action, cancel, action.Tag as string ?? "disabled", action.Content.ToString()!);
+            queueButtons[product.Product] = (action, cancel, repair, action.Tag as string ?? "disabled", action.Content.ToString()!);
             return row;
         }).ToArray();
         status.Text = owned.Length == 0 ? "Your library is empty." : $"{owned.Length} owned products";
@@ -119,6 +124,7 @@ internal sealed class LibrarySurface : Grid
             pair.Action.Content = pair.DefaultLabel;
             pair.Action.IsEnabled = !runtimeActive && pair.DefaultAction != "disabled";
             pair.Cancel.Visibility = Visibility.Collapsed;
+            pair.Repair.IsEnabled = !runtimeActive && pair.Repair.Visibility == Visibility.Visible;
         }
         foreach (var job in jobs)
         {
@@ -131,12 +137,13 @@ internal sealed class LibrarySurface : Grid
                 pair.Action.IsEnabled = !runtimeActive;
                 pair.Cancel.Visibility = Visibility.Visible;
                 pair.Cancel.IsEnabled = !runtimeActive;
+                pair.Repair.IsEnabled = false;
             }
             else if (job.state == "completed")
             {
-                pair.Action.Content = "Installed";
-                pair.Action.Tag = "disabled";
-                pair.Action.IsEnabled = false;
+                pair.Action.Content = pair.DefaultAction == "open" ? pair.DefaultLabel : "Installed";
+                pair.Action.Tag = pair.DefaultAction == "open" ? "open" : "disabled";
+                pair.Action.IsEnabled = !runtimeActive && pair.DefaultAction == "open";
             }
         }
         if (runtimeActive) return;
@@ -156,6 +163,7 @@ internal sealed class LibrarySurface : Grid
         {
             pair.Action.IsEnabled = !active && pair.Action.Tag is not "disabled";
             pair.Cancel.IsEnabled = !active;
+            pair.Repair.IsEnabled = !active && pair.Repair.Visibility == Visibility.Visible;
         }
     }
 
