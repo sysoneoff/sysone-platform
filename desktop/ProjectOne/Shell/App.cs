@@ -182,6 +182,10 @@ internal sealed class Home
         var action = new Button();
         OwnedProduct? detailOwned = null;
         var detailInstalled = false;
+        string? detailAccountId = null;
+        string? pendingDetailInstall = null;
+        string? pendingDetailAccountId = null;
+        Action<string, string?>? navigateOwnedInstall = null;
         async System.Threading.Tasks.Task OpenLibrary(Product? claim = null)
         {
             if (libraryOpen) return;
@@ -203,10 +207,10 @@ internal sealed class Home
         }
         action.Click += async (_, _) =>
         {
-            if (action.Tag is Product current && detailOwned?.Product == current.ProductId)
+            if (action.Tag is Product current && detailOwned is { } owned && owned.Product == current.ProductId)
             {
-                if (detailInstalled) BeginNative(detailOwned);
-                else ReturnHome(() => CloseOverlay(OpenLibrarySurface));
+                if (detailInstalled) BeginNative(owned);
+                else navigateOwnedInstall?.Invoke(owned.Product, detailAccountId);
                 return;
             }
             if (action.Tag is Product product && cachedAt == null && !unavailable &&
@@ -394,6 +398,8 @@ internal sealed class Home
                 if (token.IsCancellationRequested || librarySurface.Visibility != Visibility.Visible) return;
                 if (identity.Profile is null)
                 {
+                    pendingDetailInstall = null;
+                    pendingDetailAccountId = null;
                     downloadQueue?.Dispose();
                     downloadQueue = null;
                     seenCompleted.Clear();
@@ -431,6 +437,16 @@ internal sealed class Home
                 librarySurface.Show(identity.Profile.Name, ownedTask.Result, installedTask.Result, nativePackages.TrustAvailable);
                 if (downloadQueue != null) librarySurface.ApplyQueue(downloadQueue.Snapshot());
                 if (nativeRuntime.Running) librarySurface.SetRuntime(true, nativeRuntime.Product);
+                var requested = pendingDetailInstall;
+                var expectedAccount = pendingDetailAccountId;
+                pendingDetailInstall = pendingDetailAccountId = null;
+                if (requested != null && expectedAccount == identity.Profile.Id && downloadQueue is { } queue &&
+                    ownedTask.Result.FirstOrDefault(item => item.Product == requested) is { } pending)
+                {
+                    try { await queue.Enqueue(pending); }
+                    catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException)
+                    { librarySurface.InstallFailed(); }
+                }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException or
@@ -877,6 +893,12 @@ internal sealed class Home
                 else search.Focus(FocusState.Keyboard);
             }, source is null ? null : detailSource);
         }
+        navigateOwnedInstall = (productId, accountId) => ReturnHome(() =>
+        {
+            pendingDetailInstall = productId;
+            pendingDetailAccountId = accountId;
+            CloseOverlay(OpenLibrarySurface);
+        });
         back.Click += (_, _) => ReturnHome();
         homeButton.Click += (_, _) =>
         {
@@ -930,6 +952,7 @@ internal sealed class Home
             action.Tag = current;
             detailOwned = null;
             detailInstalled = false;
+            detailAccountId = null;
             action.Content = current.Free == true ? "Get free" : "Open Library to redeem a code";
             description.Text = current.Compatibility + " · " + current.Access + Environment.NewLine + Environment.NewLine + current.About;
             detailSource = sourceList.ContainerFromItem(current) as FrameworkElement;
@@ -956,7 +979,8 @@ internal sealed class Home
                     !ReferenceEquals(action.Tag, current)) return;
                 detailOwned = owned;
                 detailInstalled = installed;
-                action.Content = installed ? "Open" : "Install in Library";
+                detailAccountId = identity.Profile.Id;
+                action.Content = installed ? "Open" : "Install";
                 action.Visibility = Visibility.Visible;
                 action.IsEnabled = true;
             }
