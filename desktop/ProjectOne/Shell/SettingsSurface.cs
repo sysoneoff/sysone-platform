@@ -19,6 +19,7 @@ internal sealed class SettingsSurface : Grid
     public Grid Body { get; } = new() { Padding = new Thickness(32), RowSpacing = 16 };
     public Button BackButton { get; } = new() { Content = "← Back" };
     public Button SaveButton { get; } = new() { Content = "Save settings" };
+    public Button UpdateButton { get; } = new() { Content = "Check signed updates", IsEnabled = NativeUpdate.Available };
     public TextBlock Status { get; } = new() { TextWrapping = TextWrapping.Wrap };
 
     private static Slider Level(string name) => new() { Header = name, Minimum = 0, Maximum = 100, StepFrequency = 5 };
@@ -40,6 +41,7 @@ internal sealed class SettingsSurface : Grid
         form.Children.Add(motion);
         form.Children.Add(remember);
         form.Children.Add(pauseDownloads);
+        form.Children.Add(UpdateButton);
         form.Children.Add(master);
         form.Children.Add(ui);
         form.Children.Add(notification);

@@ -778,6 +778,23 @@ internal sealed class Home
         }
         settingsSurface.BackButton.Click += (_, _) => CloseSettings();
         settingsSurface.SaveButton.Click += async (_, _) => await SaveSettings();
+        settingsSurface.UpdateButton.Click += async (_, _) =>
+        {
+            settingsSurface.UpdateButton.IsEnabled = false;
+            try
+            {
+                var offer = await NativeUpdate.Check(lifetime.Token);
+                if (!lifetime.IsCancellationRequested)
+                    settingsSurface.Status.Text = offer == null ? "No newer signed stable release." :
+                        "Signed release " + offer.version + " is available. Native installer upgrade is awaiting release acceptance.";
+            }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            catch (Exception error) when (error is HttpRequestException or System.IO.IOException or UnauthorizedAccessException or
+                System.Security.Cryptography.CryptographicException or FormatException or
+                System.Runtime.Serialization.SerializationException or ArgumentException)
+            { settingsSurface.Status.Text = "Signed update check failed. Current installation was not changed."; }
+            finally { if (!lifetime.IsCancellationRequested) settingsSurface.UpdateButton.IsEnabled = NativeUpdate.Available; }
+        };
         async System.Threading.Tasks.Task SaveSettings()
         {
             if (settingsSurface.Visibility != Visibility.Visible || !settingsSurface.SaveButton.IsEnabled) return;
