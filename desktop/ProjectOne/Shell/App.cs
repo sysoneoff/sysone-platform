@@ -417,6 +417,8 @@ internal sealed class Home
                     downloadQueue = next;
                     seenCompleted.Clear();
                     foreach (var job in next.Snapshot().Where(j => j.state == "completed")) seenCompleted.Add(job.product);
+                    if (!nativeRuntime.Running && runtimeStartTask == null)
+                        await next.ResumePolicyPaused();
                     next.Changed += () => View.DispatcherQueue.TryEnqueue(() =>
                     {
                         if (lifetime.IsCancellationRequested || !ReferenceEquals(downloadQueue, next)) return;
