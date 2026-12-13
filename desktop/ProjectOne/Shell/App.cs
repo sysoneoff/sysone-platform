@@ -42,6 +42,7 @@ internal sealed class Home
     private readonly long shellStarted = Stopwatch.GetTimestamp();
     private readonly Catalog catalog;
     private readonly Account account;
+    private readonly NativePackages nativePackages;
     private readonly Transition transition = new();
     private readonly BootOverlay boot = new();
     private TimeSpan? bootDuration;
@@ -63,6 +64,8 @@ internal sealed class Home
     private StackPanel? heroSurface;
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource? libraryLoad;
+    private CancellationTokenSource? installCancel;
+    private bool installBusy;
     private readonly Button gamingTab = new() { Content = "Gaming", MinWidth = 92 };
     private readonly Button programmingTab = new() { Content = "Programming", MinWidth = 130 };
     private int sectionIndex;
@@ -99,6 +102,7 @@ internal sealed class Home
     {
         this.catalog = catalog;
         this.account = account;
+        nativePackages = new NativePackages(account);
         boot.Completed += () =>
         {
             if (lifetime.IsCancellationRequested) return;
@@ -340,9 +344,12 @@ internal sealed class Home
                 var identity = await account.Me(token);
                 if (token.IsCancellationRequested || librarySurface.Visibility != Visibility.Visible) return;
                 if (identity.Profile is null) { librarySurface.Guest(); return; }
-                var owned = await account.Library(token);
+                var ownedTask = account.Library(token);
+                var installedTask = nativePackages.Installed(identity.Profile.Id, token);
+                await System.Threading.Tasks.Task.WhenAll(ownedTask, installedTask);
                 if (token.IsCancellationRequested || librarySurface.Visibility != Visibility.Visible) return;
-                librarySurface.Show(identity.Profile.Name, owned);
+                librarySurface.Show(identity.Profile.Name, ownedTask.Result, installedTask.Result, nativePackages.TrustAvailable);
+                if (installBusy) librarySurface.SetInstalling(true);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException)
@@ -392,6 +399,54 @@ internal sealed class Home
             try { await OpenLibrary(); }
             finally { if (!lifetime.IsCancellationRequested && librarySurface.Visibility == Visibility.Visible)
                     await RefreshLibrarySurface(); }
+        };
+        librarySurface.InstallRequested += async product =>
+        {
+            if (installBusy || lifetime.IsCancellationRequested) return;
+            installBusy = true;
+            installCancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            var token = installCancel.Token;
+            var succeeded = false;
+            librarySurface.SetInstalling(true);
+            try
+            {
+                var identity = await account.Me(token);
+                if (identity.Profile is null) throw new InvalidOperationException("Sign in required.");
+                var owned = await account.Library(token);
+                if (!owned.Any(item => item.Product == product.Product))
+                    throw new InvalidOperationException("Product is no longer in this library.");
+                var progress = new Progress<PackageProgress>(value => View.DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (installBusy && !lifetime.IsCancellationRequested && librarySurface.Visibility == Visibility.Visible)
+                        librarySurface.SetInstalling(true, value);
+                }));
+                await nativePackages.Install(product, identity.Profile.Id, progress, token);
+                succeeded = true;
+                sound.Play(Cue.Notification);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception error) when (error is HttpRequestException or JsonException or
+                System.IO.IOException or System.Runtime.Serialization.SerializationException or
+                System.Security.Cryptography.CryptographicException or UnauthorizedAccessException or
+                InvalidOperationException or ArgumentException)
+            {
+                if (!token.IsCancellationRequested)
+                {
+                    sound.Play(Cue.Error);
+                    if (librarySurface.Visibility == Visibility.Visible) librarySurface.InstallFailed();
+                }
+            }
+            finally
+            {
+                installBusy = false;
+                installCancel?.Dispose();
+                installCancel = null;
+                if (!lifetime.IsCancellationRequested && librarySurface.Visibility == Visibility.Visible)
+                {
+                    librarySurface.SetInstalling(false);
+                    if (succeeded) await RefreshLibrarySurface();
+                }
+            }
         };
         void EditSettings()
         {
@@ -877,6 +932,7 @@ internal sealed class Home
         lifetime.Cancel();
         libraryLoad?.Cancel();
         libraryLoad?.Dispose();
+        installCancel?.Cancel();
         clockTimer.Stop();
         boot.Stop();
         transition.Dispose();

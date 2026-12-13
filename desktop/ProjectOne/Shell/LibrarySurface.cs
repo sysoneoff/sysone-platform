@@ -15,6 +15,8 @@ internal sealed class LibrarySurface : Grid
         FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.8 };
     private readonly ListView products = new() { SelectionMode = ListViewSelectionMode.None };
+    public event Action<OwnedProduct>? InstallRequested;
+    private bool installing;
 
     public LibrarySurface()
     {
@@ -59,14 +61,46 @@ internal sealed class LibrarySurface : Grid
         ActionButton.IsEnabled = true;
     }
 
-    public void Show(string name, OwnedProduct[] owned)
+    public void Show(string name, OwnedProduct[] owned, string[] installed, bool trustAvailable)
     {
         heading.Text = name + " · Library";
-        products.ItemsSource = owned.Select(p => p.Name + " · " + (p.Runtime ?? "Compatibility unknown")).ToArray();
+        var present = installed.ToHashSet(StringComparer.Ordinal);
+        products.ItemsSource = owned.Select(product =>
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 18 };
+            row.Children.Add(new TextBlock { Text = product.Name + " · " + (product.Runtime ?? "Compatibility unknown"),
+                MinWidth = 280, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+            var hasPackage = present.Contains(product.Product);
+            var eligible = !hasPackage && trustAvailable &&
+                (product.Runtime is "windows.exe/1" or "web/1" or "native.canvas/1");
+            var install = new Button { Content = hasPackage ? "Installed" : "Install",
+                Tag = eligible, IsEnabled = !installing && eligible };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(install, "Install " + product.Name);
+            install.Click += (_, _) => InstallRequested?.Invoke(product);
+            row.Children.Add(install);
+            return row;
+        }).ToArray();
         status.Text = owned.Length == 0 ? "Your library is empty." : $"{owned.Length} owned products";
+        if (!trustAvailable && owned.Length > 0) status.Text += " · Signed package trust unavailable on this device.";
         ActionButton.Content = "Manage Library / Redeem Code";
         ActionButton.IsEnabled = true;
     }
+
+    public void SetInstalling(bool active, PackageProgress? progress = null)
+    {
+        installing = active;
+        if (active)
+        {
+            status.Text = progress is null ? "Preparing signed package…" :
+                progress.Total > 0 ? $"Installing · {progress.Done * 100 / progress.Total}% · {progress.Phase}" :
+                "Installing · " + progress.Phase;
+        }
+        foreach (var row in products.ItemsSource?.OfType<StackPanel>() ?? Enumerable.Empty<StackPanel>())
+            if (row.Children.LastOrDefault() is Button button && button.Content?.ToString() == "Install")
+                button.IsEnabled = !active && button.Tag is true;
+    }
+
+    public void InstallFailed() => status.Text = "Install failed. Check your connection, disk space and package trust, then retry.";
 
     public void Failure()
     {

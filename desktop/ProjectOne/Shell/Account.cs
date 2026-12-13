@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 
 namespace SysOne.ProjectOne;
 
-internal sealed record Profile(string Name);
+internal sealed record Profile(string Id, string Name);
 internal sealed record Identity(Profile? Profile, bool Mail, bool Password);
 internal sealed record OwnedProduct(string Product, string Name, string? Runtime);
 internal sealed record LibraryResponse(OwnedProduct[] Items);
@@ -61,6 +61,59 @@ internal sealed class Account : IDisposable
         if (library.Items == null || library.Items.Any(p => p == null || string.IsNullOrWhiteSpace(p.Name)))
             throw new JsonException();
         return library.Items;
+    }
+
+    public async Task<Envelope> PackageEnvelope(string product, CancellationToken token)
+    {
+        if (!PackageFormat.Id(product)) throw new ArgumentException("Invalid product ID.", nameof(product));
+        async Task<byte[]?> Read(string route, bool optional)
+        {
+            using var response = await http.GetAsync(route, token).ConfigureAwait(false);
+            if (optional && response.StatusCode == HttpStatusCode.NotFound) return null;
+            response.EnsureSuccessStatusCode();
+            if (response.Content.Headers.ContentLength > 2_000_000) throw new JsonException();
+            var bytes = await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
+            if (bytes.Length > 2_000_000) throw new JsonException();
+            return bytes;
+        }
+        var bytes = await Read("distribution/" + product, true).ConfigureAwait(false)
+            ?? await Read("packages/" + product, false).ConfigureAwait(false);
+        var envelope = PackageFormat.Parse<Envelope>(bytes!);
+        if (string.IsNullOrWhiteSpace(envelope.account)) throw new JsonException();
+        return envelope;
+    }
+
+    public async Task<byte[]> PackageObject(string product, string hash, CancellationToken token)
+    {
+        if (!PackageFormat.Id(product) || hash.Length != 64 ||
+            hash.Any(c => c is not (>= '0' and <= '9' or >= 'a' and <= 'f')))
+            throw new ArgumentException("Invalid package object.");
+        using var response = await http.GetAsync("packages/" + product + "/objects/" + hash, token).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentLength > 1_048_576) throw new JsonException();
+        var bytes = await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
+        if (bytes.Length > 1_048_576) throw new JsonException();
+        return bytes;
+    }
+
+    public async Task<byte[]> DistributionKey(string product, string account, string digest, CancellationToken token)
+    {
+        if (!PackageFormat.Id(product) || digest.Length != 64 ||
+            digest.Any(c => c is not (>= '0' and <= '9' or >= 'a' and <= 'f')))
+            throw new ArgumentException("Invalid distribution request.");
+        using var response = await http.PostAsJsonAsync("distribution-key/" + product, new { digest }, token).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentLength > 4096) throw new JsonException();
+        var bytes = await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
+        if (bytes.Length > 4096) throw new JsonException();
+        using var document = JsonDocument.Parse(bytes);
+        var root = document.RootElement;
+        if (root.GetProperty("account").GetString() != account || root.GetProperty("digest").GetString() != digest)
+            throw new JsonException();
+        var hex = root.GetProperty("contentKey").GetString();
+        if (hex is null || hex.Length != 128 || hex.Any(c => c is not (>= '0' and <= '9' or >= 'a' and <= 'f')))
+            throw new JsonException();
+        return Convert.FromHexString(hex);
     }
 
     public async Task SendCode(string email, CancellationToken token) =>

@@ -13,7 +13,7 @@ IDs reference the full numbered master sections including all subfeatures and re
 |07 / 05|W|P0–1|NOT_STARTED|SIRE, streamer, OBS, privacy, restore, DesktopCore.cs|W6 / —|Scope policies to owned work|
 |08 / 05|W B|P0–1|IN_PROGRESS|Session, game overlay, HUD, capture, resume, multiplayer, WindowsExeHost.cs and Capture.cs; scoped session.ready, elapsed diagnostics and consented force-stop candidates|W6 W8 / Windows runtime|Verify readiness and safe exit, then extend session protocol|
 |09 / 05|W|P0|NOT_STARTED|Finished software, permissions, isolation, files and windows, WindowsExeHost.cs|W6 / —|Separate trusted EXE and web profiles|
-|10 / 04|W B|P0|NOT_STARTED|Queue, patch, storage, offline, signed update, DownloadQueue.cs Packages.cs LauncherUpdate.cs|W1 W5 / release signing unverified|Test recovery and secure floor|
+|10 / 04|W B|P0|IN_PROGRESS|Legacy queue/patch/storage/update; native signed package install candidate reuses Packages.cs, DirectDownload.cs and account-scoped storage through Shell/NativePackages.cs|W1 W5 / release signing unverified|Verify native install and recovery, then migrate queue/storage/update controls|
 |11a / 01+06|*|P0|IN_PROGRESS|AEGIS, MFA, RBAC, device, DRM, IPC, security center and recovery, tools/platform/common.mjs|W7 W9 / —|Check release and storage permission edges|
 |11b / 09|W B|P1|BLOCKED|Per-title EOS/EAC, moderation, sdk/godot|W8 / provisioning unverified|Document integration and fixtures|
 |12a / 06|*|P0|IN_PROGRESS|Product Key, discount, free grants, UZS and wallet retirement, commerce.mjs, codes.mjs; bounded bulk issue API and Owner form|W7 / isolated auth|Add bundle grants, encrypted export and reservation settlement|
