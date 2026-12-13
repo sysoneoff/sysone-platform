@@ -133,7 +133,7 @@ internal sealed class NativePackages(Account account)
         if (envelope.account != accountId) throw new InvalidDataException("Package account does not match the active session.");
         var key = await Task.Run(TrustKey, token);
         var authorized = PackageFormat.Verify(envelope, product.Product, key);
-        if (authorized.runtime != runtime || runtime is not ("windows.exe/1" or "web/1"))
+        if (authorized.runtime != runtime || runtime is not ("windows.exe/1" or "web/1" or "native.canvas/1"))
             throw new InvalidDataException("Installed runtime differs from current authorization.");
         var store = await Task.Run(() => OpenStore(accountId, key), token);
         return await Task.Run(() =>

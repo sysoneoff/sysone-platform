@@ -37,7 +37,8 @@ internal sealed class NativeWebRuntime : IDisposable
         {
             var profile = Path.Combine(NativePackages.AccountFolder(prepared.Account), "WebProducts", prepared.Product);
             NativePackages.NoReparse(profile);
-            var environment = await CoreWebView2Environment.CreateAsync(null, profile);
+            var environment = await CoreWebView2Environment.CreateWithOptionsAsync(null, profile,
+                new CoreWebView2EnvironmentOptions());
             token.ThrowIfCancellationRequested();
             await web.EnsureCoreWebView2Async(environment);
             token.ThrowIfCancellationRequested();

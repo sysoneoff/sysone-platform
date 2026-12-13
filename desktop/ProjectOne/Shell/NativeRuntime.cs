@@ -11,13 +11,28 @@ internal sealed class NativeRuntime(NativePackages packages) : IDisposable
     private InstalledLaunch? launch;
     private NativeWebRuntime? web;
     private string? webProduct;
-    public bool Running => host?.Running == true || web?.Running == true;
-    public string? Product => launch?.Product ?? webProduct;
+    private NativeCanvasRuntime? canvas;
+    private string? canvasProduct;
+    public bool Running => host?.Running == true || web?.Running == true || canvas?.Running == true;
+    public string? Product => launch?.Product ?? webProduct ?? canvasProduct;
     public string? Metrics => host?.Running == true ? host.Metrics() : null;
 
     public async Task Start(OwnedProduct product, string accountId, CancellationToken token)
     {
-        if (host != null || web != null) throw new InvalidOperationException("A product is already running.");
+        if (host != null || web != null || canvas != null) throw new InvalidOperationException("A product is already running.");
+        if (product.Runtime == "native.canvas/1")
+        {
+            var preparedCanvas = await packages.PrepareLaunch(product, accountId, "native.canvas/1", token);
+            var candidateCanvas = new NativeCanvasRuntime();
+            try
+            {
+                candidateCanvas.Start(preparedCanvas);
+                canvas = candidateCanvas;
+                canvasProduct = preparedCanvas.Product;
+                return;
+            }
+            catch { candidateCanvas.Dispose(); throw; }
+        }
         if (product.Runtime == "web/1")
         {
             var preparedWeb = await packages.PrepareLaunch(product, accountId, "web/1", token);
@@ -53,6 +68,7 @@ internal sealed class NativeRuntime(NativePackages packages) : IDisposable
 
     public async Task<bool> RequestClose()
     {
+        if (canvas != null) return canvas.RequestClose();
         if (web != null) return false;
         if (host == null) return true;
         if (await host.RequestClose())
@@ -65,6 +81,7 @@ internal sealed class NativeRuntime(NativePackages packages) : IDisposable
 
     public bool CheckExited()
     {
+        if (canvas != null && !canvas.Running) { Dispose(); return true; }
         if (web != null && !web.Running) { Dispose(); return true; }
         if (host == null || host.Running) return false;
         Dispose();
@@ -80,5 +97,8 @@ internal sealed class NativeRuntime(NativePackages packages) : IDisposable
         web?.Dispose();
         web = null;
         webProduct = null;
+        canvas?.Dispose();
+        canvas = null;
+        canvasProduct = null;
     }
 }
