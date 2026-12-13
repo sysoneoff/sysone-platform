@@ -13,6 +13,7 @@ internal sealed class LibrarySurface : Grid
     public Button BackButton { get; } = new() { Content = "← Back" };
     public Button ActionButton { get; } = new() { Content = "Sign in" };
     public Button MoveButton { get; } = new() { Content = "Move library", Visibility = Visibility.Collapsed };
+    public Button CancelMoveButton { get; } = new() { Content = "Cancel move", Visibility = Visibility.Collapsed };
     public Button StopButton { get; } = new() { Content = "Close product", Visibility = Visibility.Collapsed };
     private readonly TextBlock heading = new() { Text = "Library", FontSize = 42,
         FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
@@ -40,6 +41,7 @@ internal sealed class LibrarySurface : Grid
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         navigation.Children.Add(ActionButton);
         navigation.Children.Add(MoveButton);
+        navigation.Children.Add(CancelMoveButton);
         navigation.Children.Add(StopButton);
         var intro = new StackPanel { Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
         intro.Children.Add(new TextBlock { Text = "SYSONE · LIBRARY", FontSize = 13, Opacity = 0.75 });
@@ -203,11 +205,12 @@ internal sealed class LibrarySurface : Grid
         }
     }
 
-    public void SetStorageMoving(bool active, string? path = null)
+    public void SetStorageMoving(bool active, string? path = null, bool allowCancel = false)
     {
         storageMoving = active;
         foreach (var profile in profileChoices) profile.IsEnabled = !active && !runtimeActive;
         MoveButton.IsEnabled = !active && !runtimeActive;
+        CancelMoveButton.Visibility = active && allowCancel ? Visibility.Visible : Visibility.Collapsed;
         foreach (var (_, pair) in queueButtons)
         {
             pair.Action.IsEnabled = !active && !runtimeActive && pair.Action.Tag is not "disabled";

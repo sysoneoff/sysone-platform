@@ -112,7 +112,7 @@ internal sealed class NativePackages(Account account)
         if (Directory.Exists(oldRoot))
         {
             var key = TrustKey();
-            await new PackageStore(oldRoot, key).CopyInstalledTo(new PackageStore(target, key));
+            await new PackageStore(oldRoot, key).CopyInstalledTo(new PackageStore(target, key), token);
         }
         token.ThrowIfCancellationRequested();
         WriteAtomic(Path.Combine(accountFolder, "install-root.txt"), target);

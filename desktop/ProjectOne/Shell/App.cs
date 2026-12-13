@@ -602,6 +602,12 @@ internal sealed class Home
                 if (librarySurface.Visibility == Visibility.Visible) await RefreshLibrarySurface();
             }
         };
+        CancellationTokenSource? moveCancel = null;
+        librarySurface.CancelMoveButton.Click += (_, _) =>
+        {
+            librarySurface.CancelMoveButton.IsEnabled = false;
+            moveCancel?.Cancel();
+        };
         librarySurface.MoveStorageRequested += async () =>
         {
             if (libraryMutationActive || nativeRuntime.Running || runtimeStartTask != null || lifetime.IsCancellationRequested)
@@ -609,25 +615,32 @@ internal sealed class Home
             var owner = windowProvider();
             if (owner == null) return;
             libraryMutationActive = true;
-            librarySurface.SetStorageMoving(true);
+            moveCancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            var moveToken = moveCancel.Token;
+            librarySurface.CancelMoveButton.IsEnabled = true;
+            librarySurface.SetStorageMoving(true, allowCancel: true);
             try
             {
                 var picker = new Windows.Storage.Pickers.FolderPicker();
                 picker.FileTypeFilter.Add("*");
                 WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(owner));
                 var selected = await picker.PickSingleFolderAsync();
+                moveToken.ThrowIfCancellationRequested();
                 if (selected == null) { librarySurface.CancelStorageMove(); return; }
-                var identity = await account.Me(lifetime.Token);
+                var identity = await account.Me(moveToken);
                 if (identity.Profile is null) throw new InvalidOperationException("Sign in required.");
                 if (downloadQueue?.AccountId != identity.Profile.Id)
                     throw new InvalidOperationException("Account changed. Reopen Library.");
-                if (downloadQueue is { } queue) await queue.PauseAll(lifetime.Token);
+                if (downloadQueue is { } queue) await queue.PauseAll(moveToken);
                 if (nativeRuntime.Running || runtimeStartTask != null)
                     throw new InvalidOperationException("Close the product before moving its library.");
-                var target = await nativePackages.MoveLibrary(identity.Profile.Id, selected.Path, lifetime.Token);
+                var target = await nativePackages.MoveLibrary(identity.Profile.Id, selected.Path, moveToken);
                 if (!lifetime.IsCancellationRequested) librarySurface.SetStorageMoving(false, target);
             }
-            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            catch (OperationCanceledException) when (moveToken.IsCancellationRequested)
+            {
+                if (!lifetime.IsCancellationRequested) librarySurface.CancelStorageMove();
+            }
             catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
                 InvalidOperationException or ArgumentException or System.Runtime.Serialization.SerializationException or
                 System.Runtime.InteropServices.COMException)
@@ -637,6 +650,8 @@ internal sealed class Home
             }
             finally
             {
+                moveCancel?.Dispose();
+                moveCancel = null;
                 libraryMutationActive = false;
             }
         };

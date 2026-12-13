@@ -600,10 +600,12 @@ namespace SysOne.ProjectOne
             }
         }
 
-        public async Task CopyInstalledTo(PackageStore target)
+        public async Task CopyInstalledTo(PackageStore target,
+            System.Threading.CancellationToken cancellation = default(System.Threading.CancellationToken))
         {
             foreach (var folder in Directory.GetDirectories(root))
             {
+                cancellation.ThrowIfCancellationRequested();
                 var product = Path.GetFileName(folder);
                 if (!PackageFormat.Id(product) || !File.Exists(Path.Combine(folder, "active")))
                     continue;
@@ -611,6 +613,7 @@ namespace SysOne.ProjectOne
                 {
                     foreach (var pointer in new[] { "previous", "active" })
                     {
+                        cancellation.ThrowIfCancellationRequested();
                         if (!File.Exists(Path.Combine(folder, pointer)))
                             continue;
                         var version = VersionFolder(product, pointer);
@@ -630,6 +633,7 @@ namespace SysOne.ProjectOne
                             }
                         }
                         await target.Install(product,envelope,h=>{
+                            cancellation.ThrowIfCancellationRequested();
                             if(!parts.TryGetValue(h,out var part))throw new InvalidDataException("Manifest bo‘lagi topilmadi.");
                             NoReparse(Path.GetDirectoryName(part.Item1));
                             if((File.GetAttributes(part.Item1)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Paket yo‘li xavfsiz emas.");
@@ -644,7 +648,7 @@ namespace SysOne.ProjectOne
                             }
                             if(PackageFormat.Digest(bytes)!=h)throw new InvalidDataException("Ko‘chirishda bo‘lak SHA-256 mos emas.");
                             return Task.FromResult(bytes);
-                        });
+                        },cancellation);
                     }
                 }
             }
