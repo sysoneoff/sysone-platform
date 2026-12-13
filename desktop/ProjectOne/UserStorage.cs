@@ -11,11 +11,26 @@ namespace SysOne.ProjectOne
 {
     internal sealed partial class Launcher
     {
+        static void NoStorageReparse(string path)
+        {
+            for (var directory = new DirectoryInfo(Path.GetFullPath(path)); directory != null; directory = directory.Parent)
+                if (directory.Exists && (directory.Attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("Kutubxona yo‘lida yo‘naltirish mavjud.");
+        }
+
         static string InstallRoot(string folder)
         {
+            NoStorageReparse(folder);
             var pointer = Path.Combine(folder, "install-root.txt");
             if (!File.Exists(pointer))
-                return Path.Combine(folder, "Library");
+            {
+                var local = Path.Combine(folder, "Library");
+                NoStorageReparse(local);
+                return local;
+            }
+            if (new FileInfo(pointer).Length > 1024 ||
+                (File.GetAttributes(pointer) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Kutubxona ko‘rsatkichi yaroqsiz.");
             var declared = File.ReadAllText(pointer);
             if (
                 !Path.IsPathRooted(declared)
@@ -23,8 +38,14 @@ namespace SysOne.ProjectOne
                 || !File.Exists(Path.Combine(declared, ".sysone-owner"))
             )
                 throw new IOException("Tanlangan disk ulanmagan.");
+            NoStorageReparse(declared);
+            var drive = new DriveInfo(Path.GetPathRoot(declared));
+            var marker = Path.Combine(declared, ".sysone-owner");
+            if (!drive.IsReady || !(drive.DriveType == DriveType.Fixed || drive.DriveType == DriveType.Removable) ||
+                (File.GetAttributes(marker) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Kutubxona diski yoki egasi yaroqsiz.");
             if (
-                File.ReadAllText(Path.Combine(declared, ".sysone-owner"))
+                File.ReadAllText(marker)
                 != Path.GetFileName(folder)
             )
                 throw new IOException("Disk akkauntga mos kelmadi.");
@@ -74,6 +95,7 @@ namespace SysOne.ProjectOne
                     if (picker.ShowDialog(this) != DialogResult.OK)
                         return;
                     var selected = Path.GetFullPath(picker.SelectedPath);
+                    NoStorageReparse(selected);
                     var drive = new DriveInfo(Path.GetPathRoot(selected));
                     if (
                         selected.StartsWith(@"\\")
@@ -84,6 +106,7 @@ namespace SysOne.ProjectOne
                     )
                         throw new IOException("Mahalliy disk tanlang.");
                     var target = Path.Combine(selected, "SysOneLibrary", Path.GetFileName(folder));
+                    NoStorageReparse(target);
                     if (string.Equals(old, target, StringComparison.OrdinalIgnoreCase))
                         return;
                     if (
@@ -107,6 +130,9 @@ namespace SysOne.ProjectOne
                         )
                     )
                         throw new IOException("Boshqa kutubxona yoki fayllar mavjud.");
+                    if (File.Exists(Path.Combine(target, ".sysone-owner")) &&
+                        (File.GetAttributes(Path.Combine(target, ".sysone-owner")) & FileAttributes.ReparsePoint) != 0)
+                        throw new IOException("Kutubxona egasi yo‘naltirilgan.");
                     Directory.CreateDirectory(target);
                     WriteAtomic(Path.Combine(target, ".sysone-owner"), Path.GetFileName(folder));
                     var oldProducts = Directory.Exists(old)

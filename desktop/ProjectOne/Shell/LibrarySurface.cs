@@ -20,7 +20,6 @@ internal sealed class LibrarySurface : Grid
     public event Action<OwnedProduct>? InstallRequested;
     public event Action<OwnedProduct>? OpenRequested;
     public event Action<string, string>? DownloadActionRequested;
-    private bool installing;
     private bool runtimeActive;
     private readonly Dictionary<string, (Button Action, Button Cancel, string DefaultAction, string DefaultLabel)> queueButtons = new(StringComparer.Ordinal);
 
@@ -85,7 +84,7 @@ internal sealed class LibrarySurface : Grid
                 (product.Runtime is "windows.exe/1" or "web/1" or "native.canvas/1");
             var action = new Button { Content = canOpen ? "Open" : hasPackage ? "Installed" : "Install",
                 Tag = canOpen ? "open" : canInstall ? "install" : "disabled",
-                IsEnabled = !installing && !runtimeActive && (canOpen || canInstall) };
+                IsEnabled = !runtimeActive && (canOpen || canInstall) };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(action,
                 (canOpen ? "Open " : "Install ") + product.Name);
             action.Click += (_, _) =>
@@ -110,19 +109,6 @@ internal sealed class LibrarySurface : Grid
         if (!trustAvailable && owned.Length > 0) status.Text += " · Signed package trust unavailable on this device.";
         ActionButton.Content = "Manage Library / Redeem Code";
         ActionButton.IsEnabled = true;
-    }
-
-    public void SetInstalling(bool active, PackageProgress? progress = null)
-    {
-        installing = active;
-        if (active)
-        {
-            status.Text = progress is null ? "Preparing signed package…" :
-                progress.Total > 0 ? $"Installing · {progress.Done * 100 / progress.Total}% · {progress.Phase}" :
-                "Installing · " + progress.Phase;
-        }
-        foreach (var (_, pair) in queueButtons)
-            pair.Action.IsEnabled = !active && !runtimeActive && pair.Action.Tag is not "disabled";
     }
 
     public void ApplyQueue(NativeDownloadJob[] jobs)
@@ -168,7 +154,7 @@ internal sealed class LibrarySurface : Grid
         if (active) status.Text = "Running · " + product + " in a separate Windows window.";
         foreach (var (_, pair) in queueButtons)
         {
-            pair.Action.IsEnabled = !installing && !active && pair.Action.Tag is not "disabled";
+            pair.Action.IsEnabled = !active && pair.Action.Tag is not "disabled";
             pair.Cancel.IsEnabled = !active;
         }
     }

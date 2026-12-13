@@ -48,6 +48,8 @@ The native EXE candidate reuses WindowsExeHost and ProductSdk for a separate Win
 
 NativeDownloadQueue persists account-scoped jobs in the existing downloads.json format. It restores active jobs as paused after restart, writes queue state atomically and runs one job at a time through NativePackages; that installer uses up to three verified chunk downloads internally. Library exposes pause/resume/cancel. An optional local SIRE policy pauses only SysOne queue work before opening a product, while native ambient music pauses for any active native EXE. No external process priority, service or protected app is changed.
 
+The compatibility storage selector and native package reader both reject reparse-point ancestors and unsafe external install-root pointers. Legacy selection checks local drive type and owner marker before moving verified packages, and switches the account pointer only after copy. External disk disconnect and recovery still require physical Windows acceptance.
+
 The transition service carries partial progress only when reversing the same active page. Switching from Store to detail starts the new surface at its closed state, and returning to Store starts at its fully open state; progress from a different page is never reused.
 
 The same Composition service now crossfades the measured source icon or product tile opacity against the expanding page body. On an interrupted reverse it resumes from the current source visibility; on resize or a missing source it clears that visual and uses the page fade fallback.
