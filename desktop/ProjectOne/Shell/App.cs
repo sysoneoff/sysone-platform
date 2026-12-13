@@ -26,7 +26,7 @@ public partial class App : Application
             MaxResponseContentBufferSize = 4 * 1024 * 1024
         };
         var account = new Account(http.BaseAddress!);
-        var home = new Home(new Catalog(http), account, () => window?.Close(), () =>
+        var home = new Home(new Catalog(http), account, () => window, () => window?.Close(), () =>
         {
             if (window?.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter) presenter.Minimize();
         }, () =>
@@ -39,6 +39,7 @@ public partial class App : Application
         var closePromptOpen = false;
         window.AppWindow.Closing += (appWindow, e) =>
         {
+            if (home.StorageMoving) { e.Cancel = true; return; }
             if (allowClose || !home.HasRunningProduct) return;
             e.Cancel = true;
             if (closePromptOpen) return;
@@ -71,6 +72,7 @@ internal sealed class Home
     private readonly Account account;
     private readonly NativePackages nativePackages;
     private readonly NativeRuntime nativeRuntime;
+    private readonly Func<Window?> windowProvider;
     private readonly Action minimizeWindow;
     private readonly Action restoreWindow;
     private readonly Transition transition = new();
@@ -89,6 +91,7 @@ internal sealed class Home
     private bool preferencesLoaded;
     private bool shellForeground = true;
     private bool libraryOpen;
+    private bool storageMoveActive;
     private readonly Button settings = new() { Content = new SymbolIcon(Symbol.Setting), Width = 48, Height = 48,
         IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom };
     private Border? headerSurface;
@@ -132,12 +135,13 @@ internal sealed class Home
     public Grid View { get; } = new() { RequestedTheme = ElementTheme.Dark,
         Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 8, 14, 24)) };
 
-    public Home(Catalog catalog, Account account, Action exit, Action minimize, Action restore)
+    public Home(Catalog catalog, Account account, Func<Window?> windowProvider, Action exit, Action minimize, Action restore)
     {
         this.catalog = catalog;
         this.account = account;
         nativePackages = new NativePackages(account);
         nativeRuntime = new NativeRuntime(nativePackages);
+        this.windowProvider = windowProvider;
         minimizeWindow = minimize;
         restoreWindow = restore;
         boot.Completed += () =>
@@ -496,6 +500,44 @@ internal sealed class Home
             {
                 sound.Play(Cue.Error);
                 if (librarySurface.Visibility == Visibility.Visible) librarySurface.InstallFailed();
+            }
+        };
+        librarySurface.MoveStorageRequested += async () =>
+        {
+            if (storageMoveActive || nativeRuntime.Running || runtimeStartTask != null || lifetime.IsCancellationRequested)
+                return;
+            var owner = windowProvider();
+            if (owner == null) return;
+            storageMoveActive = true;
+            librarySurface.SetStorageMoving(true);
+            try
+            {
+                var picker = new Windows.Storage.Pickers.FolderPicker();
+                picker.FileTypeFilter.Add("*");
+                WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(owner));
+                var selected = await picker.PickSingleFolderAsync();
+                if (selected == null) { librarySurface.CancelStorageMove(); return; }
+                var identity = await account.Me(lifetime.Token);
+                if (identity.Profile is null) throw new InvalidOperationException("Sign in required.");
+                if (downloadQueue?.AccountId != identity.Profile.Id)
+                    throw new InvalidOperationException("Account changed. Reopen Library.");
+                if (downloadQueue is { } queue) await queue.PauseAll(lifetime.Token);
+                if (nativeRuntime.Running || runtimeStartTask != null)
+                    throw new InvalidOperationException("Close the product before moving its library.");
+                var target = await nativePackages.MoveLibrary(identity.Profile.Id, selected.Path, lifetime.Token);
+                if (!lifetime.IsCancellationRequested) librarySurface.SetStorageMoving(false, target);
+            }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
+                InvalidOperationException or ArgumentException or System.Runtime.Serialization.SerializationException or
+                System.Runtime.InteropServices.COMException)
+            {
+                sound.Play(Cue.Error);
+                if (!lifetime.IsCancellationRequested) librarySurface.SetStorageMoving(false);
+            }
+            finally
+            {
+                storageMoveActive = false;
             }
         };
         librarySurface.OpenRequested += product =>
@@ -1071,6 +1113,7 @@ internal sealed class Home
     }
 
     public bool HasRunningProduct => runtimeStartTask != null || nativeRuntime.Running;
+    public bool StorageMoving => storageMoveActive;
 
     public async System.Threading.Tasks.Task<bool> ConfirmProductExit()
     {

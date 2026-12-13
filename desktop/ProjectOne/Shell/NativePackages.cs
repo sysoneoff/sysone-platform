@@ -76,6 +76,65 @@ internal sealed class NativePackages(Account account)
 
     private static PackageStore OpenStore(string account, PublicKey key) => new(Root(account), key);
 
+    public Task<string> LibraryRoot(string accountId, CancellationToken token) => Task.Run(() =>
+    {
+        token.ThrowIfCancellationRequested();
+        return Root(accountId);
+    }, token);
+
+    // Copy through PackageStore's verified chunk path, then atomically switch the account pointer.
+    // The old library is retained as a local recovery copy until physical migration acceptance.
+    public Task<string> MoveLibrary(string accountId, string selectedFolder, CancellationToken token) => Task.Run(async () =>
+    {
+        token.ThrowIfCancellationRequested();
+        var accountFolder = AccountFolder(accountId);
+        var oldRoot = Root(accountId);
+        var selected = Path.GetFullPath(selectedFolder);
+        if (selected.StartsWith(@"\\", StringComparison.Ordinal)) throw new IOException("Select a local disk.");
+        NoReparse(selected);
+        var drive = new DriveInfo(Path.GetPathRoot(selected)!);
+        if (!drive.IsReady || drive.DriveType is not (DriveType.Fixed or DriveType.Removable))
+            throw new IOException("Select an available local disk.");
+        var target = Path.Combine(selected, "SysOneLibrary", Path.GetFileName(accountFolder));
+        NoReparse(target);
+        if (string.Equals(oldRoot, target, StringComparison.OrdinalIgnoreCase)) return target;
+        if (target.StartsWith(oldRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+            oldRoot.StartsWith(target + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Choose a library folder outside the current library.");
+        var marker = Path.Combine(target, ".sysone-owner");
+        if (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any() &&
+            (!File.Exists(marker) || (File.GetAttributes(marker) & FileAttributes.ReparsePoint) != 0 ||
+             File.ReadAllText(marker) != Path.GetFileName(accountFolder)))
+            throw new IOException("The folder belongs to another library or contains other files.");
+        Directory.CreateDirectory(target);
+        NoReparse(target);
+        WriteAtomic(marker, Path.GetFileName(accountFolder));
+        if (Directory.Exists(oldRoot))
+        {
+            var key = TrustKey();
+            await new PackageStore(oldRoot, key).CopyInstalledTo(new PackageStore(target, key));
+        }
+        token.ThrowIfCancellationRequested();
+        WriteAtomic(Path.Combine(accountFolder, "install-root.txt"), target);
+        return target;
+    }, token);
+
+    private static void WriteAtomic(string path, string content)
+    {
+        NoReparse(Path.GetDirectoryName(path)!);
+        if (File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Library pointer is redirected.");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var pending = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(pending, content);
+            if (File.Exists(path)) File.Replace(pending, path, path + ".bak");
+            else File.Move(pending, path);
+        }
+        finally { if (File.Exists(pending)) File.Delete(pending); }
+    }
+
     public Task<string[]> Installed(string account, CancellationToken token) => Task.Run(() =>
     {
         token.ThrowIfCancellationRequested();

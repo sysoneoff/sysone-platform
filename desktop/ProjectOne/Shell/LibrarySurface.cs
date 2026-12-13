@@ -12,6 +12,7 @@ internal sealed class LibrarySurface : Grid
     public Grid Body { get; } = new() { Padding = new Thickness(32), RowSpacing = 18 };
     public Button BackButton { get; } = new() { Content = "← Back" };
     public Button ActionButton { get; } = new() { Content = "Sign in" };
+    public Button MoveButton { get; } = new() { Content = "Move library", Visibility = Visibility.Collapsed };
     public Button StopButton { get; } = new() { Content = "Close product", Visibility = Visibility.Collapsed };
     private readonly TextBlock heading = new() { Text = "Library", FontSize = 42,
         FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
@@ -20,7 +21,9 @@ internal sealed class LibrarySurface : Grid
     public event Action<OwnedProduct>? InstallRequested;
     public event Action<OwnedProduct>? OpenRequested;
     public event Action<string, string>? DownloadActionRequested;
+    public event Action? MoveStorageRequested;
     private bool runtimeActive;
+    private bool storageMoving;
     private readonly Dictionary<string, (Button Action, Button Cancel, Button Repair, string DefaultAction, string DefaultLabel)> queueButtons = new(StringComparer.Ordinal);
 
     public LibrarySurface()
@@ -33,6 +36,7 @@ internal sealed class LibrarySurface : Grid
         navigation.Children.Add(new TextBlock { Text = "Library", FontSize = 30,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         navigation.Children.Add(ActionButton);
+        navigation.Children.Add(MoveButton);
         navigation.Children.Add(StopButton);
         var intro = new StackPanel { Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
         intro.Children.Add(new TextBlock { Text = "SYSONE · LIBRARY", FontSize = 13, Opacity = 0.75 });
@@ -49,6 +53,7 @@ internal sealed class LibrarySurface : Grid
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(BackButton, "Library Back");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(products, "Owned products");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(StopButton, "Close running product");
+        MoveButton.Click += (_, _) => MoveStorageRequested?.Invoke();
     }
 
     public void Loading()
@@ -57,6 +62,7 @@ internal sealed class LibrarySurface : Grid
         status.Text = "Checking your staging account…";
         products.ItemsSource = null;
         ActionButton.IsEnabled = false;
+        MoveButton.Visibility = Visibility.Collapsed;
     }
 
     public void Guest()
@@ -66,6 +72,7 @@ internal sealed class LibrarySurface : Grid
         products.ItemsSource = null;
         ActionButton.Content = "Sign in";
         ActionButton.IsEnabled = true;
+        MoveButton.Visibility = Visibility.Collapsed;
     }
 
     public void Show(string name, OwnedProduct[] owned, string[] installed, bool trustAvailable)
@@ -84,7 +91,7 @@ internal sealed class LibrarySurface : Grid
                 (product.Runtime is "windows.exe/1" or "web/1" or "native.canvas/1");
             var action = new Button { Content = canOpen ? "Open" : hasPackage ? "Installed" : "Install",
                 Tag = canOpen ? "open" : canInstall ? "install" : "disabled",
-                IsEnabled = !runtimeActive && (canOpen || canInstall) };
+                IsEnabled = !runtimeActive && !storageMoving && (canOpen || canInstall) };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(action,
                 (canOpen ? "Open " : "Install ") + product.Name);
             action.Click += (_, _) =>
@@ -98,7 +105,7 @@ internal sealed class LibrarySurface : Grid
                 }
             };
             row.Children.Add(action);
-            var repair = new Button { Content = "Verify / Repair", IsEnabled = hasPackage && trustAvailable && !runtimeActive,
+            var repair = new Button { Content = "Verify / Repair", IsEnabled = hasPackage && trustAvailable && !runtimeActive && !storageMoving,
                 Visibility = hasPackage ? Visibility.Visible : Visibility.Collapsed };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(repair, "Verify or repair " + product.Name);
             repair.Click += (_, _) => InstallRequested?.Invoke(product);
@@ -114,6 +121,8 @@ internal sealed class LibrarySurface : Grid
         if (!trustAvailable && owned.Length > 0) status.Text += " · Signed package trust unavailable on this device.";
         ActionButton.Content = "Manage Library / Redeem Code";
         ActionButton.IsEnabled = true;
+        MoveButton.Visibility = Visibility.Visible;
+        MoveButton.IsEnabled = !runtimeActive && !storageMoving;
     }
 
     public void ApplyQueue(NativeDownloadJob[] jobs)
@@ -122,9 +131,9 @@ internal sealed class LibrarySurface : Grid
         {
             pair.Action.Tag = pair.DefaultAction;
             pair.Action.Content = pair.DefaultLabel;
-            pair.Action.IsEnabled = !runtimeActive && pair.DefaultAction != "disabled";
+            pair.Action.IsEnabled = !runtimeActive && !storageMoving && pair.DefaultAction != "disabled";
             pair.Cancel.Visibility = Visibility.Collapsed;
-            pair.Repair.IsEnabled = !runtimeActive && pair.Repair.Visibility == Visibility.Visible;
+            pair.Repair.IsEnabled = !runtimeActive && !storageMoving && pair.Repair.Visibility == Visibility.Visible;
         }
         foreach (var job in jobs)
         {
@@ -134,16 +143,16 @@ internal sealed class LibrarySurface : Grid
                 var pause = job.state is "running" or "queued";
                 pair.Action.Content = pause ? "Pause" : "Resume";
                 pair.Action.Tag = pause ? "pause" : "resume";
-                pair.Action.IsEnabled = !runtimeActive;
+                pair.Action.IsEnabled = !runtimeActive && !storageMoving;
                 pair.Cancel.Visibility = Visibility.Visible;
-                pair.Cancel.IsEnabled = !runtimeActive;
+                pair.Cancel.IsEnabled = !runtimeActive && !storageMoving;
                 pair.Repair.IsEnabled = false;
             }
             else if (job.state == "completed")
             {
                 pair.Action.Content = pair.DefaultAction == "open" ? pair.DefaultLabel : "Installed";
                 pair.Action.Tag = pair.DefaultAction == "open" ? "open" : "disabled";
-                pair.Action.IsEnabled = !runtimeActive && pair.DefaultAction == "open";
+                pair.Action.IsEnabled = !runtimeActive && !storageMoving && pair.DefaultAction == "open";
             }
         }
         if (runtimeActive) return;
@@ -157,14 +166,35 @@ internal sealed class LibrarySurface : Grid
     public void SetRuntime(bool active, string? product = null)
     {
         runtimeActive = active;
+        MoveButton.IsEnabled = !active && !storageMoving;
         StopButton.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
         if (active) status.Text = "Running · " + product + " in a separate Windows window.";
         foreach (var (_, pair) in queueButtons)
         {
-            pair.Action.IsEnabled = !active && pair.Action.Tag is not "disabled";
-            pair.Cancel.IsEnabled = !active;
-            pair.Repair.IsEnabled = !active && pair.Repair.Visibility == Visibility.Visible;
+            pair.Action.IsEnabled = !active && !storageMoving && pair.Action.Tag is not "disabled";
+            pair.Cancel.IsEnabled = !active && !storageMoving;
+            pair.Repair.IsEnabled = !active && !storageMoving && pair.Repair.Visibility == Visibility.Visible;
         }
+    }
+
+    public void SetStorageMoving(bool active, string? path = null)
+    {
+        storageMoving = active;
+        MoveButton.IsEnabled = !active && !runtimeActive;
+        foreach (var (_, pair) in queueButtons)
+        {
+            pair.Action.IsEnabled = !active && !runtimeActive && pair.Action.Tag is not "disabled";
+            pair.Cancel.IsEnabled = !active && !runtimeActive;
+            pair.Repair.IsEnabled = !active && !runtimeActive && pair.Repair.Visibility == Visibility.Visible;
+        }
+        status.Text = active ? "Moving verified packages…" : path == null ? "Library move failed. Existing packages remain available." :
+            "Library moved to " + path + ". The previous copy remains available for recovery.";
+    }
+
+    public void CancelStorageMove()
+    {
+        SetStorageMoving(false);
+        status.Text = "Library move cancelled.";
     }
 
     public void InstallFailed() => status.Text = "Install failed. Check your connection, disk space and package trust, then retry.";
