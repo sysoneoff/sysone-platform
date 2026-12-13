@@ -16,13 +16,13 @@ export async function codes(c) {
     if (admin) await checkAccess(c, scope);
     const offset = number(Number(c.url.searchParams.get('offset') || 0), 0, 1000000);
     const rows = admin
-      ? await db.all(`SELECT k.id,k.product,k.kind,k.value,k.created,k.expires,k.cap,
+      ? await db.all(`SELECT k.id,k.product,CASE WHEN EXISTS(SELECT 1 FROM so_code_bundle_items i WHERE i.code_id=k.id) THEN 'bundle' ELSE k.kind END AS kind,k.value,k.created,k.expires,k.cap,
           CASE WHEN k.revoked IS NOT NULL THEN 'revoked' WHEN k.expires<=unixepoch() THEN 'expired'
           ELSE 'active' END AS status,
           (SELECT count(*) FROM so_code_claims WHERE code_id=k.id AND state='reserved') AS reserved,
           (SELECT count(*) FROM so_code_claims WHERE code_id=k.id AND state<>'reserved') AS used
           FROM so_codes k ORDER BY k.rowid DESC LIMIT 51 OFFSET ?`, offset)
-      : await db.all(`SELECT k.product,k.kind,k.value,c.created,
+      : await db.all(`SELECT k.product,CASE WHEN EXISTS(SELECT 1 FROM so_code_bundle_items i WHERE i.code_id=k.id) THEN 'bundle' ELSE k.kind END AS kind,k.value,c.created,
           CASE WHEN c.state<>'reserved' THEN c.state
                WHEN k.revoked IS NOT NULL THEN 'revoked'
                WHEN k.expires<=unixepoch() THEN 'expired'
@@ -39,9 +39,14 @@ export async function codes(c) {
     if (count > 1 && b.confirm !== true) fail(400, 'confirmation_required');
     if (count > 1 && b.cap !== 1) fail(400, 'single_use_required');
     await limit(db, 'issue:' + issuer, 30, 60, count);
-    const product = id(b.product);
+    const kind = choice(b.kind, ['lifetime', 'gift', 'trial', 'beta', 'percent', 'fixed_uzs', 'bundle']);
+    const products = kind === 'bundle' ? b.products : [b.product];
+    if (!Array.isArray(products) || products.length < 1 || products.length > (kind === 'bundle' ? 10 : 1) ||
+        (kind === 'bundle' && products.length < 2)) fail(400, 'invalid_bundle');
+    const normalized = products.map(id);
+    if (new Set(normalized).size !== normalized.length) fail(400, 'duplicate_bundle_product');
+    const product = normalized[0];
     const target = b.target == null ? null : id(b.target);
-    const kind = choice(b.kind, ['lifetime', 'gift', 'trial', 'beta', 'percent', 'fixed_uzs']);
     const cap = number(b.cap, 1, target ? 1 : 100000);
     const expires = now() + number(b.hours, 1, 8760) * 3600;
     // Trial and beta values are hours. Discounts never translate into a free grant.
@@ -54,16 +59,18 @@ export async function codes(c) {
     }));
     await db.batch([
       access(c, scope),
-      guard('EXISTS(SELECT 1 FROM so_catalog WHERE product=?)', product),
+      ...normalized.map(item => guard('EXISTS(SELECT 1 FROM so_catalog WHERE product=?)', item)),
       ...issued.flatMap(({ codeId, raw }) => [
         sql('INSERT INTO so_codes(id,digest,issuer,product,target,kind,value,cap,expires) VALUES(?,?,?,?,?,?,?,?,?)',
-          codeId, digest(config, raw), issuer, product, target, kind, value, cap, expires),
+          codeId, digest(config, raw), issuer, product, target, kind === 'bundle' ? 'gift' : kind, value, cap, expires),
+        ...(kind === 'bundle' ? normalized.map((item, position) =>
+          sql('INSERT INTO so_code_bundle_items(code_id,product,position) VALUES(?,?,?)', codeId, item, position)) : []),
         audit(issuer, 'code.issue', codeId),
       ]),
     ]);
     const items = issued.map(({ codeId, raw }) => ({ codeId, code: raw.match(/.{4}/g).join('-') }));
-    return count === 1 ? { ...items[0], product, kind, value, expires, cap }
-      : { items, product, kind, value, expires, cap };
+    const details = { product, ...(kind === 'bundle' ? { products: normalized } : {}), kind, value, expires, cap };
+    return count === 1 ? { ...items[0], ...details } : { items, ...details };
   }
 
   if (path === 'owner/codes/revoke') {
@@ -86,9 +93,15 @@ export async function codes(c) {
   if (typeof b.code !== 'string' || b.code.length > 80) invalid();
   const raw = b.code.replace(/[ -]/g, '').toUpperCase();
   if (!/^[A-F0-9]{32}$/.test(raw)) invalid();
-  const row = await db.first('SELECT id,product,kind,value,expires FROM so_codes WHERE digest=?', digest(config, raw));
+  const row = await db.first(`SELECT id,product,
+    CASE WHEN EXISTS(SELECT 1 FROM so_code_bundle_items i WHERE i.code_id=so_codes.id) THEN 'bundle' ELSE kind END AS kind,
+    value,expires FROM so_codes WHERE digest=?`, digest(config, raw));
   if (!row) invalid();
   const { product, kind, value, expires } = row;
+  const bundle = kind === 'bundle'
+    ? await db.all('SELECT product FROM so_code_bundle_items WHERE code_id=? ORDER BY position', row.id)
+    : [];
+  if (kind === 'bundle' && (bundle.length < 2 || bundle.length > 10)) invalid();
   const offer = kind === 'percent' || kind === 'fixed_uzs';
   // Recheck eligibility under the same write lock as the claim and entitlement.
   // A reservation never consumes capacity. Checkout must revalidate and consume atomically.
@@ -102,10 +115,18 @@ export async function codes(c) {
       row.id, user, offer ? 'reserved' : 'granted'),
   ];
   if (!offer) {
-    // Never overwrite an existing license, including a revoked or scheduled grant.
-    statements.push(sql(`INSERT INTO entitlements(id,user_id,product_id,ends_at)
-      VALUES(?,?,?,CASE WHEN ?>0 THEN datetime('now','+'||?||' hours') ELSE NULL END)`,
-      uuid(), user, product, value, value));
+    if (kind === 'bundle') {
+      statements.push(guard(`EXISTS(SELECT 1 FROM so_code_bundle_items i WHERE i.code_id=?
+        AND NOT EXISTS(SELECT 1 FROM entitlements e WHERE e.user_id=? AND e.product_id=i.product))`, row.id, user));
+      for (const item of bundle) statements.push(sql(`INSERT INTO entitlements(id,user_id,product_id,ends_at)
+        SELECT ?,?,?,NULL WHERE NOT EXISTS(SELECT 1 FROM entitlements WHERE user_id=? AND product_id=?)`,
+        uuid(), user, item.product, user, item.product));
+    } else {
+      // Never overwrite an existing license, including a revoked or scheduled grant.
+      statements.push(sql(`INSERT INTO entitlements(id,user_id,product_id,ends_at)
+        VALUES(?,?,?,CASE WHEN ?>0 THEN datetime('now','+'||?||' hours') ELSE NULL END)`,
+        uuid(), user, product, value, value));
+    }
   }
   statements.push(audit(user, offer ? 'code.reserve' : 'code.grant', row.id));
   try {
@@ -116,5 +137,6 @@ export async function codes(c) {
   }
   return offer
     ? { effect: 'discount', product, kind, value, expires, checkout: false }
-    : { effect: 'entitlement', product, kind, hours: value || null };
+    : { effect: 'entitlement', product, ...(kind === 'bundle' ? { products: bundle.map(x => x.product) } : {}),
+      kind, hours: value || null };
 }

@@ -447,6 +447,28 @@ async function ownerContent(go, params = {}) {
     );
   group('catalog','Mahsulotlar','Katalog, tarqatish va multiplayer.');
   if (has('keys.manage')) {
+    function showIssuedCodes(d){
+      const issued=Array.isArray(d.items)?d.items:d.code?[{codeId:d.codeId,code:d.code}]:[];
+      if(!issued.length)throw Error('Javob to‘liq emas. Kodlar tarixini tekshiring.');
+      const exportButton=issued.length>1?btn('Shifrlangan faylga saqlash',()=>{
+        const pass=el('input',{type:'password',autocomplete:'new-password',minLength:16,maxLength:256,required:true});
+        const repeat=el('input',{type:'password',autocomplete:'new-password',minLength:16,maxLength:256,required:true});
+        sheet('Kalitlar arxivini shifrlash',
+          el('p',{},'Maxfiy ibora kamida 16 belgidan iborat bo‘lsin. Uni yo‘qotsangiz, faylni tiklab bo‘lmaydi.'),
+          el('label',{},'Maxfiy ibora',pass),el('label',{},'Takrorlang',repeat),
+          btn('Shifrlab yuklash',async()=>{
+            const phrase=pass.value;
+            if(phrase!==repeat.value)throw Error('Maxfiy iboralar mos emas.');
+            pass.value=repeat.value='';
+            const encrypted=await encryptKeyExport(issued,phrase);
+            downloadKeyExport(encrypted,d.product);
+            sheet('Shifrlangan arxiv yuklandi',el('p',{},'Kalitlarni tiklash uchun maxfiy iborani alohida xavfsiz saqlang.'));
+          }));
+      }):null;
+      sheet('Yaratilgan kodlar',
+        el('p',{},'Kodlar faqat shu oynada ko‘rsatiladi. Oynani yopishdan oldin xavfsiz joyga ko‘chiring.'),
+        list(...issued.map(x=>item(x.codeId,el('code',{},x.code)))),exportButton);
+    }
     async function codeHistory(offset = 0) {
       const page = await api('owner/codes?offset=' + offset);
       if (state.me?.profile?.id !== me.profile.id) return;
@@ -507,28 +529,32 @@ async function ownerContent(go, params = {}) {
           if (!v.confirm) throw Error('Bir martalik ko‘rsatishni tasdiqlang.');
           const d = await api('owner/codes/issue', { ...v, cap: 1 });
           if (!Array.isArray(d.items) || d.items.length !== v.count) throw Error('Javob to‘liq emas. Kodlar tarixini tekshiring.');
-          const exportButton=btn('Shifrlangan faylga saqlash',()=>{
-            const pass=el('input',{type:'password',autocomplete:'new-password',minLength:16,maxLength:256,required:true});
-            const repeat=el('input',{type:'password',autocomplete:'new-password',minLength:16,maxLength:256,required:true});
-            sheet('Kalitlar arxivini shifrlash',
-              el('p',{},'Maxfiy ibora kamida 16 belgidan iborat bo‘lsin. Uni yo‘qotsangiz, faylni tiklab bo‘lmaydi.'),
-              el('label',{},'Maxfiy ibora',pass),el('label',{},'Takrorlang',repeat),
-              btn('Shifrlab yuklash',async()=>{
-                const phrase=pass.value;
-                if(phrase!==repeat.value)throw Error('Maxfiy iboralar mos emas.');
-                pass.value=repeat.value='';
-                const encrypted=await encryptKeyExport(d.items,phrase);
-                downloadKeyExport(encrypted,d.product);
-                sheet('Shifrlangan arxiv yuklandi',el('p',{},'Kalitlarni tiklash uchun maxfiy iborani alohida xavfsiz saqlang.'));
-              }));
-          });
-          sheet('Yaratilgan kodlar',
-            el('p', {}, 'Kodlar faqat shu oynada ko‘rsatiladi. Oynani yopishdan oldin xavfsiz joyga ko‘chiring; umumiy qurilma yoki ochiq faylga saqlamang.'),
-            list(...d.items.map(x => item(x.codeId, el('code', {}, x.code)))),exportButton);
+          showIssuedCodes(d);
         });
         const count = fields.querySelector('[name="count"]');
         count.min = '2'; count.max = '20'; count.step = '1';
         sheet('Bir martalik kodlar to‘plami', fields);
+      }),
+      btn('Bir nechta mahsulot uchun Product Key',()=>{
+        const fields=form([
+          ['products','Mahsulot IDlari (2–10 ta, vergul bilan)'],
+          ['hours','Amal qilish muddati (soat)','number',24],
+          ['cap','Foydalanuvchilar limiti','number',1],
+          ['count','Kodlar soni (1–20)','number',1],
+          ['confirm','Bir nechta kod faqat bir marta ko‘rsatilishini tushundim','checkbox',false],
+        ],'Bundle kod yaratish',async v=>{
+          const products=v.products.split(',').map(x=>x.trim()).filter(Boolean);
+          if(products.length<2||products.length>10)throw Error('2–10 ta mahsulot ID kiriting.');
+          if(v.count>1&&!v.confirm)throw Error('Bir martalik ko‘rsatishni tasdiqlang.');
+          if(v.count>1&&v.cap!==1)throw Error('Bir nechta kod har biri faqat bir marta ishlatiladi.');
+          const d=await api('owner/codes/issue',{kind:'bundle',products,hours:v.hours,cap:v.cap,
+            count:v.count,value:0,...(v.count>1?{confirm:true}:{})});
+          if(v.count>1&&(!Array.isArray(d.items)||d.items.length!==v.count))
+            throw Error('Javob to‘liq emas. Kodlar tarixini tekshiring.');
+          showIssuedCodes(d);
+        });
+        const count=fields.querySelector('[name="count"]');count.min='1';count.max='20';count.step='1';
+        sheet('Bundle Product Key',fields);
       }),
     );
   }

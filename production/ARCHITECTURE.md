@@ -64,6 +64,8 @@ The native Library also offers a confirmed Uninstall for an installed owned prod
 
 Owner bulk Product Key issuance can now export its one-time response locally as AES-256-GCM ciphertext. A user passphrase derives the key with PBKDF2-SHA256 and a random salt; a separate random nonce authenticates each archive. The Owner page can open the bounded archive locally after authorization. Neither passphrase nor plaintext export is posted back to the server. Lost passphrases cannot be recovered.
 
+Bundle Product Keys add `so_code_bundle_items` without changing the existing `so_codes` table or issued single-product keys. The parent uses the compatible gift kind; the API reports `bundle` when membership exists. Issuance validates 2–10 live catalog products and atomically writes the parent, ordered members and audit. Redemption checks capacity, active entitlement and membership under one D1 batch, then grants only products without an existing entitlement. A bundle with no new product is rejected without consuming a claim. Staging migration and authenticated Owner acceptance remain pending.
+
 The transition service carries partial progress only when reversing the same active page. Switching from Store to detail starts the new surface at its closed state, and returning to Store starts at its fully open state; progress from a different page is never reused.
 
 The same Composition service now crossfades the measured source icon or product tile opacity against the expanding page body. On an interrupted reverse it resumes from the current source visibility; on resize or a missing source it clears that visual and uses the page fade fallback.

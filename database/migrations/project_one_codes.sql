@@ -20,6 +20,15 @@ CREATE TABLE IF NOT EXISTS so_code_claims(
 );
 CREATE INDEX IF NOT EXISTS so_code_claims_user ON so_code_claims(user_id,created);
 
+-- Additive bundle membership. The parent retains a compatible gift kind for older clients.
+CREATE TABLE IF NOT EXISTS so_code_bundle_items(
+  code_id TEXT NOT NULL REFERENCES so_codes(id),
+  product TEXT NOT NULL REFERENCES products(id),
+  position INTEGER NOT NULL CHECK(position BETWEEN 0 AND 9),
+  PRIMARY KEY(code_id,product),
+  UNIQUE(code_id,position)
+);
+
 -- Whole UZS entered explicitly for a revision. Never infer an exchange rate from legacy prices.
 CREATE TABLE IF NOT EXISTS so_prices_uzs(
   product TEXT NOT NULL,
