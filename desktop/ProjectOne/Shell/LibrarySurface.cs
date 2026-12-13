@@ -22,9 +22,11 @@ internal sealed class LibrarySurface : Grid
     public event Action<OwnedProduct>? UninstallRequested;
     public event Action<OwnedProduct>? OpenRequested;
     public event Action<string, string>? DownloadActionRequested;
+    public event Action<string, string, string>? ProfileRequested;
     public event Action? MoveStorageRequested;
     private bool runtimeActive;
     private bool storageMoving;
+    private readonly List<ComboBox> profileChoices = new();
     private readonly Dictionary<string, (Button Action, Button Cancel, Button Repair, Button Uninstall, string DefaultAction, string DefaultLabel)> queueButtons = new(StringComparer.Ordinal);
 
     public LibrarySurface()
@@ -76,10 +78,12 @@ internal sealed class LibrarySurface : Grid
         MoveButton.Visibility = Visibility.Collapsed;
     }
 
-    public void Show(string name, OwnedProduct[] owned, string[] installed, bool trustAvailable)
+    public void Show(string accountId, string name, OwnedProduct[] owned, string[] installed, bool trustAvailable,
+        Preferences preferences)
     {
         heading.Text = name + " · Library";
         queueButtons.Clear();
+        profileChoices.Clear();
         var present = installed.ToHashSet(StringComparer.Ordinal);
         products.ItemsSource = owned.Select(product =>
         {
@@ -106,6 +110,18 @@ internal sealed class LibrarySurface : Grid
                 }
             };
             row.Children.Add(action);
+            var profile = new ComboBox { Header = "Resource profile", ItemsSource = SireProfile.Names,
+                SelectedItem = preferences.ProfileFor(accountId, product.Product), MinWidth = 135,
+                IsEnabled = !runtimeActive && !storageMoving };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(profile, "Resource profile for " + product.Name);
+            profile.SelectionChanged += (_, _) =>
+            {
+                if (profile.SelectedItem is string selected &&
+                    selected != preferences.ProfileFor(accountId, product.Product))
+                    ProfileRequested?.Invoke(accountId, product.Product, selected);
+            };
+            row.Children.Add(profile);
+            profileChoices.Add(profile);
             var repair = new Button { Content = "Verify / Repair", IsEnabled = hasPackage && trustAvailable && !runtimeActive && !storageMoving,
                 Visibility = hasPackage ? Visibility.Visible : Visibility.Collapsed };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(repair, "Verify or repair " + product.Name);
@@ -174,6 +190,7 @@ internal sealed class LibrarySurface : Grid
     public void SetRuntime(bool active, string? product = null)
     {
         runtimeActive = active;
+        foreach (var profile in profileChoices) profile.IsEnabled = !active && !storageMoving;
         MoveButton.IsEnabled = !active && !storageMoving;
         StopButton.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
         if (active) status.Text = "Running · " + product + " in a separate Windows window.";
@@ -189,6 +206,7 @@ internal sealed class LibrarySurface : Grid
     public void SetStorageMoving(bool active, string? path = null)
     {
         storageMoving = active;
+        foreach (var profile in profileChoices) profile.IsEnabled = !active && !runtimeActive;
         MoveButton.IsEnabled = !active && !runtimeActive;
         foreach (var (_, pair) in queueButtons)
         {

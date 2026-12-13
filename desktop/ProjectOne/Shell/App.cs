@@ -88,6 +88,7 @@ internal sealed class Home
     private readonly DispatcherTimer clockTimer = new();
     private readonly TextBlock clock = new() { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.78 };
     private Preferences preferences = new();
+    private readonly SemaphoreSlim preferencesWrite = new(1, 1);
     private bool preferencesLoaded;
     private bool shellForeground = true;
     private bool libraryOpen;
@@ -186,6 +187,7 @@ internal sealed class Home
         string? pendingDetailInstall = null;
         string? pendingDetailAccountId = null;
         Action<string, string?>? navigateOwnedInstall = null;
+        Action<OwnedProduct>? beginNative = null;
         async System.Threading.Tasks.Task OpenLibrary(Product? claim = null)
         {
             if (libraryOpen) return;
@@ -209,7 +211,7 @@ internal sealed class Home
         {
             if (action.Tag is Product current && detailOwned is { } owned && owned.Product == current.ProductId)
             {
-                if (detailInstalled) BeginNative(owned);
+                if (detailInstalled) beginNative?.Invoke(owned);
                 else navigateOwnedInstall?.Invoke(owned.Product, detailAccountId);
                 return;
             }
@@ -434,7 +436,8 @@ internal sealed class Home
                 var installedTask = nativePackages.Installed(identity.Profile.Id, token);
                 await System.Threading.Tasks.Task.WhenAll(ownedTask, installedTask);
                 if (token.IsCancellationRequested || librarySurface.Visibility != Visibility.Visible) return;
-                librarySurface.Show(identity.Profile.Name, ownedTask.Result, installedTask.Result, nativePackages.TrustAvailable);
+                librarySurface.Show(identity.Profile.Id, identity.Profile.Name, ownedTask.Result,
+                    installedTask.Result, nativePackages.TrustAvailable, preferences);
                 if (downloadQueue != null) librarySurface.ApplyQueue(downloadQueue.Snapshot());
                 if (nativeRuntime.Running) librarySurface.SetRuntime(true, nativeRuntime.Product);
                 var requested = pendingDetailInstall;
@@ -566,6 +569,37 @@ internal sealed class Home
                 if (librarySurface.Visibility == Visibility.Visible) librarySurface.InstallFailed();
             }
         };
+        librarySurface.ProfileRequested += async (accountId, productId, selected) =>
+        {
+            if (!SireProfile.Valid(selected) || lifetime.IsCancellationRequested || !preferencesLoaded) return;
+            try
+            {
+                await preferencesWrite.WaitAsync(lifetime.Token);
+                try
+                {
+                    var identity = await account.Me(lifetime.Token);
+                    if (identity.Profile?.Id != accountId || downloadQueue?.AccountId != accountId ||
+                        nativeRuntime.Running || runtimeStartTask != null)
+                        throw new InvalidOperationException("Account or session changed.");
+                    var profiles = preferences.ProductProfiles == null
+                        ? new Dictionary<string, string>(StringComparer.Ordinal)
+                        : new Dictionary<string, string>(preferences.ProductProfiles, StringComparer.Ordinal);
+                    profiles[accountId + "/" + productId] = selected;
+                    if (profiles.Count > 256) throw new InvalidOperationException("Too many saved product profiles.");
+                    var next = preferences with { ProductProfiles = profiles };
+                    await next.SaveAsync(lifetime.Token);
+                    preferences = next;
+                }
+                finally { preferencesWrite.Release(); }
+            }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            catch (Exception error) when (error is HttpRequestException or JsonException or
+                System.IO.IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                sound.Play(Cue.Error);
+                if (librarySurface.Visibility == Visibility.Visible) await RefreshLibrarySurface();
+            }
+        };
         librarySurface.MoveStorageRequested += async () =>
         {
             if (libraryMutationActive || nativeRuntime.Running || runtimeStartTask != null || lifetime.IsCancellationRequested)
@@ -606,8 +640,9 @@ internal sealed class Home
         };
         void BeginNative(OwnedProduct product)
         {
+            var profile = preferences.ProfileFor(downloadQueue?.AccountId ?? "", product.Product);
             if (downloadQueue?.Snapshot().Any(j => j.state is "running" or "queued") == true &&
-                !preferences.PauseDownloadsForProduct)
+                !SireProfile.PauseDownloads(profile, preferences))
             {
                 if (page.Visibility == Visibility.Visible) status.Text = "Pause or finish downloads before opening this product.";
                 else librarySurface.DownloadsBusy();
@@ -617,13 +652,15 @@ internal sealed class Home
             runtimeStartCancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
             runtimeStartTask = LaunchNative(product, runtimeStartCancel.Token);
         }
+        beginNative = BeginNative;
         librarySurface.OpenRequested += BeginNative;
         async System.Threading.Tasks.Task LaunchNative(OwnedProduct product, CancellationToken token)
         {
             librarySurface.SetRuntime(true, "Starting " + product.Name);
             try
             {
-                if (preferences.PauseDownloadsForProduct && downloadQueue is { } queue)
+                var profile = preferences.ProfileFor(downloadQueue?.AccountId ?? "", product.Product);
+                if (SireProfile.PauseDownloads(profile, preferences) && downloadQueue is { } queue)
                 {
                     await queue.PauseAll(token, policy: true);
                     if (queue.Snapshot().Any(j => j.state is "running" or "queued"))
@@ -727,29 +764,34 @@ internal sealed class Home
         {
             if (settingsSurface.Visibility != Visibility.Visible || !settingsSurface.SaveButton.IsEnabled) return;
             var token = lifetime.Token;
-            var next = settingsSurface.Read();
             reload.IsEnabled = settings.IsEnabled = settingsSurface.SaveButton.IsEnabled = false;
             try
             {
-                await System.Threading.Tasks.Task.Run(async () =>
+                await preferencesWrite.WaitAsync(token);
+                try
                 {
-                    if (!next.RememberCatalog) cache.Clear();
-                    await next.SaveAsync(token);
-                }, token);
-                if (token.IsCancellationRequested) return;
-                preferences = next;
-                sound.Apply(next.Sound);
-                UpdateMaterials();
-                if (highlightedTile != null) transition.Focus(highlightedTile, true, next.Motion);
-                if (!next.RememberCatalog && cachedAt != null)
-                {
-                    cachedAt = null;
-                    items = null;
-                    products.ItemsSource = null;
-                    details.Text = "";
+                    var next = settingsSurface.Read(preferences);
+                    await System.Threading.Tasks.Task.Run(async () =>
+                    {
+                        if (!next.RememberCatalog) cache.Clear();
+                        await next.SaveAsync(token);
+                    }, token);
+                    if (token.IsCancellationRequested) return;
+                    preferences = next;
+                    sound.Apply(next.Sound);
+                    UpdateMaterials();
+                    if (highlightedTile != null) transition.Focus(highlightedTile, true, next.Motion);
+                    if (!next.RememberCatalog && cachedAt != null)
+                    {
+                        cachedAt = null;
+                        items = null;
+                        products.ItemsSource = null;
+                        details.Text = "";
+                    }
+                    status.Text = "Settings saved.";
+                    CloseSettings();
                 }
-                status.Text = "Settings saved.";
-                CloseSettings();
+                finally { preferencesWrite.Release(); }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)

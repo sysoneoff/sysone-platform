@@ -71,8 +71,8 @@ internal sealed class SettingsSurface : Grid
         Status.Text = "";
     }
 
-    public Preferences Read() => new(Modes[Math.Clamp(motion.SelectedIndex, 0, Modes.Length - 1)],
+    public Preferences Read(Preferences current) => new(Modes[Math.Clamp(motion.SelectedIndex, 0, Modes.Length - 1)],
         remember.IsChecked == true,
         new SoundPreferences(master.Value / 100, ui.Value / 100, mute.IsChecked == true,
-            notification.Value / 100, music.Value / 100), pauseDownloads.IsChecked == true);
+            notification.Value / 100, music.Value / 100), pauseDownloads.IsChecked == true, current.ProductProfiles);
 }

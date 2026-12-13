@@ -11,8 +11,13 @@ internal sealed record SoundPreferences(double Master = 0.7, double Ui = 0.55, b
     double Notification = 0.5, double Music = 0.25);
 
 internal sealed record Preferences(MotionMode Motion = MotionMode.Balanced, bool RememberCatalog = true,
-    SoundPreferences? Sound = null, bool PauseDownloadsForProduct = false)
+    SoundPreferences? Sound = null, bool PauseDownloadsForProduct = false,
+    System.Collections.Generic.Dictionary<string, string>? ProductProfiles = null)
 {
+    public string ProfileFor(string accountId, string productId) =>
+        ProductProfiles != null && ProductProfiles.TryGetValue(accountId + "/" + productId, out var value) &&
+        SireProfile.Valid(value) ? value : PauseDownloadsForProduct ? "Custom" : "Normal";
+
     private static readonly string Folder = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SysOne", "ProjectOne");
     private static readonly string FileName = Path.Combine(Folder, "staging-preferences-v1.json");
@@ -32,6 +37,9 @@ internal sealed record Preferences(MotionMode Motion = MotionMode.Balanced, bool
                  double.IsNaN(sound.Ui) || sound.Ui is < 0 or > 1 ||
                  double.IsNaN(sound.Notification) || sound.Notification is < 0 or > 1 ||
                  double.IsNaN(sound.Music) || sound.Music is < 0 or > 1))
+                return new(MotionMode.Off, false);
+            if (result.ProductProfiles is { } profiles && (profiles.Count > 256 ||
+                System.Linq.Enumerable.Any(profiles, pair => pair.Key.Length > 180 || !SireProfile.Valid(pair.Value))))
                 return new(MotionMode.Off, false);
             return result;
         }
@@ -58,4 +66,16 @@ internal sealed record Preferences(MotionMode Motion = MotionMode.Balanced, bool
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
+}
+
+internal static class SireProfile
+{
+    public static readonly string[] Names = { "Normal", "Gaming", "Competitive", "Streamer", "Custom" };
+    public static bool Valid(string? value) => Array.IndexOf(Names, value) >= 0;
+    public static bool PauseDownloads(string profile, Preferences preferences) => profile switch
+    {
+        "Gaming" or "Competitive" or "Streamer" => true,
+        "Custom" => preferences.PauseDownloadsForProduct,
+        _ => false
+    };
 }
