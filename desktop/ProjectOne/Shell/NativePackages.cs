@@ -146,6 +146,18 @@ internal sealed class NativePackages(Account account)
         return result;
     }, token);
 
+    public async Task Uninstall(string product, string accountId, CancellationToken token)
+    {
+        if (!PackageFormat.Id(product)) throw new InvalidDataException("Invalid product ID.");
+        var identity = await account.Me(token);
+        if (identity.Profile?.Id != accountId) throw new InvalidOperationException("Account changed.");
+        await Task.Run(() =>
+        {
+            token.ThrowIfCancellationRequested();
+            PackageStore.UninstallAt(Root(accountId), product);
+        }, token);
+    }
+
     public async Task Install(OwnedProduct product, string accountId, IProgress<PackageProgress> progress,
         CancellationToken token)
     {

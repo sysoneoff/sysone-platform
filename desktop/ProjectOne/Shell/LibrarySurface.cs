@@ -19,12 +19,13 @@ internal sealed class LibrarySurface : Grid
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.8 };
     private readonly ListView products = new() { SelectionMode = ListViewSelectionMode.None };
     public event Action<OwnedProduct>? InstallRequested;
+    public event Action<OwnedProduct>? UninstallRequested;
     public event Action<OwnedProduct>? OpenRequested;
     public event Action<string, string>? DownloadActionRequested;
     public event Action? MoveStorageRequested;
     private bool runtimeActive;
     private bool storageMoving;
-    private readonly Dictionary<string, (Button Action, Button Cancel, Button Repair, string DefaultAction, string DefaultLabel)> queueButtons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (Button Action, Button Cancel, Button Repair, Button Uninstall, string DefaultAction, string DefaultLabel)> queueButtons = new(StringComparer.Ordinal);
 
     public LibrarySurface()
     {
@@ -110,11 +111,16 @@ internal sealed class LibrarySurface : Grid
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(repair, "Verify or repair " + product.Name);
             repair.Click += (_, _) => InstallRequested?.Invoke(product);
             row.Children.Add(repair);
+            var uninstall = new Button { Content = "Uninstall", IsEnabled = hasPackage && !runtimeActive && !storageMoving,
+                Visibility = hasPackage ? Visibility.Visible : Visibility.Collapsed };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(uninstall, "Uninstall " + product.Name);
+            uninstall.Click += (_, _) => UninstallRequested?.Invoke(product);
+            row.Children.Add(uninstall);
             var cancel = new Button { Content = "Cancel download", Visibility = Visibility.Collapsed };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(cancel, "Cancel " + product.Name + " download");
             cancel.Click += (_, _) => DownloadActionRequested?.Invoke(product.Product, "cancel");
             row.Children.Add(cancel);
-            queueButtons[product.Product] = (action, cancel, repair, action.Tag as string ?? "disabled", action.Content.ToString()!);
+            queueButtons[product.Product] = (action, cancel, repair, uninstall, action.Tag as string ?? "disabled", action.Content.ToString()!);
             return row;
         }).ToArray();
         status.Text = owned.Length == 0 ? "Your library is empty." : $"{owned.Length} owned products";
@@ -134,6 +140,7 @@ internal sealed class LibrarySurface : Grid
             pair.Action.IsEnabled = !runtimeActive && !storageMoving && pair.DefaultAction != "disabled";
             pair.Cancel.Visibility = Visibility.Collapsed;
             pair.Repair.IsEnabled = !runtimeActive && !storageMoving && pair.Repair.Visibility == Visibility.Visible;
+            pair.Uninstall.IsEnabled = !runtimeActive && !storageMoving && pair.Uninstall.Visibility == Visibility.Visible;
         }
         foreach (var job in jobs)
         {
@@ -147,6 +154,7 @@ internal sealed class LibrarySurface : Grid
                 pair.Cancel.Visibility = Visibility.Visible;
                 pair.Cancel.IsEnabled = !runtimeActive && !storageMoving;
                 pair.Repair.IsEnabled = false;
+                pair.Uninstall.IsEnabled = false;
             }
             else if (job.state == "completed")
             {
@@ -174,6 +182,7 @@ internal sealed class LibrarySurface : Grid
             pair.Action.IsEnabled = !active && !storageMoving && pair.Action.Tag is not "disabled";
             pair.Cancel.IsEnabled = !active && !storageMoving;
             pair.Repair.IsEnabled = !active && !storageMoving && pair.Repair.Visibility == Visibility.Visible;
+            pair.Uninstall.IsEnabled = !active && !storageMoving && pair.Uninstall.Visibility == Visibility.Visible;
         }
     }
 
@@ -186,6 +195,7 @@ internal sealed class LibrarySurface : Grid
             pair.Action.IsEnabled = !active && !runtimeActive && pair.Action.Tag is not "disabled";
             pair.Cancel.IsEnabled = !active && !runtimeActive;
             pair.Repair.IsEnabled = !active && !runtimeActive && pair.Repair.Visibility == Visibility.Visible;
+            pair.Uninstall.IsEnabled = !active && !runtimeActive && pair.Uninstall.Visibility == Visibility.Visible;
         }
         status.Text = active ? "Moving verified packages…" : path == null ? "Library move failed. Existing packages remain available." :
             "Library moved to " + path + ". The previous copy remains available for recovery.";
@@ -195,6 +205,18 @@ internal sealed class LibrarySurface : Grid
     {
         SetStorageMoving(false);
         status.Text = "Library move cancelled.";
+    }
+
+    public void SetRemoving(bool active, string name)
+    {
+        SetStorageMoving(active);
+        status.Text = active ? "Uninstalling " + name + "…" : name + " was removed. Local saves were kept.";
+    }
+
+    public void RemoveFailed()
+    {
+        SetStorageMoving(false);
+        status.Text = "Uninstall failed. The package may be open or the disk may be unavailable.";
     }
 
     public void InstallFailed() => status.Text = "Install failed. Check your connection, disk space and package trust, then retry.";

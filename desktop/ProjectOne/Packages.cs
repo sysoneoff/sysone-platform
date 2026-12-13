@@ -652,16 +652,54 @@ namespace SysOne.ProjectOne
 
         public void Uninstall(string product)
         {
-            var folder = Folder(product);
+            UninstallAt(root, product);
+        }
+
+        public static void UninstallAt(string root, string product)
+        {
+            if (!PackageFormat.Id(product)) throw new InvalidDataException("Mahsulot ID yaroqsiz.");
+            var folder = Path.Combine(Path.GetFullPath(root), product);
             if (!Directory.Exists(folder))
                 return;
+            NoReparse(folder);
             using (Lock(folder))
             {
+                var subdirs = Directory.GetDirectories(folder);
+                foreach (var sub in subdirs) ValidateTree(sub);
                 foreach (var name in new[] { "active", "previous" })
-                    File.Delete(Path.Combine(folder, name));
-                foreach (var sub in Directory.GetDirectories(folder))
-                    Directory.Delete(sub, true);
+                {
+                    var pointer = Path.Combine(folder, name);
+                    if (File.Exists(pointer) && (File.GetAttributes(pointer) & FileAttributes.ReparsePoint) != 0)
+                        throw new InvalidDataException("Paket ko‘rsatkichi xavfsiz emas.");
+                    File.Delete(pointer);
+                }
+                foreach (var sub in subdirs)
+                    SafeDeleteTree(sub);
             }
+        }
+
+        static void ValidateTree(string path)
+        {
+            var attributes = File.GetAttributes(path);
+            if ((attributes & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Paket yo‘li yo‘naltirilgan.");
+            if ((attributes & FileAttributes.Directory) != 0)
+                foreach (var entry in Directory.GetFileSystemEntries(path)) ValidateTree(entry);
+        }
+
+        static void SafeDeleteTree(string directory)
+        {
+            if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Paket papkasi yo‘naltirilgan.");
+            foreach (var entry in Directory.GetFileSystemEntries(directory))
+            {
+                var attributes = File.GetAttributes(entry);
+                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException("Paket fayli yo‘naltirilgan.");
+                if ((attributes & FileAttributes.Directory) != 0) SafeDeleteTree(entry);
+                else File.Delete(entry);
+            }
+            Directory.Delete(directory);
         }
     }
 }

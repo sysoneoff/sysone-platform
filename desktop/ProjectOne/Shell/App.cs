@@ -39,7 +39,7 @@ public partial class App : Application
         var closePromptOpen = false;
         window.AppWindow.Closing += (appWindow, e) =>
         {
-            if (home.StorageMoving) { e.Cancel = true; return; }
+            if (home.LibraryMutationActive) { e.Cancel = true; return; }
             if (allowClose || !home.HasRunningProduct) return;
             e.Cancel = true;
             if (closePromptOpen) return;
@@ -91,7 +91,7 @@ internal sealed class Home
     private bool preferencesLoaded;
     private bool shellForeground = true;
     private bool libraryOpen;
-    private bool storageMoveActive;
+    private bool libraryMutationActive;
     private readonly Button settings = new() { Content = new SymbolIcon(Symbol.Setting), Width = 48, Height = 48,
         IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom };
     private Border? headerSurface;
@@ -491,6 +491,46 @@ internal sealed class Home
                 if (librarySurface.Visibility == Visibility.Visible) librarySurface.InstallFailed();
             }
         };
+        librarySurface.UninstallRequested += async product =>
+        {
+            if (libraryMutationActive || runtimeStartTask != null || nativeRuntime.Running ||
+                downloadQueue?.Snapshot().Any(j => j.product == product.Product &&
+                    (j.state is "running" or "queued")) == true)
+                return;
+            var confirm = new ContentDialog
+            {
+                XamlRoot = View.XamlRoot,
+                Title = "Uninstall " + product.Name + "?",
+                Content = "Installed package files will be removed. Local saves will be kept.",
+                PrimaryButtonText = "Uninstall",
+                CloseButtonText = "Cancel"
+            };
+            if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+            libraryMutationActive = true;
+            librarySurface.SetRemoving(true, product.Name);
+            try
+            {
+                var identity = await account.Me(lifetime.Token);
+                if (identity.Profile is null || downloadQueue?.AccountId != identity.Profile.Id)
+                    throw new InvalidOperationException("Account changed. Reopen Library.");
+                await nativePackages.Uninstall(product.Product, identity.Profile.Id, lifetime.Token);
+                await downloadQueue.ForgetCompleted(product.Product);
+                seenCompleted.Remove(product.Product);
+                if (!lifetime.IsCancellationRequested)
+                {
+                    librarySurface.SetRemoving(false, product.Name);
+                    await RefreshLibrarySurface();
+                }
+            }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
+                InvalidOperationException or System.Runtime.Serialization.SerializationException)
+            {
+                sound.Play(Cue.Error);
+                if (!lifetime.IsCancellationRequested) librarySurface.RemoveFailed();
+            }
+            finally { libraryMutationActive = false; }
+        };
         librarySurface.DownloadActionRequested += async (product, command) =>
         {
             var queue = downloadQueue;
@@ -504,11 +544,11 @@ internal sealed class Home
         };
         librarySurface.MoveStorageRequested += async () =>
         {
-            if (storageMoveActive || nativeRuntime.Running || runtimeStartTask != null || lifetime.IsCancellationRequested)
+            if (libraryMutationActive || nativeRuntime.Running || runtimeStartTask != null || lifetime.IsCancellationRequested)
                 return;
             var owner = windowProvider();
             if (owner == null) return;
-            storageMoveActive = true;
+            libraryMutationActive = true;
             librarySurface.SetStorageMoving(true);
             try
             {
@@ -537,7 +577,7 @@ internal sealed class Home
             }
             finally
             {
-                storageMoveActive = false;
+                libraryMutationActive = false;
             }
         };
         librarySurface.OpenRequested += product =>
@@ -1115,7 +1155,7 @@ internal sealed class Home
     }
 
     public bool HasRunningProduct => runtimeStartTask != null || nativeRuntime.Running;
-    public bool StorageMoving => storageMoveActive;
+    public bool LibraryMutationActive => libraryMutationActive;
 
     private async System.Threading.Tasks.Task ResumeOwnDownloads()
     {

@@ -198,6 +198,19 @@ internal sealed class NativeDownloadQueue : IDisposable
         Notify();
     });
 
+    public Task ForgetCompleted(string product) => Task.Run(() =>
+    {
+        lock (gate)
+        {
+            if (disposed) return;
+            var job = jobs.FirstOrDefault(j => j.product == product && j.state == "completed");
+            if (job == null) return;
+            jobs.Remove(job);
+            Save();
+        }
+        Notify();
+    });
+
     private async Task Pump()
     {
         try
