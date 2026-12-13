@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -18,8 +19,10 @@ internal sealed class LibrarySurface : Grid
     private readonly ListView products = new() { SelectionMode = ListViewSelectionMode.None };
     public event Action<OwnedProduct>? InstallRequested;
     public event Action<OwnedProduct>? OpenRequested;
+    public event Action<string, string>? DownloadActionRequested;
     private bool installing;
     private bool runtimeActive;
+    private readonly Dictionary<string, (Button Action, Button Cancel, string DefaultAction, string DefaultLabel)> queueButtons = new(StringComparer.Ordinal);
 
     public LibrarySurface()
     {
@@ -69,6 +72,7 @@ internal sealed class LibrarySurface : Grid
     public void Show(string name, OwnedProduct[] owned, string[] installed, bool trustAvailable)
     {
         heading.Text = name + " · Library";
+        queueButtons.Clear();
         var present = installed.ToHashSet(StringComparer.Ordinal);
         products.ItemsSource = owned.Select(product =>
         {
@@ -80,11 +84,26 @@ internal sealed class LibrarySurface : Grid
             var canInstall = !hasPackage && trustAvailable &&
                 (product.Runtime is "windows.exe/1" or "web/1" or "native.canvas/1");
             var action = new Button { Content = canOpen ? "Open" : hasPackage ? "Installed" : "Install",
-                Tag = canOpen || canInstall, IsEnabled = !installing && !runtimeActive && (canOpen || canInstall) };
+                Tag = canOpen ? "open" : canInstall ? "install" : "disabled",
+                IsEnabled = !installing && !runtimeActive && (canOpen || canInstall) };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(action,
                 (canOpen ? "Open " : "Install ") + product.Name);
-            action.Click += (_, _) => { if (canOpen) OpenRequested?.Invoke(product); else InstallRequested?.Invoke(product); };
+            action.Click += (_, _) =>
+            {
+                switch (action.Tag as string)
+                {
+                    case "open": OpenRequested?.Invoke(product); break;
+                    case "install": InstallRequested?.Invoke(product); break;
+                    case "pause": DownloadActionRequested?.Invoke(product.Product, "pause"); break;
+                    case "resume": DownloadActionRequested?.Invoke(product.Product, "resume"); break;
+                }
+            };
             row.Children.Add(action);
+            var cancel = new Button { Content = "Cancel download", Visibility = Visibility.Collapsed };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(cancel, "Cancel " + product.Name + " download");
+            cancel.Click += (_, _) => DownloadActionRequested?.Invoke(product.Product, "cancel");
+            row.Children.Add(cancel);
+            queueButtons[product.Product] = (action, cancel, action.Tag as string ?? "disabled", action.Content.ToString()!);
             return row;
         }).ToArray();
         status.Text = owned.Length == 0 ? "Your library is empty." : $"{owned.Length} owned products";
@@ -102,9 +121,44 @@ internal sealed class LibrarySurface : Grid
                 progress.Total > 0 ? $"Installing · {progress.Done * 100 / progress.Total}% · {progress.Phase}" :
                 "Installing · " + progress.Phase;
         }
-        foreach (var row in products.ItemsSource as StackPanel[] ?? Array.Empty<StackPanel>())
-            if (row.Children.LastOrDefault() is Button button)
-                button.IsEnabled = !active && !runtimeActive && button.Tag is true;
+        foreach (var (_, pair) in queueButtons)
+            pair.Action.IsEnabled = !active && !runtimeActive && pair.Action.Tag is not "disabled";
+    }
+
+    public void ApplyQueue(NativeDownloadJob[] jobs)
+    {
+        foreach (var (_, pair) in queueButtons)
+        {
+            pair.Action.Tag = pair.DefaultAction;
+            pair.Action.Content = pair.DefaultLabel;
+            pair.Action.IsEnabled = !runtimeActive && pair.DefaultAction != "disabled";
+            pair.Cancel.Visibility = Visibility.Collapsed;
+        }
+        foreach (var job in jobs)
+        {
+            if (!queueButtons.TryGetValue(job.product, out var pair)) continue;
+            if (job.state is "running" or "queued" or "paused" or "failed")
+            {
+                var pause = job.state is "running" or "queued";
+                pair.Action.Content = pause ? "Pause" : "Resume";
+                pair.Action.Tag = pause ? "pause" : "resume";
+                pair.Action.IsEnabled = !runtimeActive;
+                pair.Cancel.Visibility = Visibility.Visible;
+                pair.Cancel.IsEnabled = !runtimeActive;
+            }
+            else if (job.state == "completed")
+            {
+                pair.Action.Content = "Installed";
+                pair.Action.Tag = "disabled";
+                pair.Action.IsEnabled = false;
+            }
+        }
+        if (runtimeActive) return;
+        var current = jobs.FirstOrDefault(j => j.state == "running")
+            ?? jobs.FirstOrDefault(j => j.state == "queued");
+        if (current != null) status.Text = current.total > 0
+            ? $"Downloading {current.product} · {current.done * 100 / current.total}% · {current.phase}"
+            : "Downloading " + current.product + " · " + current.phase;
     }
 
     public void SetRuntime(bool active, string? product = null)
@@ -112,14 +166,17 @@ internal sealed class LibrarySurface : Grid
         runtimeActive = active;
         StopButton.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
         if (active) status.Text = "Running · " + product + " in a separate Windows window.";
-        foreach (var row in products.ItemsSource as StackPanel[] ?? Array.Empty<StackPanel>())
-            if (row.Children.LastOrDefault() is Button button)
-                button.IsEnabled = !installing && !active && button.Tag is true;
+        foreach (var (_, pair) in queueButtons)
+        {
+            pair.Action.IsEnabled = !installing && !active && pair.Action.Tag is not "disabled";
+            pair.Cancel.IsEnabled = !active;
+        }
     }
 
     public void InstallFailed() => status.Text = "Install failed. Check your connection, disk space and package trust, then retry.";
     public void LaunchFailed() => status.Text = "Product could not start. Verify the installed package and your current license.";
     public void RuntimeExited() => status.Text = "Product session ended.";
+    public void DownloadsBusy() => status.Text = "Pause or finish active downloads before opening a product.";
 
     public void Failure()
     {

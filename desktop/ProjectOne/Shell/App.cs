@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Net.Http;
@@ -86,6 +87,7 @@ internal sealed class Home
     private readonly TextBlock clock = new() { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.78 };
     private Preferences preferences = new();
     private bool preferencesLoaded;
+    private bool shellForeground = true;
     private bool libraryOpen;
     private readonly Button settings = new() { Content = new SymbolIcon(Symbol.Setting), Width = 48, Height = 48,
         IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom };
@@ -93,8 +95,8 @@ internal sealed class Home
     private StackPanel? heroSurface;
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource? libraryLoad;
-    private CancellationTokenSource? installCancel;
-    private bool installBusy;
+    private NativeDownloadQueue? downloadQueue;
+    private readonly HashSet<string> seenCompleted = new(StringComparer.Ordinal);
     private CancellationTokenSource? runtimeStartCancel;
     private System.Threading.Tasks.Task? runtimeStartTask;
     private readonly DispatcherTimer runtimeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -378,16 +380,48 @@ internal sealed class Home
             {
                 var identity = await account.Me(token);
                 if (token.IsCancellationRequested || librarySurface.Visibility != Visibility.Visible) return;
-                if (identity.Profile is null) { librarySurface.Guest(); return; }
+                if (identity.Profile is null)
+                {
+                    downloadQueue?.Dispose();
+                    downloadQueue = null;
+                    seenCompleted.Clear();
+                    librarySurface.Guest();
+                    return;
+                }
+                if (downloadQueue?.AccountId != identity.Profile.Id)
+                {
+                    var next = await System.Threading.Tasks.Task.Run(() =>
+                        new NativeDownloadQueue(account, nativePackages, identity.Profile.Id), token);
+                    if (token.IsCancellationRequested) { next.Dispose(); return; }
+                    downloadQueue?.Dispose();
+                    downloadQueue = next;
+                    seenCompleted.Clear();
+                    foreach (var job in next.Snapshot().Where(j => j.state == "completed")) seenCompleted.Add(job.product);
+                    next.Changed += () => View.DispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (lifetime.IsCancellationRequested || !ReferenceEquals(downloadQueue, next)) return;
+                        var snapshot = next.Snapshot();
+                        if (librarySurface.Visibility == Visibility.Visible) librarySurface.ApplyQueue(snapshot);
+                        var completed = snapshot.Where(j => j.state == "completed")
+                            .Any(j => seenCompleted.Add(j.product));
+                        if (completed)
+                        {
+                            sound.Play(Cue.Notification);
+                            if (librarySurface.Visibility == Visibility.Visible) _ = RefreshLibrarySurface();
+                        }
+                    });
+                }
                 var ownedTask = account.Library(token);
                 var installedTask = nativePackages.Installed(identity.Profile.Id, token);
                 await System.Threading.Tasks.Task.WhenAll(ownedTask, installedTask);
                 if (token.IsCancellationRequested || librarySurface.Visibility != Visibility.Visible) return;
                 librarySurface.Show(identity.Profile.Name, ownedTask.Result, installedTask.Result, nativePackages.TrustAvailable);
-                if (installBusy) librarySurface.SetInstalling(true);
+                if (downloadQueue != null) librarySurface.ApplyQueue(downloadQueue.Snapshot());
+                if (nativeRuntime.Running) librarySurface.SetRuntime(true, nativeRuntime.Product);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException)
+            catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException or
+                System.IO.IOException or UnauthorizedAccessException or System.Runtime.Serialization.SerializationException)
             {
                 if (!token.IsCancellationRequested && librarySurface.Visibility == Visibility.Visible)
                     librarySurface.Failure();
@@ -437,55 +471,41 @@ internal sealed class Home
         };
         librarySurface.InstallRequested += async product =>
         {
-            if (installBusy || lifetime.IsCancellationRequested) return;
-            installBusy = true;
-            installCancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-            var token = installCancel.Token;
-            var succeeded = false;
-            librarySurface.SetInstalling(true);
+            var queue = downloadQueue;
+            if (lifetime.IsCancellationRequested || queue == null) return;
             try
             {
-                var identity = await account.Me(token);
-                if (identity.Profile is null) throw new InvalidOperationException("Sign in required.");
-                var owned = await account.Library(token);
-                if (!owned.Any(item => item.Product == product.Product))
-                    throw new InvalidOperationException("Product is no longer in this library.");
-                var progress = new Progress<PackageProgress>(value => View.DispatcherQueue.TryEnqueue(() =>
-                {
-                    if (installBusy && !lifetime.IsCancellationRequested && librarySurface.Visibility == Visibility.Visible)
-                        librarySurface.SetInstalling(true, value);
-                }));
-                await nativePackages.Install(product, identity.Profile.Id, progress, token);
-                succeeded = true;
-                sound.Play(Cue.Notification);
+                await queue.Enqueue(product);
+                if (ReferenceEquals(downloadQueue, queue) && librarySurface.Visibility == Visibility.Visible)
+                    librarySurface.ApplyQueue(queue.Snapshot());
             }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (Exception error) when (error is HttpRequestException or JsonException or
-                System.IO.IOException or System.Runtime.Serialization.SerializationException or
-                System.Security.Cryptography.CryptographicException or UnauthorizedAccessException or
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
                 InvalidOperationException or ArgumentException)
             {
-                if (!token.IsCancellationRequested)
-                {
-                    sound.Play(Cue.Error);
-                    if (librarySurface.Visibility == Visibility.Visible) librarySurface.InstallFailed();
-                }
+                sound.Play(Cue.Error);
+                if (librarySurface.Visibility == Visibility.Visible) librarySurface.InstallFailed();
             }
-            finally
+        };
+        librarySurface.DownloadActionRequested += async (product, command) =>
+        {
+            var queue = downloadQueue;
+            if (queue == null || lifetime.IsCancellationRequested) return;
+            try { await queue.SetState(product, command); }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                installBusy = false;
-                installCancel?.Dispose();
-                installCancel = null;
-                if (!lifetime.IsCancellationRequested && librarySurface.Visibility == Visibility.Visible)
-                {
-                    librarySurface.SetInstalling(false);
-                    if (succeeded) await RefreshLibrarySurface();
-                }
+                sound.Play(Cue.Error);
+                if (librarySurface.Visibility == Visibility.Visible) librarySurface.InstallFailed();
             }
         };
         librarySurface.OpenRequested += product =>
         {
-            if (installBusy || runtimeStartTask != null || nativeRuntime.Running || lifetime.IsCancellationRequested) return;
+            if (downloadQueue?.Snapshot().Any(j => j.state is "running" or "queued") == true &&
+                !preferences.PauseDownloadsForProduct)
+            {
+                librarySurface.DownloadsBusy();
+                return;
+            }
+            if (runtimeStartTask != null || nativeRuntime.Running || lifetime.IsCancellationRequested) return;
             runtimeStartCancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
             runtimeStartTask = LaunchNative(product, runtimeStartCancel.Token);
         };
@@ -494,6 +514,12 @@ internal sealed class Home
             librarySurface.SetRuntime(true, "Starting " + product.Name);
             try
             {
+                if (preferences.PauseDownloadsForProduct && downloadQueue is { } queue)
+                {
+                    await queue.PauseAll(token);
+                    if (queue.Snapshot().Any(j => j.state is "running" or "queued"))
+                        throw new InvalidOperationException("Downloads are still active.");
+                }
                 var identity = await account.Me(token);
                 if (identity.Profile is null) throw new InvalidOperationException("Sign in required.");
                 var owned = await account.Library(token);
@@ -501,6 +527,7 @@ internal sealed class Home
                     throw new InvalidOperationException("Product is no longer in this library.");
                 await nativeRuntime.Start(product, identity.Profile.Id, token);
                 sound.Play(Cue.Confirm);
+                sound.SetForeground(false);
                 librarySurface.SetRuntime(true, product.Name);
                 runtimeTimer.Start();
                 minimizeWindow();
@@ -533,6 +560,7 @@ internal sealed class Home
             librarySurface.SetRuntime(false);
             librarySurface.RuntimeExited();
             sound.Play(Cue.Notification);
+            sound.SetForeground(shellForeground);
         };
         librarySurface.StopButton.Click += async (_, _) =>
         {
@@ -1034,7 +1062,7 @@ internal sealed class Home
         nativeRuntime.Dispose();
         libraryLoad?.Cancel();
         libraryLoad?.Dispose();
-        installCancel?.Cancel();
+        downloadQueue?.Dispose();
         clockTimer.Stop();
         boot.Stop();
         transition.Dispose();
@@ -1055,12 +1083,14 @@ internal sealed class Home
             nativeRuntime.CheckExited();
             runtimeTimer.Stop();
             librarySurface.SetRuntime(false);
+            sound.SetForeground(shellForeground);
             return true;
         }
         if (await nativeRuntime.RequestClose())
         {
             runtimeTimer.Stop();
             librarySurface.SetRuntime(false);
+            sound.SetForeground(shellForeground);
             return true;
         }
         var dialog = new ContentDialog
@@ -1076,12 +1106,14 @@ internal sealed class Home
         nativeRuntime.Dispose();
         runtimeTimer.Stop();
         librarySurface.SetRuntime(false);
+        sound.SetForeground(shellForeground);
         return true;
     }
 
     public void SetForeground(bool foreground)
     {
-        sound.SetForeground(foreground);
+        shellForeground = foreground;
+        sound.SetForeground(foreground && !nativeRuntime.Running);
         if (foreground)
         {
             clock.Text = DateTimeOffset.Now.ToString("HH:mm");

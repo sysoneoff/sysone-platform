@@ -10,6 +10,7 @@ internal sealed class SettingsSurface : Grid
     private static readonly MotionMode[] Modes = { MotionMode.Off, MotionMode.Performance, MotionMode.Balanced, MotionMode.Max };
     private readonly ComboBox motion = new() { Header = "Motion", ItemsSource = new[] { "Off", "Performance", "Balanced", "Max" } };
     private readonly CheckBox remember = new() { Content = "Keep a public catalog copy for seven days" };
+    private readonly CheckBox pauseDownloads = new() { Content = "Pause SysOne downloads when opening a product" };
     private readonly Slider master = Level("Master volume");
     private readonly Slider ui = Level("UI sounds");
     private readonly Slider notification = Level("Notifications");
@@ -38,6 +39,7 @@ internal sealed class SettingsSurface : Grid
             TextWrapping = TextWrapping.Wrap, Opacity = 0.78 });
         form.Children.Add(motion);
         form.Children.Add(remember);
+        form.Children.Add(pauseDownloads);
         form.Children.Add(master);
         form.Children.Add(ui);
         form.Children.Add(notification);
@@ -59,6 +61,7 @@ internal sealed class SettingsSurface : Grid
     {
         motion.SelectedIndex = Array.IndexOf(Modes, preferences.Motion);
         remember.IsChecked = preferences.RememberCatalog;
+        pauseDownloads.IsChecked = preferences.PauseDownloadsForProduct;
         var sound = preferences.Sound ?? new SoundPreferences();
         master.Value = sound.Master * 100;
         ui.Value = sound.Ui * 100;
@@ -71,5 +74,5 @@ internal sealed class SettingsSurface : Grid
     public Preferences Read() => new(Modes[Math.Clamp(motion.SelectedIndex, 0, Modes.Length - 1)],
         remember.IsChecked == true,
         new SoundPreferences(master.Value / 100, ui.Value / 100, mute.IsChecked == true,
-            notification.Value / 100, music.Value / 100));
+            notification.Value / 100, music.Value / 100), pauseDownloads.IsChecked == true);
 }

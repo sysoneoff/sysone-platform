@@ -28,13 +28,19 @@ internal sealed class NativePackages(Account account)
                 throw new InvalidDataException("Package storage contains a redirected directory.");
     }
 
-    private static string Root(string account)
+    internal static string AccountFolder(string account)
     {
         if (string.IsNullOrWhiteSpace(account) || account.Length > 128)
             throw new InvalidDataException("Invalid account identity.");
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "SysOne", "ProjectOne", "StagingAccounts", PackageFormat.Digest(Encoding.UTF8.GetBytes(account)));
         NoReparse(folder);
+        return folder;
+    }
+
+    private static string Root(string account)
+    {
+        var folder = AccountFolder(account);
         var pointer = Path.Combine(folder, "install-root.txt");
         if (!File.Exists(pointer))
         {

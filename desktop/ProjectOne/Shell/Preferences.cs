@@ -11,7 +11,7 @@ internal sealed record SoundPreferences(double Master = 0.7, double Ui = 0.55, b
     double Notification = 0.5, double Music = 0.25);
 
 internal sealed record Preferences(MotionMode Motion = MotionMode.Balanced, bool RememberCatalog = true,
-    SoundPreferences? Sound = null)
+    SoundPreferences? Sound = null, bool PauseDownloadsForProduct = false)
 {
     private static readonly string Folder = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SysOne", "ProjectOne");
