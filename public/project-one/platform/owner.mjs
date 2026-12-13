@@ -22,6 +22,7 @@ import {
 import { DEFAULT, clone, validate, cueNames, iconNames } from '../model.mjs';
 import { useEdition, loadDesign, baseEdition, asset } from './design.mjs';
 import { ticket } from './screens.mjs';
+import {encryptKeyExport,decryptKeyExport,downloadKeyExport} from './key-export.mjs';
 async function studio(path, options) {
   const r = await fetch('/api/project-one/' + path, {
     credentials: 'same-origin',
@@ -466,6 +467,21 @@ async function ownerContent(go, params = {}) {
     }
     ops.push(
       btn('Kodlar tarixi', () => codeHistory()),
+      btn('Shifrlangan arxivni ochish',()=>{
+        const file=el('input',{type:'file',accept:'.json,application/json'});
+        const pass=el('input',{type:'password',autocomplete:'current-password'});
+        sheet('Kalitlar arxivini ochish',
+          el('p',{},'Fayl va maxfiy ibora shu qurilmada tekshiriladi; serverga yuborilmaydi.'),
+          el('label',{},'Shifrlangan fayl',file),el('label',{},'Maxfiy ibora',pass),
+          btn('Ochish',async()=>{
+            const selected=file.files?.[0];
+            if(!selected||selected.size>32768)throw Error('32 KiB dan kichik arxiv tanlang.');
+            const phrase=pass.value;pass.value='';
+            const keys=await decryptKeyExport(await selected.text(),phrase);
+            sheet('Arxivdagi kodlar',el('p',{},'Kodlarni faqat xavfsiz qurilmada ko‘ring.'),
+              list(...keys.map(x=>item(x.codeId,el('code',{},x.code)))));
+          }));
+      }),
       action('Kod yaratish', 'owner/codes/issue', [
         ['product', 'Mahsulot ID'],
         ['kind', 'Kod turi', 'select', 'lifetime', [
@@ -491,9 +507,24 @@ async function ownerContent(go, params = {}) {
           if (!v.confirm) throw Error('Bir martalik ko‘rsatishni tasdiqlang.');
           const d = await api('owner/codes/issue', { ...v, cap: 1 });
           if (!Array.isArray(d.items) || d.items.length !== v.count) throw Error('Javob to‘liq emas. Kodlar tarixini tekshiring.');
+          const exportButton=btn('Shifrlangan faylga saqlash',()=>{
+            const pass=el('input',{type:'password',autocomplete:'new-password',minLength:16,maxLength:256,required:true});
+            const repeat=el('input',{type:'password',autocomplete:'new-password',minLength:16,maxLength:256,required:true});
+            sheet('Kalitlar arxivini shifrlash',
+              el('p',{},'Maxfiy ibora kamida 16 belgidan iborat bo‘lsin. Uni yo‘qotsangiz, faylni tiklab bo‘lmaydi.'),
+              el('label',{},'Maxfiy ibora',pass),el('label',{},'Takrorlang',repeat),
+              btn('Shifrlab yuklash',async()=>{
+                const phrase=pass.value;
+                if(phrase!==repeat.value)throw Error('Maxfiy iboralar mos emas.');
+                pass.value=repeat.value='';
+                const encrypted=await encryptKeyExport(d.items,phrase);
+                downloadKeyExport(encrypted,d.product);
+                sheet('Shifrlangan arxiv yuklandi',el('p',{},'Kalitlarni tiklash uchun maxfiy iborani alohida xavfsiz saqlang.'));
+              }));
+          });
           sheet('Yaratilgan kodlar',
             el('p', {}, 'Kodlar faqat shu oynada ko‘rsatiladi. Oynani yopishdan oldin xavfsiz joyga ko‘chiring; umumiy qurilma yoki ochiq faylga saqlamang.'),
-            list(...d.items.map(x => item(x.codeId, el('code', {}, x.code)))));
+            list(...d.items.map(x => item(x.codeId, el('code', {}, x.code)))),exportButton);
         });
         const count = fields.querySelector('[name="count"]');
         count.min = '2'; count.max = '20'; count.step = '1';

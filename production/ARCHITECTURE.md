@@ -62,6 +62,8 @@ The native Library now has an OS folder picker for account library moves. It pau
 
 The native Library also offers a confirmed Uninstall for an installed owned product. It rechecks the active account, refuses an active product or download, takes the existing package operation lock, prevalidates the deletion tree against reparse points, removes package payload/cache and keeps account save files. Removal does not require the package trust key. The completed queue history entry is cleared so Library reflects the local state. Normal shell close is held during deletion. Physical Windows uninstall and disk-failure acceptance remain open.
 
+Owner bulk Product Key issuance can now export its one-time response locally as AES-256-GCM ciphertext. A user passphrase derives the key with PBKDF2-SHA256 and a random salt; a separate random nonce authenticates each archive. The Owner page can open the bounded archive locally after authorization. Neither passphrase nor plaintext export is posted back to the server. Lost passphrases cannot be recovered.
+
 The transition service carries partial progress only when reversing the same active page. Switching from Store to detail starts the new surface at its closed state, and returning to Store starts at its fully open state; progress from a different page is never reused.
 
 The same Composition service now crossfades the measured source icon or product tile opacity against the expanding page body. On an interrupted reverse it resumes from the current source visibility; on resize or a missing source it clears that visual and uses the page fade fallback.

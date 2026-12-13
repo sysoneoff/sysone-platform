@@ -671,6 +671,10 @@ namespace SysOne.ProjectOne
                     var pointer = Path.Combine(folder, name);
                     if (File.Exists(pointer) && (File.GetAttributes(pointer) & FileAttributes.ReparsePoint) != 0)
                         throw new InvalidDataException("Paket ko‘rsatkichi xavfsiz emas.");
+                }
+                foreach (var name in new[] { "active", "previous" })
+                {
+                    var pointer = Path.Combine(folder, name);
                     File.Delete(pointer);
                 }
                 foreach (var sub in subdirs)
