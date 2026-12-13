@@ -28,8 +28,34 @@ public partial class App : Application
         var home = new Home(new Catalog(http), account, () => window?.Close(), () =>
         {
             if (window?.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter) presenter.Minimize();
+        }, () =>
+        {
+            if (window?.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter) presenter.Restore();
+            window?.Activate();
         });
         window = new Window { Title = "SysOne · Staging", Content = home.View };
+        var allowClose = false;
+        var closePromptOpen = false;
+        window.AppWindow.Closing += (_, e) =>
+        {
+            if (allowClose || !home.HasRunningProduct) return;
+            e.Cancel = true;
+            if (closePromptOpen) return;
+            closePromptOpen = true;
+            _ = ConfirmClose();
+        };
+        async System.Threading.Tasks.Task ConfirmClose()
+        {
+            try
+            {
+                if (await home.ConfirmProductExit())
+                {
+                    allowClose = true;
+                    window?.Close();
+                }
+            }
+            finally { closePromptOpen = false; }
+        }
         window.Activated += (_, state) => home.SetForeground(state.WindowActivationState != WindowActivationState.Deactivated);
         window.Closed += (_, _) => { home.Close(); account.Dispose(); http.Dispose(); };
         window.Activate();
@@ -43,6 +69,9 @@ internal sealed class Home
     private readonly Catalog catalog;
     private readonly Account account;
     private readonly NativePackages nativePackages;
+    private readonly NativeRuntime nativeRuntime;
+    private readonly Action minimizeWindow;
+    private readonly Action restoreWindow;
     private readonly Transition transition = new();
     private readonly BootOverlay boot = new();
     private TimeSpan? bootDuration;
@@ -66,6 +95,9 @@ internal sealed class Home
     private CancellationTokenSource? libraryLoad;
     private CancellationTokenSource? installCancel;
     private bool installBusy;
+    private CancellationTokenSource? runtimeStartCancel;
+    private System.Threading.Tasks.Task? runtimeStartTask;
+    private readonly DispatcherTimer runtimeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Button gamingTab = new() { Content = "Gaming", MinWidth = 92 };
     private readonly Button programmingTab = new() { Content = "Programming", MinWidth = 130 };
     private int sectionIndex;
@@ -98,11 +130,14 @@ internal sealed class Home
     public Grid View { get; } = new() { RequestedTheme = ElementTheme.Dark,
         Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 8, 14, 24)) };
 
-    public Home(Catalog catalog, Account account, Action exit, Action minimize)
+    public Home(Catalog catalog, Account account, Action exit, Action minimize, Action restore)
     {
         this.catalog = catalog;
         this.account = account;
         nativePackages = new NativePackages(account);
+        nativeRuntime = new NativeRuntime(nativePackages);
+        minimizeWindow = minimize;
+        restoreWindow = restore;
         boot.Completed += () =>
         {
             if (lifetime.IsCancellationRequested) return;
@@ -447,6 +482,70 @@ internal sealed class Home
                     if (succeeded) await RefreshLibrarySurface();
                 }
             }
+        };
+        librarySurface.OpenRequested += product =>
+        {
+            if (installBusy || runtimeStartTask != null || nativeRuntime.Running || lifetime.IsCancellationRequested) return;
+            runtimeStartCancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            runtimeStartTask = LaunchNative(product, runtimeStartCancel.Token);
+        };
+        async System.Threading.Tasks.Task LaunchNative(OwnedProduct product, CancellationToken token)
+        {
+            librarySurface.SetRuntime(true, "Starting " + product.Name);
+            try
+            {
+                var identity = await account.Me(token);
+                if (identity.Profile is null) throw new InvalidOperationException("Sign in required.");
+                var owned = await account.Library(token);
+                if (!owned.Any(item => item.Product == product.Product))
+                    throw new InvalidOperationException("Product is no longer in this library.");
+                await nativeRuntime.Start(product, identity.Profile.Id, token);
+                sound.Play(Cue.Confirm);
+                librarySurface.SetRuntime(true, product.Name);
+                runtimeTimer.Start();
+                minimizeWindow();
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                librarySurface.SetRuntime(false);
+            }
+            catch (Exception error) when (error is HttpRequestException or JsonException or
+                System.IO.IOException or System.Runtime.Serialization.SerializationException or
+                System.Security.Cryptography.CryptographicException or UnauthorizedAccessException or
+                InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception)
+            {
+                sound.Play(Cue.Error);
+                librarySurface.SetRuntime(false);
+                if (librarySurface.Visibility == Visibility.Visible) librarySurface.LaunchFailed();
+            }
+            finally
+            {
+                runtimeStartCancel?.Dispose();
+                runtimeStartCancel = null;
+                runtimeStartTask = null;
+            }
+        }
+        runtimeTimer.Tick += (_, _) =>
+        {
+            if (!nativeRuntime.CheckExited()) return;
+            runtimeTimer.Stop();
+            restoreWindow();
+            librarySurface.SetRuntime(false);
+            librarySurface.RuntimeExited();
+            sound.Play(Cue.Notification);
+        };
+        librarySurface.StopButton.Click += async (_, _) =>
+        {
+            librarySurface.StopButton.IsEnabled = false;
+            try
+            {
+                if (await ConfirmProductExit())
+                {
+                    restoreWindow();
+                    librarySurface.RuntimeExited();
+                }
+            }
+            finally { librarySurface.StopButton.IsEnabled = true; }
         };
         void EditSettings()
         {
@@ -930,6 +1029,9 @@ internal sealed class Home
     public void Close()
     {
         lifetime.Cancel();
+        runtimeStartCancel?.Cancel();
+        runtimeTimer.Stop();
+        nativeRuntime.Dispose();
         libraryLoad?.Cancel();
         libraryLoad?.Dispose();
         installCancel?.Cancel();
@@ -937,6 +1039,44 @@ internal sealed class Home
         boot.Stop();
         transition.Dispose();
         sound.Dispose();
+    }
+
+    public bool HasRunningProduct => runtimeStartTask != null || nativeRuntime.Running;
+
+    public async System.Threading.Tasks.Task<bool> ConfirmProductExit()
+    {
+        if (runtimeStartTask is { } starting)
+        {
+            runtimeStartCancel?.Cancel();
+            try { await starting; } catch (OperationCanceledException) { }
+        }
+        if (!nativeRuntime.Running)
+        {
+            nativeRuntime.CheckExited();
+            runtimeTimer.Stop();
+            librarySurface.SetRuntime(false);
+            return true;
+        }
+        if (await nativeRuntime.RequestClose())
+        {
+            runtimeTimer.Stop();
+            librarySurface.SetRuntime(false);
+            return true;
+        }
+        var dialog = new ContentDialog
+        {
+            XamlRoot = View.XamlRoot,
+            Title = "Force stop this product?",
+            Content = new TextBlock { Text = "The product is still running. Force stop may lose unsaved work.",
+                TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = "Force stop",
+            CloseButtonText = "Keep running"
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return false;
+        nativeRuntime.Dispose();
+        runtimeTimer.Stop();
+        librarySurface.SetRuntime(false);
+        return true;
     }
 
     public void SetForeground(bool foreground)

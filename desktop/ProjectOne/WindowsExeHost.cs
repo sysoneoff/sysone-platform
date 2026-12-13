@@ -88,9 +88,10 @@ namespace SysOne.ProjectOne
             var block=new StringBuilder();foreach(var pair in env)block.Append(pair.Key).Append('=').Append(pair.Value).Append('\0');block.Append('\0');
             return Marshal.StringToHGlobalUni(block.ToString());
         }
-        internal async Task Start(string exe,string product,string save,string version,string account,Func<string,long,Task<bool>> report=null,Func<SdkRequest,Task<SdkSaveTicket>> saveTicket=null,Func<Task<SdkGameIntegration>> gameIntegration=null)
+        internal async Task Start(string exe,string product,string save,string version,string account,Func<string,long,Task<bool>> report=null,Func<SdkRequest,Task<SdkSaveTicket>> saveTicket=null,Func<Task<SdkGameIntegration>> gameIntegration=null,System.Threading.CancellationToken cancellation=default(System.Threading.CancellationToken))
         {
             if(disposed||process!=null)throw new InvalidOperationException("Runtime band.");
+            cancellation.ThrowIfCancellationRequested();
             exe=Path.GetFullPath(exe);Directory.CreateDirectory(save);
             job=CreateJobObject(IntPtr.Zero,null);
             if(job==IntPtr.Zero)throw LastError("Windows Job Object yaratilmadi.");
@@ -109,11 +110,12 @@ namespace SysOne.ProjectOne
             }finally{Marshal.FreeHGlobal(env);if(pi.thread!=IntPtr.Zero)CloseHandle(pi.thread);if(pi.process!=IntPtr.Zero)CloseHandle(pi.process);}
             var until=DateTime.UtcNow.AddSeconds(25);
             while(DateTime.UtcNow<until){
+                cancellation.ThrowIfCancellationRequested();
                 if(!Running)throw new InvalidOperationException("O‘yin oynasi ochilmasdan jarayon yakunlandi.");
                 if(sdkReady||FindGameWindow()!=IntPtr.Zero){
                     cpuSample=process.TotalProcessorTime;sampleTime=DateTime.UtcNow;return;
                 }
-                await Task.Delay(150);
+                await Task.Delay(150,cancellation);
             }
             throw new InvalidOperationException("Mahsulot oynasi yoki SDK tayyorlik signali topilmadi. EXE va Runtime mosligini tekshiring.");
         }

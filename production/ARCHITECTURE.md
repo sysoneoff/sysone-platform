@@ -44,6 +44,8 @@ Home records a monotonic construction-to-boot-completion interval and shows it i
 
 NativePackages reuses the compatibility launcher's signed package verifier, chunk store and direct object transport. It uses the same staging account hash and library pointer, reads only the existing staging public key, checks current ownership and a fresh entitlement envelope, and performs package I/O on a worker task. The native Library exposes Install only when package trust exists. A missing trust key disables install; it never creates one. Native process launch, persistent queue controls and signed launcher update remain separate migration steps.
 
+The native EXE candidate reuses WindowsExeHost and ProductSdk for a separate Windows process window. Before launch, it refreshes entitlement, verifies the complete installed payload under the package lock, and checks the runtime type. The shell holds the Job Object and lock until process exit or a confirmed stop. AppWindow.Closing cancels shell closure while a product is running, requests normal close, then asks before force stop. Physical Windows acceptance and complete product SDK callback parity remain open.
+
 The transition service carries partial progress only when reversing the same active page. Switching from Store to detail starts the new surface at its closed state, and returning to Store starts at its fully open state; progress from a different page is never reused.
 
 The same Composition service now crossfades the measured source icon or product tile opacity against the expanding page body. On an interrupted reverse it resumes from the current source visibility; on resize or a missing source it clears that visual and uses the page fade fallback.

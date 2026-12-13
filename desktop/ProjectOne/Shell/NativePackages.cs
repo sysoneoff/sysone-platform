@@ -8,6 +8,11 @@ using System.Threading.Tasks;
 namespace SysOne.ProjectOne;
 
 internal sealed record PackageProgress(long Done, long Total, string Phase);
+internal sealed record InstalledLaunch(string Entry, string SaveDirectory, string Product, string Version,
+    string Account, IDisposable Lease) : IDisposable
+{
+    public void Dispose() => Lease.Dispose();
+}
 
 // Reuses the signed legacy package format and account-scoped storage, with no new trust key.
 internal sealed class NativePackages(Account account)
@@ -53,16 +58,17 @@ internal sealed class NativePackages(Account account)
         return declared;
     }
 
-    private static PackageStore OpenStore(string account)
+    private static PublicKey TrustKey()
     {
         if (!File.Exists(KeyFile)) throw new InvalidOperationException("Signed package trust is unavailable on this device.");
         NoReparse(Path.GetDirectoryName(KeyFile)!);
         var trust = new FileInfo(KeyFile);
         if (trust.Length > 16_384 || (trust.Attributes & FileAttributes.ReparsePoint) != 0)
             throw new InvalidDataException("Package trust file is unsafe.");
-        var key = PackageFormat.Parse<PublicKey>(File.ReadAllBytes(KeyFile));
-        return new PackageStore(Root(account), key);
+        return PackageFormat.Parse<PublicKey>(File.ReadAllBytes(KeyFile));
     }
+
+    private static PackageStore OpenStore(string account, PublicKey key) => new(Root(account), key);
 
     public Task<string[]> Installed(string account, CancellationToken token) => Task.Run(() =>
     {
@@ -70,7 +76,7 @@ internal sealed class NativePackages(Account account)
         if (!TrustAvailable) return Array.Empty<string>();
         var root = Root(account);
         if (!Directory.Exists(root)) return Array.Empty<string>();
-        var result = OpenStore(account).InstalledIds(account).ToArray();
+        var result = OpenStore(account, TrustKey()).InstalledIds(account).ToArray();
         token.ThrowIfCancellationRequested();
         return result;
     }, token);
@@ -81,8 +87,8 @@ internal sealed class NativePackages(Account account)
         if (!PackageFormat.Id(product.Product)) throw new InvalidDataException("Invalid product ID.");
         var envelope = await account.PackageEnvelope(product.Product, token);
         if (envelope.account != accountId) throw new InvalidDataException("Package account does not match the active session.");
-        var store = await Task.Run(() => OpenStore(accountId), token);
-        var key = PackageFormat.Parse<PublicKey>(await File.ReadAllBytesAsync(KeyFile, token));
+        var key = await Task.Run(TrustKey, token);
+        var store = await Task.Run(() => OpenStore(accountId, key), token);
         var manifest = PackageFormat.Verify(envelope, product.Product, key);
         byte[]? contentKey = null;
         try
@@ -111,5 +117,36 @@ internal sealed class NativePackages(Account account)
         {
             if (contentKey != null) Array.Clear(contentKey, 0, contentKey.Length);
         }
+    }
+
+    public async Task<InstalledLaunch> PrepareWindowsLaunch(OwnedProduct product, string accountId,
+        CancellationToken token)
+    {
+        if (!PackageFormat.Id(product.Product)) throw new InvalidDataException("Invalid product ID.");
+        var envelope = await account.PackageEnvelope(product.Product, token);
+        if (envelope.account != accountId) throw new InvalidDataException("Package account does not match the active session.");
+        var key = await Task.Run(TrustKey, token);
+        var authorized = PackageFormat.Verify(envelope, product.Product, key);
+        if (authorized.runtime != "windows.exe/1") throw new InvalidDataException("Windows EXE package required.");
+        var store = await Task.Run(() => OpenStore(accountId, key), token);
+        return await Task.Run(() =>
+        {
+            IDisposable? lease = null;
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                lease = store.AcquireRuntimeLock(product.Product);
+                var installed = store.OpenForAccount(product.Product, accountId, out var payload);
+                if (installed.runtime != authorized.runtime) throw new InvalidDataException("Installed runtime differs from current authorization.");
+                token.ThrowIfCancellationRequested();
+                var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "SysOne", "ProjectOne", "StagingAccounts", PackageFormat.Digest(Encoding.UTF8.GetBytes(accountId)));
+                var result = new InstalledLaunch(Path.Combine(payload, installed.entry),
+                    Path.Combine(folder, "Saves", product.Product), product.Product, installed.version, accountId, lease);
+                lease = null;
+                return result;
+            }
+            finally { lease?.Dispose(); }
+        }, token);
     }
 }
