@@ -106,6 +106,12 @@ try {
     Invoke-SysOneButton 'Help Back'
     Start-Sleep -Milliseconds 450
     Assert-SysOneControlGone 'Help Back'
+    Open-SysOneTile 'Smart Hub'
+    [void](Wait-SysOneControl 'Windows system drive')
+    [void](Wait-SysOneControl 'Public catalog')
+    Invoke-SysOneButton 'Smart Hub Back'
+    Start-Sleep -Milliseconds 450
+    Assert-SysOneControlGone 'Smart Hub Back'
     Open-SysOneTile 'Library'
     [void](Wait-SysOneControl 'Owned products')
     $libraryBack = Wait-SysOneControl 'Library Back'

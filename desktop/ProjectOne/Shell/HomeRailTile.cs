@@ -17,7 +17,8 @@ internal sealed record HomeRailTile(string Key, string Title, string Glyph, stri
         {
             new HomeRailTile("system:store", "Store", "\uE719", "Discover games and applications."),
             new HomeRailTile("system:help", "Help", "\uE897", "Find offline guides and troubleshooting."),
-            new HomeRailTile("system:library", "Library", "\uE8F1", "Open your owned products and manage installations.")
+            new HomeRailTile("system:library", "Library", "\uE8F1", "Open your owned products and manage installations."),
+            new HomeRailTile("system:hub", "Smart Hub", "\uE80A", "Review device storage, public catalog and current launcher state.")
         };
         var products = Catalog.Filter(catalog, 2, query, 0, 0)
             .GroupBy(p => p.ProductId, StringComparer.Ordinal).Select(group => group.First())

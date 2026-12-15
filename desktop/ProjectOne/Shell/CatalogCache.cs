@@ -46,7 +46,7 @@ internal sealed class CatalogCache(string directory)
         }
     }
 
-    private static Product WithoutArtwork(Product p) => p with { CoverUrl = null, WallpaperUrl = null };
+    private static Product WithoutArtwork(Product p) => p with { CoverUrl = null, WallpaperUrl = null, Media = null };
 
     public async Task SaveAsync(Product[] products, CancellationToken token)
     {

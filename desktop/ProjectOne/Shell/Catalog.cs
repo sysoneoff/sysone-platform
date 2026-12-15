@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace SysOne.ProjectOne;
 
 internal sealed record Product(string ProductId, string Name, string Kind, string About, string Compatibility,
-    int Revision = 0, bool? Free = null, long? PriceUzs = null, string? CoverUrl = null, string? WallpaperUrl = null)
+    int Revision = 0, bool? Free = null, long? PriceUzs = null, string? CoverUrl = null, string? WallpaperUrl = null, ProductMedia? Media = null)
 {
     public string Access => Free switch
     {
@@ -19,6 +19,8 @@ internal sealed record Product(string ProductId, string Name, string Kind, strin
     };
     public override string ToString() => Name;
 }
+
+internal sealed record ProductMedia(string[] Screenshots, string[] Minimum, string[] Recommended, bool TrailerPublished);
 
 internal sealed class Catalog(HttpClient client)
 {
@@ -46,7 +48,9 @@ internal sealed class Catalog(HttpClient client)
     }
 
     // Same immutable, public GitHub media contract used by product-media.mjs.
-    internal static bool ValidArtwork(string? url)
+    internal static bool ValidArtwork(string? url) => ValidMediaUrl(url, false);
+
+    private static bool ValidMediaUrl(string? url, bool video)
     {
         if (url == null || url.Length > 512) return false;
         var match = System.Text.RegularExpressions.Regex.Match(url,
@@ -55,31 +59,57 @@ internal sealed class Catalog(HttpClient client)
         var path = match.Groups[2].Value;
         return path.Split('/').All(part => System.Text.RegularExpressions.Regex.IsMatch(part,
             @"\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}\z") && !part.EndsWith('.')) &&
-            System.Text.RegularExpressions.Regex.IsMatch(path, @"\.(png|jpe?g|webp)\z",
+            System.Text.RegularExpressions.Regex.IsMatch(path, video ? @"\.(mp4|webm)\z" : @"\.(png|jpe?g|webp)\z",
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     }
 
-    private static (string? Cover, string? Wallpaper) Artwork(JsonElement item)
+    private static (string? Cover, string? Wallpaper, ProductMedia? Media) Artwork(JsonElement item)
     {
-        static (string?, string?) Project(JsonElement media)
+        static (string?, string?, ProductMedia?) Project(JsonElement media)
         {
-            if (media.ValueKind != JsonValueKind.Object) return (null, null);
+            if (media.ValueKind != JsonValueKind.Object) return (null, null, null);
             string? Read(string key) => media.TryGetProperty(key, out var v) &&
                 v.ValueKind == JsonValueKind.String && ValidArtwork(v.GetString()) ? v.GetString() : null;
-            return (Read("cover") ?? Read("icon"), Read("wallpaper") ?? Read("banner"));
+            string[] Requirements(string key)
+            {
+                if (!media.TryGetProperty(key, out var group) || group.ValueKind != JsonValueKind.Object)
+                    return Array.Empty<string>();
+                var lines = new System.Collections.Generic.List<string>();
+                foreach (var field in new[] { "os", "cpu", "gpu", "ram", "disk", "notes" })
+                {
+                    if (!group.TryGetProperty(field, out var value)) continue;
+                    if (value.ValueKind != JsonValueKind.String || value.GetString() is not string raw ||
+                        raw.Length > 240 || raw.Any(char.IsControl)) return Array.Empty<string>();
+                    if (raw.Trim().Length > 0)
+                        lines.Add(field.ToUpperInvariant() + " · " + raw.Trim());
+                }
+                return lines.ToArray();
+            }
+            var screenshots = Array.Empty<string>();
+            if (media.TryGetProperty("screenshots", out var shots) && shots.ValueKind == JsonValueKind.Array &&
+                shots.GetArrayLength() <= 8)
+            {
+                var values = shots.EnumerateArray().Select(v => v.ValueKind == JsonValueKind.String ? v.GetString() : null).ToArray();
+                if (values.All(ValidArtwork) && values.Distinct(StringComparer.Ordinal).Count() == values.Length)
+                    screenshots = values.Select(v => v!).ToArray();
+            }
+            var trailer = media.TryGetProperty("trailer", out var clip) && clip.ValueKind == JsonValueKind.String &&
+                ValidMediaUrl(clip.GetString(), true);
+            return (Read("cover") ?? Read("icon"), Read("wallpaper") ?? Read("banner"),
+                new ProductMedia(screenshots, Requirements("minimum"), Requirements("recommended"), trailer));
         }
         try
         {
             if (item.TryGetProperty("media_json", out var json) && json.ValueKind == JsonValueKind.String)
             {
                 var value = json.GetString();
-                if (value == null || value.Length > 16384) return (null, null);
+                if (value == null || value.Length > 16384) return (null, null, null);
                 using var parsed = JsonDocument.Parse(value);
                 return Project(parsed.RootElement);
             }
-            return item.TryGetProperty("media", out var media) ? Project(media) : (null, null);
+            return item.TryGetProperty("media", out var media) ? Project(media) : (null, null, null);
         }
-        catch (JsonException) { return (null, null); }
+        catch (JsonException) { return (null, null, null); }
     }
 
     internal static Product[] Parse(byte[] data, CancellationToken token)
@@ -119,7 +149,7 @@ internal sealed class Catalog(HttpClient client)
             result.Add(new(id, name, kind, about, compatibility,
                 revision is > 0 and <= int.MaxValue ? (int)revision.Value : 0,
                 legacy is >= 0 ? legacy == 0 : null,
-                legacy > 0 && amount is > 0 and <= 1000000000 ? amount : null, art.Cover, art.Wallpaper));
+                legacy > 0 && amount is > 0 and <= 1000000000 ? amount : null, art.Cover, art.Wallpaper, art.Media));
         }
         return result.ToArray();
     }

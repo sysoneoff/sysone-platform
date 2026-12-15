@@ -10,7 +10,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace SysOne.ProjectOne;
 
-internal sealed class LibraryPanel(Account account, FrameworkElement root, CancellationToken token, SoundEngine sound)
+internal sealed class LibraryPanel(Account account, FrameworkElement root, CancellationToken token, SoundEngine sound, Func<Task<bool>> prepareSignOut)
 {
     private async Task<ContentDialogResult> Prompt(string title, FrameworkElement content,
         string primary = "", string secondary = "")
@@ -105,6 +105,11 @@ internal sealed class LibraryPanel(Account account, FrameworkElement root, Cance
                 if (result == ContentDialogResult.None) return;
                 if (result == ContentDialogResult.Secondary)
                 {
+                    if (!await prepareSignOut())
+                    {
+                        await Prompt("Switch account", Message("Close the active product or finish the library operation before signing out."));
+                        return;
+                    }
                     signingOut = true;
                     await account.SignOut(token);
                     return;

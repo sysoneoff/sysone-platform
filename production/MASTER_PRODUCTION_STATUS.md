@@ -1,6 +1,11 @@
 # SysOne production checkpoint · 2026-12-12 UTC
 
-## V3-01 · Unified Native Home (candidate; acceptance pending)
+## V3-02a · Smart Hub, Product media and account transition candidate
+
+- V3-01 corrective SHA 259bcd24b7058dd5a90d485b93ccb23c3688affc: exact CI run 49642665207 passed native (152893524499) and Windows (152893525226), including UI Automation, physical package/codec, runtime and installer. Owner visual acceptance deferred to combined staging QA.
+- V3-02a source changes implement read-only real Smart Hub snapshot, validated screenshot/requirements projection, and guarded sign-out. Original BootOverlay retained. See V3_IMPLEMENTATION_STATUS for remaining work. No production/server deployment.
+
+## V3-01 · Unified Native Home (CI passed; Owner acceptance pending)
 
 - Exact-SHA CI efbd7f253537b7d40b20311414f59c17db2160d3, run 49641978086: native WinUI build, package and UI Automation passed; Windows platform tests/typecheck passed, runtime fixture failed at NativeQueueFixture.cs:131 reopening downloads.lock. The scheduled-only fixture disposed its queue without awaiting retirement. Follow-up awaits Stop with a bounded timeout before reopening; exclusive lease and active-install drain checks are unchanged. Repeat both Windows jobs before advancing. Owner visual acceptance remains pending.
 

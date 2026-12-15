@@ -201,7 +201,6 @@ internal sealed class Home
         var library = new Button();
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(library, "Library");
         ToolTipService.SetToolTip(library, "Library");
-        var panel = new LibraryPanel(account, View, lifetime.Token, sound);
         var action = new Button();
         OwnedProduct? detailOwned = null;
         var detailInstalled = false;
@@ -210,9 +209,38 @@ internal sealed class Home
         string? pendingDetailAccountId = null;
         Action<string, string?>? navigateOwnedInstall = null;
         Action<OwnedProduct>? beginNative = null;
+        int accountEpoch = 0;
+        var panel = new LibraryPanel(account, View, lifetime.Token, sound, PrepareSignOut);
+        async Task<bool> PrepareSignOut()
+        {
+            if (HasRunningProduct || libraryMutationActive) return false;
+            libraryMutationActive = true;
+            accountEpoch++;
+            try
+            {
+                libraryLoad?.Cancel();
+                await downloadQueueOpening.WaitAsync(lifetime.Token);
+                try { RetireDownloadQueue(); await downloadQueueDrain; }
+                finally { downloadQueueOpening.Release(); }
+                pendingDetailInstall = pendingDetailAccountId = null;
+                detailOwned = null; detailInstalled = false; detailAccountId = null;
+                if (action.Tag is Product current)
+                {
+                    action.Content = current.Free == true ? "Get free" : "Open Library to redeem a code";
+                    action.Visibility = current.Free.HasValue && current.Revision > 0 && cachedAt == null && !unavailable
+                        ? Visibility.Visible : Visibility.Collapsed;
+                }
+                seenCompleted.Clear();
+                librarySurface.Guest();
+                return true;
+            }
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException)
+            { return false; }
+            finally { libraryMutationActive = false; }
+        }
         async System.Threading.Tasks.Task OpenLibrary(Product? claim = null)
         {
-            if (libraryOpen) return;
+            if (libraryOpen || libraryMutationActive) return;
             action.IsEnabled = false;
             libraryOpen = true;
             library.IsEnabled = settings.IsEnabled = false;
@@ -264,8 +292,8 @@ internal sealed class Home
                     XamlRoot = View.XamlRoot,
                     Title = "Choose profile",
                     Content = panelText,
-                    PrimaryButtonText = name is null ? "Sign in" : "Library",
-                    CloseButtonText = "Continue as guest"
+                    PrimaryButtonText = name is null ? "Sign in" : "Manage account",
+                    CloseButtonText = name is null ? "Continue as guest" : "Back"
                 };
                 if (await dialog.ShowAsync() == ContentDialogResult.Primary && !lifetime.IsCancellationRequested)
                     await OpenLibrary();
@@ -308,6 +336,8 @@ internal sealed class Home
         hub.Children.Add(title);
         hub.Children.Add(description);
         hub.Children.Add(action);
+        var productMedia = new ProductMediaPanel();
+        hub.Children.Add(productMedia);
         var page = new ScrollViewer { Content = hub, Visibility = Visibility.Collapsed,
             Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 13, 25, 41)) };
         detailPage = page;
@@ -334,6 +364,9 @@ internal sealed class Home
         FrameworkElement? helpSource = null;
         Windows.Foundation.Rect? helpOrigin = null;
         bool helpClosing = false;
+        string informationKey = "system:help";
+        Action hubLibrary = () => { };
+        Action hubSettings = () => { };
         FrameworkElement? RailSource(string key) =>
             (products.ItemsSource as HomeRailTile[])?.FirstOrDefault(t => t.Key == key) is { } tile
                 ? products.ContainerFromItem(tile) as FrameworkElement : null;
@@ -392,13 +425,23 @@ internal sealed class Home
             }, validSource ? storeSource : null);
         }
         storeSurface.BackButton.Click += (_, _) => CloseStore();
-        void OpenHelp()
+        void OpenHelp() => OpenInformation("system:help");
+        void OpenSmartHub() => OpenInformation("system:hub");
+        void OpenInformation(string key)
         {
             if (page.Visibility == Visibility.Visible || settingsSurface.Visibility == Visibility.Visible ||
                 storeSurface.Visibility == Visibility.Visible || librarySurface.Visibility == Visibility.Visible ||
                 (helpSurface.Visibility == Visibility.Visible && !helpClosing)) return;
             helpClosing = false;
-            helpSource = RailSource("system:help");
+            informationKey = key;
+            helpSource = RailSource(key);
+            if (key == "system:hub")
+            {
+                var catalogText = unavailable ? "Offline or unavailable" : cachedAt is DateTimeOffset saved
+                    ? $"Saved catalog · {saved.LocalDateTime:g}" : items == null ? "Loading" : $"{items.Length} published products";
+                helpSurface.ShowHub(catalogText, HasRunningProduct, nativePackages.TrustAvailable, preferences.Motion.ToString(), hubLibrary, hubSettings);
+            }
+            else helpSurface.ShowGuides();
             helpOrigin = Bounds(helpSource);
             sound.Play(Cue.Confirm);
             helpSurface.Visibility = Visibility.Visible;
@@ -413,18 +456,20 @@ internal sealed class Home
             helpClosing = true;
             sound.Play(Cue.Back);
             home.Visibility = Visibility.Visible;
-            var valid = helpOrigin != null && ReferenceEquals(helpSource, RailSource("system:help"));
+            var valid = helpOrigin != null && ReferenceEquals(helpSource, RailSource(informationKey));
             transition.Page(helpSurface, helpSurface.Body, home, View, valid ? helpOrigin : null, false, preferences.Motion, () =>
             {
                 helpClosing = false;
                 helpSurface.Visibility = Visibility.Collapsed;
-                if (after == null) FocusTile("system:help");
+                helpSurface.ClearHub();
+                if (after == null) FocusTile(informationKey);
                 after?.Invoke();
             }, valid ? helpSource : null);
         }
         helpSurface.BackButton.Click += (_, _) => CloseHelp();
         async System.Threading.Tasks.Task RefreshLibrarySurface()
         {
+            if (libraryOpen) return;
             libraryLoad?.Cancel();
             libraryLoad?.Dispose();
             libraryLoad = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
@@ -1162,7 +1207,7 @@ internal sealed class Home
         bool wasMaximized = false;
         Windows.Graphics.RectInt32? windowedRect = null;
         Action openControl = () => { };
-        var commandNames = new[] { "Home", "Store", "Help", "Library", "Settings", "Search", "Refresh", "Fullscreen", "Power" };
+        var commandNames = new[] { "Home", "Store", "Help", "Library", "Smart Hub", "Settings", "Search", "Refresh", "Fullscreen", "Power" };
         bool commandOpen = false;
         async System.Threading.Tasks.Task OpenCommands()
         {
@@ -1193,6 +1238,7 @@ internal sealed class Home
                 {
                     case "Home": NavigateHomeAction(() => products.Focus(FocusState.Keyboard)); break;
                     case "Help": NavigateHomeAction(OpenHelp); break;
+                    case "Smart Hub": NavigateHomeAction(OpenSmartHub); break;
                     case "Store": if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseOverlay(OpenStore));
                         else if (storeSurface.Visibility == Visibility.Visible) OpenStore();
                         else CloseOverlay(OpenStore); break;
@@ -1291,6 +1337,7 @@ internal sealed class Home
             transition.Page(page, hub, detailBackground, View, source, false, preferences.Motion, () =>
             {
                 page.Visibility = Visibility.Collapsed;
+                productMedia.Clear();
                 if (after != null) { after(); return; }
                 if (detailList.SelectedItem is object current)
                 {
@@ -1369,6 +1416,7 @@ internal sealed class Home
             detailBackground = background;
             detailList = sourceList;
             title.Text = current.Name;
+            productMedia.Show(current);
             action.Visibility = current.Free.HasValue && current.Revision > 0 && cachedAt == null && !unavailable
                 ? Visibility.Visible : Visibility.Collapsed;
             action.Tag = current;
@@ -1388,6 +1436,7 @@ internal sealed class Home
         }
         async System.Threading.Tasks.Task RefreshDetailOwnership(Product current)
         {
+            var epoch = accountEpoch;
             try
             {
                 var identity = await account.Me(lifetime.Token);
@@ -1397,7 +1446,7 @@ internal sealed class Home
                 if (owned == null) return;
                 var installed = (await nativePackages.Installed(identity.Profile.Id, lifetime.Token))
                     .Contains(current.ProductId, StringComparer.Ordinal);
-                if (lifetime.IsCancellationRequested || page.Visibility != Visibility.Visible ||
+                if (lifetime.IsCancellationRequested || epoch != accountEpoch || libraryOpen || page.Visibility != Visibility.Visible ||
                     !ReferenceEquals(action.Tag, current)) return;
                 detailOwned = owned;
                 detailInstalled = installed;
@@ -1417,6 +1466,7 @@ internal sealed class Home
             {
                 case "system:store": OpenStore(); break;
                 case "system:help": OpenHelp(); break;
+                case "system:hub": OpenSmartHub(); break;
                 case "system:library": if (!libraryOpen) OpenLibrarySurface(); break;
                 default: if (tile.Product is Product product) OpenProduct(product, products, home); break;
             }
@@ -1493,6 +1543,7 @@ internal sealed class Home
         CenterAction("Library", OpenLibrarySurface);
         CenterAction("Settings", EditSettings);
         CenterAction("Help", OpenHelp);
+        CenterAction("Smart Hub", OpenSmartHub);
         CenterAction("Power", () => _ = PowerMenu());
         CenterAction("Back", () => center.Focus(FocusState.Keyboard));
         centerBody.Children.Add(new ScrollViewer { Content = centerActions, HorizontalScrollMode = ScrollMode.Enabled,
@@ -1515,6 +1566,8 @@ internal sealed class Home
             transition.GlassRise(controlPanel, preferences.Motion);
             search.Focus(FocusState.Keyboard);
         }
+        hubLibrary = () => CloseHelp(OpenLibrarySurface);
+        hubSettings = () => CloseHelp(EditSettings);
         openControl = OpenControl;
         center.Click += (_, _) => openControl();
         foreach (var element in new FrameworkElement[] { header, hero, products, bottom })
@@ -1637,7 +1690,7 @@ internal sealed class Home
     {
         var width = View.ActualWidth;
         if (width <= 0) return;
-        var count = (products.ItemsSource as HomeRailTile[])?.Length ?? 3;
+        var count = (products.ItemsSource as HomeRailTile[])?.Length ?? 4;
         products.Width = Math.Min(Math.Max(1, width - 80), count * (railTileSize + 24) + 12);
         products.Height = railTileSize + 48;
     }

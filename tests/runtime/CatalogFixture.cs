@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Text.Json;
 using System.Threading;
@@ -50,18 +51,32 @@ internal static class CatalogFixture
         var mediaData = JsonSerializer.SerializeToUtf8Bytes(new
         {
             items = new[] { new { product = "media", name = "Media", kind = "GAME", about = "",
-                media_json = JsonSerializer.Serialize(new { cover = validArt, wallpaper = "https://example.test/private.png" }) } }
+                media_json = JsonSerializer.Serialize(new { cover = validArt, wallpaper = "https://example.test/private.png",
+                    screenshots = new[] { validArt }, minimum = new { ram = "8 GB" }, recommended = new { cpu = "bad\nvalue" },
+                    trailer = validArt.Replace("cover.png", "trailer.mp4") }) } }
         });
         var projected = Catalog.Parse(mediaData, default)[0];
-        if (projected.CoverUrl != validArt || projected.WallpaperUrl != null)
+        if (projected.CoverUrl != validArt || projected.WallpaperUrl != null ||
+            projected.Media?.Screenshots.Length != 1 || projected.Media.Minimum.Single() != "RAM · 8 GB" ||
+            projected.Media.Recommended.Length != 0 || !projected.Media.TrailerPublished)
             throw new Exception("Catalog artwork validation failed");
 
+        var badMedia = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            items = new[] { new { product = "media", name = "Media", kind = "GAME", about = "",
+                media = new { screenshots = new[] { validArt, "https://example.test/image.png" },
+                    minimum = new { gpu = new string('x', 241) }, trailer = validArt + "?token=private" } } }
+        });
+        var rejected = Catalog.Parse(badMedia, default)[0].Media;
+        if (rejected == null || rejected.Screenshots.Length != 0 || rejected.Minimum.Length != 0 || rejected.TrailerPublished)
+            throw new Exception("Invalid product media accepted");
+
         var rail = HomeRailTile.Build(items, "");
-        if (rail.Length != items.Length + 3 || rail[0].Key != "system:store" ||
+        if (rail.Length != items.Length + 4 || rail[0].Key != "system:store" ||
             rail[1].Key != "system:help" || rail[2].Key != "system:library" ||
-            rail[0].Product != null || rail[1].Product != null || rail[2].Product != null ||
-            HomeRailTile.Build(items, "App").Length != 4 ||
-            HomeRailTile.Build(Array.Empty<Product>(), "missing").Length != 3 ||
+            rail[3].Key != "system:hub" || rail.Take(4).Any(t => t.Product != null) ||
+            HomeRailTile.Build(items, "App").Length != 5 ||
+            HomeRailTile.Build(Array.Empty<Product>(), "missing").Length != 4 ||
             HomeRailTile.Build(items, "", 120)[0].Size != 120)
             throw new Exception("Unified Home rail contract failed");
         var root = Directory.CreateTempSubdirectory("sysone-catalog-");
@@ -69,7 +84,7 @@ internal static class CatalogFixture
         {
             var cache = new CatalogCache(root.FullName);
             await cache.SaveAsync(items, default);
-            await cache.SaveAsync(new[] { items[0] with { CoverUrl = validArt, WallpaperUrl = validArt }, items[1], items[2] }, default);
+            await cache.SaveAsync(new[] { items[0] with { CoverUrl = validArt, WallpaperUrl = validArt, Media = projected.Media }, items[1], items[2] }, default);
             var saved = await cache.ReadAsync(default);
             if (saved?.Items.Length != 3 || saved.Items[0] != items[0]) throw new Exception("Offline projection lost");
             var path = Directory.GetFiles(root.FullName)[0];
