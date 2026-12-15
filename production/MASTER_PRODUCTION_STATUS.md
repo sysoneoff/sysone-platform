@@ -1,6 +1,13 @@
 # SysOne production checkpoint · 2026-12-12 UTC
 
-## Native visual finishing · UI-01 (Owner review pending)
+## V3-01 · Unified Native Home (candidate; acceptance pending)
+
+- v3 handoff A03–A06, B01–B04, C01/C05, A10: replaces the rejected UI-01 split header and static shortcuts with one typed horizontal Home rail (Store, Help, Library, real GAME/SOFTWARE products). System routes are not catalog entitlements. Minimal brand/clock header, 176 DIP square cards (148/120 on short viewports), 16 DIP inter-container margin, centered bounded-width rail and bottom system dock. Existing media validation, account, package, SDK and runtime preserved.
+- Store category filter moves Games/Apps inside Store. Offline searchable Help guides, bottom-aligned native Control Center and F11 fullscreen toggle are real native controls. Existing system caption remains in windowed mode. Ctrl+1 Home, Ctrl+2 Library, Ctrl+3 Store; Ctrl+K retains command search.
+- New rail fixture and updated physical UI Automation must pass on the exact SHA. Owner screenshot/keyboard/DPI/animation and fullscreen restoration acceptance remain required. Still open: owned/pinned-only Home preference, profile switching, full custom caption, Smart Hub, complete context cards, social/media/notification integrations, actual support tickets, Library/Settings/Owner redesign, remaining SDK and signed release. No production or staging server change; no Router completion claims.
+- UI-01 CI run 49631678564 passed both jobs, but Owner rejected the visual layout. That is a design failure, not a CI failure. v3 supersedes its static tabs/shortcut arrangement.
+
+## Native visual finishing · UI-01 (superseded by v3)
 
 - Home uses the approved horizontal rail above product details, compact icon shortcuts, a dark Windows caption and product artwork projected from the shared public media contract. Store cards use the same artwork loader and a compact responsive header. Missing artwork uses the original brand fallback, not invented game imagery.
 - Artwork is HTTPS-only immutable GitHub raw media, validated against the existing browser URL contract, with bounded downloads, dimensions, two concurrent requests, cancellation and a 16 MiB in-memory compressed cache. The persisted public catalog excludes media URLs. Existing entitlement, signature and session paths are unchanged.

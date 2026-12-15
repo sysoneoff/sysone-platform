@@ -233,7 +233,7 @@ internal sealed class Transition : IDisposable
         visual.CenterPoint = new Vector3((float)surface.ActualWidth / 2, (float)surface.ActualHeight / 2, 0);
         var start = visual.Scale;
         var target = selected && mode != MotionMode.Off && settings.AnimationsEnabled
-            ? mode == MotionMode.Max ? 1.08f : mode == MotionMode.Balanced ? 1.05f : 1.03f : 1f;
+            ? mode == MotionMode.Max ? 1.136f : mode == MotionMode.Balanced ? 1.08f : 1.03f : 1f;
         visual.Scale = new Vector3(target, target, 1);
         if (mode == MotionMode.Off || !settings.AnimationsEnabled) return;
         var scale = visual.Compositor.CreateVector3KeyFrameAnimation();

@@ -35,26 +35,56 @@
                     </Grid>
                 </Border>
             </DataTemplate>
+            <Style x:Key="HomeRailContainer" TargetType="ListViewItem">
+                <Setter Property="Margin" Value="8,14,8,14"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListViewItem">
+                            <Border x:Name="Frame" CornerRadius="10" BorderThickness="2" BorderBrush="Transparent" Padding="2">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal"/>
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters><Setter Target="Frame.BorderBrush" Value="#80D9EBFF"/></VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters><Setter Target="Frame.BorderBrush" Value="#FFD9EBFF"/></VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Selected">
+                                            <VisualState.Setters><Setter Target="Frame.BorderBrush" Value="{ThemeResource SystemControlForegroundBaseHighBrush}"/></VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="PointerOverSelected">
+                                            <VisualState.Setters><Setter Target="Frame.BorderBrush" Value="{ThemeResource SystemControlForegroundBaseHighBrush}"/></VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="PressedSelected">
+                                            <VisualState.Setters><Setter Target="Frame.BorderBrush" Value="{ThemeResource SystemControlForegroundBaseHighBrush}"/></VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <DataTemplate x:Key="HomeProductTile">
-                <Border Width="148" Height="132" CornerRadius="12" Background="#17283C"
-                        BorderBrush="#456078" BorderThickness="1">
+                <Border Width="{Binding Size}" Height="{Binding Size}" CornerRadius="8" Background="#20384D" BorderBrush="#486278" BorderThickness="1">
                     <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="68"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        <Border CornerRadius="11,11,0,0" Background="#213C57">
+                        <Grid.RowDefinitions><RowDefinition Height="3*"/><RowDefinition Height="2*"/></Grid.RowDefinitions>
+                        <Border CornerRadius="7,7,0,0" Background="#25465F">
                             <Grid>
-                                <Image Source="ms-appx:///brand.png" Width="42" Height="42" Opacity="0.65"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                <Image Width="146" Stretch="UniformToFill" local:NativeArtwork.Url="{Binding CoverUrl}"/>
+                                <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="46"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Image Width="{Binding ImageWidth}" Stretch="UniformToFill" local:NativeArtwork.Url="{Binding CoverUrl}"/>
                             </Grid>
                         </Border>
-                        <StackPanel Grid.Row="1" Padding="10,6" Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"
-                                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Text="{Binding Compatibility}" FontSize="11"
-                                       TextTrimming="CharacterEllipsis" Opacity="0.85"/>
+                        <StackPanel Grid.Row="1" Padding="8,3" Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"
+                                       MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Subtitle}" FontSize="11" Opacity="0.8" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </Grid>
                 </Border>

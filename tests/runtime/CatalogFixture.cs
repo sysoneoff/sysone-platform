@@ -56,6 +56,14 @@ internal static class CatalogFixture
         if (projected.CoverUrl != validArt || projected.WallpaperUrl != null)
             throw new Exception("Catalog artwork validation failed");
 
+        var rail = HomeRailTile.Build(items, "");
+        if (rail.Length != items.Length + 3 || rail[0].Key != "system:store" ||
+            rail[1].Key != "system:help" || rail[2].Key != "system:library" ||
+            rail[0].Product != null || rail[1].Product != null || rail[2].Product != null ||
+            HomeRailTile.Build(items, "App").Length != 4 ||
+            HomeRailTile.Build(Array.Empty<Product>(), "missing").Length != 3 ||
+            HomeRailTile.Build(items, "", 120)[0].Size != 120)
+            throw new Exception("Unified Home rail contract failed");
         var root = Directory.CreateTempSubdirectory("sysone-catalog-");
         try
         {

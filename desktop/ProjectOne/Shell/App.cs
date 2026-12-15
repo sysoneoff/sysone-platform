@@ -109,7 +109,6 @@ internal sealed class Home
     private bool libraryMutationActive;
     private readonly Button settings = new() { IsEnabled = false };
     private Border? headerSurface;
-    private StackPanel? heroSurface;
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource? libraryLoad;
     private NativeDownloadQueue? downloadQueue;
@@ -120,8 +119,6 @@ internal sealed class Home
     private System.Threading.Tasks.Task? runtimeStartTask;
     private readonly DispatcherTimer runtimeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool runtimeExitPending;
-    private readonly Button gamingTab = new() { Content = "Gaming", MinWidth = 92 };
-    private readonly Button programmingTab = new() { Content = "Programming", MinWidth = 130 };
     private int sectionIndex;
     private readonly Button reload = new() { Content = new SymbolIcon(Symbol.Refresh), Width = 36, Height = 36, Padding = new Thickness(0),
         VerticalAlignment = VerticalAlignment.Center };
@@ -135,7 +132,7 @@ internal sealed class Home
     private readonly TextBlock title = new() { FontSize = 28, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock description = new() { TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel hub = new() { Spacing = 20, Padding = new Thickness(32) };
-    private readonly Grid home = new() { Padding = new Thickness(32, 18, 32, 20), RowSpacing = 14 };
+    private readonly Grid home = new() { Padding = new Thickness(40, 20, 40, 16), RowSpacing = 12 };
     private readonly Image wallpaper = new() { Stretch = Stretch.UniformToFill, IsHitTestVisible = false };
     private readonly Border wallpaperShade = new() { IsHitTestVisible = false };
     private readonly Button productDetails = new() { Content = "Product details  →", MinHeight = 40,
@@ -153,7 +150,13 @@ internal sealed class Home
     private Product[]? items;
     private ListViewItem? highlightedTile;
     private Windows.Foundation.Rect? detailOrigin;
-    private readonly System.Collections.Generic.Dictionary<string, string> selection = new();
+    private bool homeCatalogReady;
+    private double railTileSize = 176;
+    private Action? leaveFullscreen;
+    private readonly HelpSurface helpSurface = new();
+    private readonly Grid controlOverlay = new() { Visibility = Visibility.Collapsed,
+        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(110, 0, 0, 0)) };
+    private Border? controlPanel;
     public Grid View { get; } = new() { RequestedTheme = ElementTheme.Dark,
         Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 8, 14, 24)) };
 
@@ -165,7 +168,7 @@ internal sealed class Home
             () => preferences.RetainedChunkCacheMiB);
         nativeRuntime = new NativeRuntime(nativePackages, account);
         this.windowProvider = windowProvider;
-        minimizeWindow = minimize;
+        minimizeWindow = () => { leaveFullscreen?.Invoke(); minimize(); };
         restoreWindow = restore;
         boot.Completed += () =>
         {
@@ -181,12 +184,8 @@ internal sealed class Home
             Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///brand.png")),
             Width = 36, Height = 36
         });
-        navigation.Children.Add(gamingTab);
-        navigation.Children.Add(programmingTab);
-        gamingTab.Click += (_, _) => ChooseSection(0);
-        programmingTab.Click += (_, _) => ChooseSection(1);
-        UpdateTabs();
-        controls.Children.Add(search);
+        navigation.Children.Add(new TextBlock { Text = "SYSONE", FontSize = 20,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         controls.Children.Add(clock);
         void UpdateClock() => clock.Text = DateTimeOffset.Now.ToString("HH:mm");
         UpdateClock();
@@ -197,7 +196,6 @@ internal sealed class Home
             await StartScheduledUpdates();
         };
         clockTimer.Start();
-        controls.Children.Add(reload);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(reload, "Refresh");
         ToolTipService.SetToolTip(reload, "Refresh catalog");
         var library = new Button();
@@ -278,68 +276,27 @@ internal sealed class Home
             }
             finally { if (!lifetime.IsCancellationRequested) profile.IsEnabled = true; }
         };
-        controls.Children.Add(profile);
-        var storeButton = new Button();
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(storeButton, "Open Store");
-        ToolTipService.SetToolTip(storeButton, "Store");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(settings, "Settings");
         ToolTipService.SetToolTip(settings, "Settings");
         var center = new Button { Content = new SymbolIcon(Symbol.More), Width = 36, Height = 36, Padding = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(center, "Control Center");
         ToolTipService.SetToolTip(center, "Control Center");
-        center.Click += async (_, _) =>
+        var power = new Button();
+        async Task PowerMenu()
         {
-            center.IsEnabled = false;
-            try
+            var confirm = new ContentDialog
             {
-                using var process = Process.GetCurrentProcess();
-                process.Refresh();
-                var privateMiB = process.PrivateMemorySize64 / 1048576;
-                var message = new TextBlock
-                {
-                    Text = "Catalog " + (unavailable ? "offline" : "online") + " · Motion " + preferences.Motion +
-                        (transition.Effective(preferences.Motion) != preferences.Motion ? " (adaptive Balanced)" : "") +
-                        " · " + (preferences.RememberCatalog ? "Public cache enabled" : "Public cache disabled") +
-                        (bootDuration is TimeSpan bootElapsed ? $" · Shell-to-boot {bootElapsed.TotalMilliseconds:N0} ms" : "") +
-                        $" · Shell private memory {privateMiB:N0} MiB" +
-                        (lastCatalogRequest is TimeSpan elapsed ? $" · Last catalog request {elapsed.TotalMilliseconds:N0} ms" : "") +
-                        transition.CadenceSummary,
-                    TextWrapping = TextWrapping.Wrap
-                };
-                var dialog = new ContentDialog
-                {
-                    XamlRoot = View.XamlRoot, Title = "Control Center", Content = message,
-                    PrimaryButtonText = "Settings", SecondaryButtonText = "Power", CloseButtonText = "Back"
-                };
-                var tint = Windows.UI.Color.FromArgb(255, 20, 33, 50);
-                var highContrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
-                dialog.Background = highContrast
-                    ? new SolidColorBrush(new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Background))
-                    : transition.Effective(preferences.Motion) == MotionMode.Max
-                        ? new AcrylicBrush { TintColor = tint, TintOpacity = 0.76, FallbackColor = tint }
-                        : new SolidColorBrush(tint);
-                dialog.Opened += (_, _) => transition.GlassRise(message, preferences.Motion);
-                var result = await dialog.ShowAsync();
-                if (lifetime.IsCancellationRequested) return;
-                if (result == ContentDialogResult.Primary) EditSettings();
-                if (result == ContentDialogResult.Secondary)
-                {
-                    var confirm = new ContentDialog
-                    {
-                        XamlRoot = View.XamlRoot, Title = "Exit SysOne?",
-                        Content = new TextBlock { Text = "The application will close. Windows will continue running." },
-                        PrimaryButtonText = "Exit application", SecondaryButtonText = "Minimize", CloseButtonText = "Cancel"
-                    };
-                    var powerAction = await confirm.ShowAsync();
-                    if (lifetime.IsCancellationRequested) return;
-                    if (powerAction == ContentDialogResult.Primary && (!HasRunningProduct || await ConfirmProductExit())) exit();
-                    if (powerAction == ContentDialogResult.Secondary) minimize();
-                }
-            }
-            finally { if (!lifetime.IsCancellationRequested) center.IsEnabled = true; }
-        };
-        controls.Children.Add(center);
+                XamlRoot = View.XamlRoot, Title = "Exit SysOne?",
+                Content = new TextBlock { Text = "The application will close. Windows will continue running.", TextWrapping = TextWrapping.Wrap },
+                PrimaryButtonText = "Exit application", SecondaryButtonText = "Minimize", CloseButtonText = "Cancel"
+            };
+            var choice = await confirm.ShowAsync();
+            if (lifetime.IsCancellationRequested) return;
+            if (choice == ContentDialogResult.Primary && (!HasRunningProduct || await ConfirmProductExit())) exit();
+            if (choice == ContentDialogResult.Secondary) minimizeWindow();
+        }
+        power.Click += async (_, _) => await PowerMenu();
         settings.Click += (_, _) => EditSettings();
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Search this section");
         search.TextChanged += (_, _) => ShowSection();
@@ -356,7 +313,7 @@ internal sealed class Home
         detailPage = page;
         // Artwork is part of Home so it disappears with the original transition source.
         // Negative margin covers the Home padding, not the system caption.
-        wallpaper.Margin = wallpaperShade.Margin = new Thickness(-32, -18, -32, -20);
+        wallpaper.Margin = wallpaperShade.Margin = new Thickness(-40, -20, -40, -16);
         home.Children.Add(wallpaper);
         home.Children.Add(wallpaperShade);
         View.Children.Add(home);
@@ -364,33 +321,56 @@ internal sealed class Home
         View.Children.Add(settingsSurface);
         View.Children.Add(librarySurface);
         View.Children.Add(page);
+        View.Children.Add(helpSurface);
+        View.Children.Add(controlOverlay);
         View.Children.Add(boot);
         FrameworkElement detailBackground = home;
         ListView detailList = products;
         FrameworkElement? detailSource = null;
         bool storeClosing = false;
+        FrameworkElement? storeSource = null;
         Windows.Foundation.Rect? storeOrigin = null;
+        FrameworkElement? librarySource = null;
+        FrameworkElement? helpSource = null;
+        Windows.Foundation.Rect? helpOrigin = null;
+        bool helpClosing = false;
+        FrameworkElement? RailSource(string key) =>
+            (products.ItemsSource as HomeRailTile[])?.FirstOrDefault(t => t.Key == key) is { } tile
+                ? products.ContainerFromItem(tile) as FrameworkElement : null;
+        void FocusTile(string key)
+        {
+            if ((products.ItemsSource as HomeRailTile[])?.FirstOrDefault(t => t.Key == key) is not { } tile) return;
+            products.SelectedItem = tile;
+            products.ScrollIntoView(tile);
+            products.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (lifetime.IsCancellationRequested || home.Visibility != Visibility.Visible) return;
+                if (products.ContainerFromItem(tile) is ListViewItem container) container.Focus(FocusState.Keyboard);
+                else products.Focus(FocusState.Keyboard);
+            });
+        }
         bool libraryClosing = false;
         Windows.Foundation.Rect? libraryOrigin = null;
-        Windows.Foundation.Rect? Bounds(FrameworkElement source) => source.ActualWidth > 0 && source.ActualHeight > 0
+        Windows.Foundation.Rect? Bounds(FrameworkElement? source) => source != null && source.ActualWidth > 0 && source.ActualHeight > 0
             ? source.TransformToVisual(View).TransformBounds(new Windows.Foundation.Rect(0, 0, source.ActualWidth, source.ActualHeight))
             : null;
         void OpenStore()
         {
             if (page.Visibility == Visibility.Visible || settingsSurface.Visibility == Visibility.Visible ||
-                librarySurface.Visibility == Visibility.Visible ||
+                librarySurface.Visibility == Visibility.Visible || helpSurface.Visibility == Visibility.Visible ||
                 (storeSurface.Visibility == Visibility.Visible && !storeClosing)) return;
             storeClosing = false;
             sound.Play(Cue.Confirm);
             if (storeSurface.Visibility != Visibility.Visible)
             {
-                storeOrigin = Bounds(storeButton);
+                storeSource = RailSource("system:store");
+                storeOrigin = Bounds(storeSource);
                 storeSurface.Show(items, unavailable, cachedAt != null);
             }
             storeSurface.Visibility = Visibility.Visible;
             sound.SetSection(2);
             transition.Page(storeSurface, storeSurface.Body, home, View, storeOrigin, true, preferences.Motion,
-                () => home.Visibility = Visibility.Collapsed, storeButton);
+                () => home.Visibility = Visibility.Collapsed, storeSource);
             storeSurface.BackButton.Focus(FocusState.Keyboard);
         }
         void CloseStore(Action? after = null)
@@ -400,18 +380,49 @@ internal sealed class Home
             storeClosing = true;
             sound.Play(Cue.Back);
             home.Visibility = Visibility.Visible;
-            transition.Page(storeSurface, storeSurface.Body, home, View, storeOrigin, false, preferences.Motion, () =>
+            var validSource = storeOrigin != null && ReferenceEquals(storeSource, RailSource("system:store"));
+            transition.Page(storeSurface, storeSurface.Body, home, View, validSource ? storeOrigin : null, false, preferences.Motion, () =>
             {
                 storeClosing = false;
                 storeSurface.Visibility = Visibility.Collapsed;
                 storeOrigin = null;
-                if (after == null) storeButton.Focus(FocusState.Keyboard);
+                if (after == null) FocusTile("system:store");
                 after?.Invoke();
                 sound.SetSection(sectionIndex);
-            }, storeOrigin is null ? null : storeButton);
+            }, validSource ? storeSource : null);
         }
-        storeButton.Click += (_, _) => OpenStore();
         storeSurface.BackButton.Click += (_, _) => CloseStore();
+        void OpenHelp()
+        {
+            if (page.Visibility == Visibility.Visible || settingsSurface.Visibility == Visibility.Visible ||
+                storeSurface.Visibility == Visibility.Visible || librarySurface.Visibility == Visibility.Visible ||
+                (helpSurface.Visibility == Visibility.Visible && !helpClosing)) return;
+            helpClosing = false;
+            helpSource = RailSource("system:help");
+            helpOrigin = Bounds(helpSource);
+            sound.Play(Cue.Confirm);
+            helpSurface.Visibility = Visibility.Visible;
+            transition.Page(helpSurface, helpSurface.Body, home, View, helpOrigin, true, preferences.Motion,
+                () => home.Visibility = Visibility.Collapsed, helpSource);
+            helpSurface.BackButton.Focus(FocusState.Keyboard);
+        }
+        void CloseHelp(Action? after = null)
+        {
+            if (helpSurface.Visibility != Visibility.Visible) { after?.Invoke(); return; }
+            if (helpClosing) return;
+            helpClosing = true;
+            sound.Play(Cue.Back);
+            home.Visibility = Visibility.Visible;
+            var valid = helpOrigin != null && ReferenceEquals(helpSource, RailSource("system:help"));
+            transition.Page(helpSurface, helpSurface.Body, home, View, valid ? helpOrigin : null, false, preferences.Motion, () =>
+            {
+                helpClosing = false;
+                helpSurface.Visibility = Visibility.Collapsed;
+                if (after == null) FocusTile("system:help");
+                after?.Invoke();
+            }, valid ? helpSource : null);
+        }
+        helpSurface.BackButton.Click += (_, _) => CloseHelp();
         async System.Threading.Tasks.Task RefreshLibrarySurface()
         {
             libraryLoad?.Cancel();
@@ -533,17 +544,20 @@ internal sealed class Home
         void OpenLibrarySurface()
         {
             if (page.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible ||
-                settingsSurface.Visibility == Visibility.Visible ||
+                settingsSurface.Visibility == Visibility.Visible || helpSurface.Visibility == Visibility.Visible ||
                 (librarySurface.Visibility == Visibility.Visible && !libraryClosing)) return;
             var reversing = libraryClosing;
             libraryClosing = false;
             sound.Play(Cue.Confirm);
             if (librarySurface.Visibility != Visibility.Visible)
-                libraryOrigin = Bounds(library);
+            {
+                librarySource = RailSource("system:library");
+                libraryOrigin = Bounds(librarySource);
+            }
             if (librarySurface.Visibility != Visibility.Visible || reversing) _ = RefreshLibrarySurface();
             librarySurface.Visibility = Visibility.Visible;
             transition.Page(librarySurface, librarySurface.Body, home, View, libraryOrigin, true, preferences.Motion,
-                () => home.Visibility = Visibility.Collapsed, library);
+                () => home.Visibility = Visibility.Collapsed, librarySource);
             librarySurface.BackButton.Focus(FocusState.Keyboard);
         }
         void CloseLibrarySurface(Action? after = null)
@@ -554,14 +568,15 @@ internal sealed class Home
             libraryLoad?.Cancel();
             sound.Play(Cue.Back);
             home.Visibility = Visibility.Visible;
-            transition.Page(librarySurface, librarySurface.Body, home, View, libraryOrigin, false, preferences.Motion, () =>
+            var validSource = libraryOrigin != null && ReferenceEquals(librarySource, RailSource("system:library"));
+            transition.Page(librarySurface, librarySurface.Body, home, View, validSource ? libraryOrigin : null, false, preferences.Motion, () =>
             {
                 libraryClosing = false;
                 librarySurface.Visibility = Visibility.Collapsed;
                 libraryOrigin = null;
-                if (after == null) library.Focus(FocusState.Keyboard);
+                if (after == null) FocusTile("system:library");
                 after?.Invoke();
-            }, libraryOrigin is null ? null : library);
+            }, validSource ? librarySource : null);
         }
         library.Click += (_, _) => OpenLibrarySurface();
         librarySurface.BackButton.Click += (_, _) => CloseLibrarySurface();
@@ -1002,7 +1017,7 @@ internal sealed class Home
         {
             if (!preferencesLoaded) { status.Text = "Settings are loading. Try again shortly."; return; }
             if (detailPage?.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible ||
-                librarySurface.Visibility == Visibility.Visible ||
+                librarySurface.Visibility == Visibility.Visible || helpSurface.Visibility == Visibility.Visible ||
                 (settingsSurface.Visibility == Visibility.Visible && !settingsClosing)) return;
             settingsClosing = false;
             sound.Play(Cue.Confirm);
@@ -1107,8 +1122,7 @@ internal sealed class Home
                     {
                         cachedAt = null;
                         items = null;
-                        products.ItemsSource = null;
-                        details.Text = "";
+                        ShowSection();
                     }
                     status.Text = "Settings saved.";
                     CloseSettings();
@@ -1130,13 +1144,25 @@ internal sealed class Home
                     reload.IsEnabled = settings.IsEnabled = settingsSurface.SaveButton.IsEnabled = true;
             }
         }
-        void CloseOverlay(Action? after = null) => CloseSettings(() => CloseStore(() => CloseLibrarySurface(after)));
+        void CloseControl(bool restoreFocus = false)
+        {
+            if (controlOverlay.Visibility != Visibility.Visible) return;
+            controlOverlay.Visibility = Visibility.Collapsed;
+            if (restoreFocus && home.Visibility == Visibility.Visible) center.Focus(FocusState.Keyboard);
+        }
+        void CloseOverlay(Action? after = null)
+        {
+            CloseControl();
+            CloseHelp(() => CloseSettings(() => CloseStore(() => CloseLibrarySurface(after))));
+        }
         var commands = new Button { Content = new SymbolIcon(Symbol.Keyboard), Width = 36, Height = 36, Padding = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(commands, "Commands");
         ToolTipService.SetToolTip(commands, "Ctrl+K");
-        controls.Children.Add(commands);
-        var commandNames = new[] { "Gaming", "Programming", "Store", "Library", "Settings", "Search", "Refresh" };
+        bool wasMaximized = false;
+        Windows.Graphics.RectInt32? windowedRect = null;
+        Action openControl = () => { };
+        var commandNames = new[] { "Home", "Store", "Help", "Library", "Settings", "Search", "Refresh", "Fullscreen", "Power" };
         bool commandOpen = false;
         async System.Threading.Tasks.Task OpenCommands()
         {
@@ -1165,19 +1191,47 @@ internal sealed class Home
                 sound.Play(Cue.Confirm);
                 switch (selected)
                 {
-                    case "Gaming": NavigateHome(0); break;
-                    case "Programming": NavigateHome(1); break;
+                    case "Home": NavigateHomeAction(() => products.Focus(FocusState.Keyboard)); break;
+                    case "Help": NavigateHomeAction(OpenHelp); break;
                     case "Store": if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseOverlay(OpenStore));
                         else if (storeSurface.Visibility == Visibility.Visible) OpenStore();
                         else CloseOverlay(OpenStore); break;
                     case "Library": NavigateHomeAction(OpenLibrarySurface); break;
                     case "Settings": NavigateHomeAction(EditSettings); break;
-                    case "Search": NavigateHomeAction(() => search.Focus(FocusState.Keyboard)); break;
+                    case "Search": NavigateHomeAction(openControl); break;
                     case "Refresh": NavigateHomeAction(Refresh); break;
+                    case "Fullscreen": ToggleFullscreen(); break;
+                    case "Power": await PowerMenu(); break;
                 }
             }
             finally { commandOpen = false; }
         }
+        void ToggleFullscreen()
+        {
+            var app = windowProvider()?.AppWindow;
+            if (app == null) return;
+            if (app.Presenter.Kind == Microsoft.UI.Windowing.AppWindowPresenterKind.FullScreen)
+            {
+                app.SetPresenter(Microsoft.UI.Windowing.AppWindowPresenterKind.Overlapped);
+                if (windowedRect is { } rect) app.MoveAndResize(rect);
+                if (wasMaximized && app.Presenter is Microsoft.UI.Windowing.OverlappedPresenter overlapped) overlapped.Maximize();
+            }
+            else
+            {
+                wasMaximized = app.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter &&
+                    presenter.State == Microsoft.UI.Windowing.OverlappedPresenterState.Maximized;
+                windowedRect = new Windows.Graphics.RectInt32(app.Position.X, app.Position.Y, app.Size.Width, app.Size.Height);
+                app.SetPresenter(Microsoft.UI.Windowing.AppWindowPresenterKind.FullScreen);
+            }
+        }
+        leaveFullscreen = () =>
+        {
+            if (windowProvider()?.AppWindow.Presenter.Kind == Microsoft.UI.Windowing.AppWindowPresenterKind.FullScreen)
+                ToggleFullscreen();
+        };
+        var fullKey = new KeyboardAccelerator { Key = Windows.System.VirtualKey.F11 };
+        fullKey.Invoked += (_, e) => { e.Handled = true; ToggleFullscreen(); };
+        View.KeyboardAccelerators.Add(fullKey);
         commands.Click += async (_, _) => await OpenCommands();
         var commandKey = new KeyboardAccelerator { Key = Windows.System.VirtualKey.K,
             Modifiers = Windows.System.VirtualKeyModifiers.Control };
@@ -1202,7 +1256,8 @@ internal sealed class Home
                     else if (storeSurface.Visibility == Visibility.Visible) OpenStore();
                     else CloseOverlay(OpenStore);
                 }
-                else NavigateHome(destination);
+                else if (destination == 1) NavigateHomeAction(OpenLibrarySurface);
+                else NavigateHomeAction(() => products.Focus(FocusState.Keyboard));
             };
             View.KeyboardAccelerators.Add(shortcut);
         }
@@ -1214,17 +1269,9 @@ internal sealed class Home
             storeOrigin = null;
             settingsOrigin = null;
             libraryOrigin = null;
+            helpOrigin = null;
+            ApplyHomeLayout();
         };
-        void NavigateHome(int destination)
-        {
-            void Show()
-            {
-                ChooseSection(destination);
-                products.Focus(FocusState.Keyboard);
-            }
-            if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseOverlay(Show));
-            else CloseOverlay(Show);
-        }
         void NavigateHomeAction(Action action)
         {
             if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseOverlay(action));
@@ -1236,15 +1283,16 @@ internal sealed class Home
             sound.Play(Cue.Back);
             detailBackground.Visibility = Visibility.Visible;
             var source = action.Tag is Product shown &&
-                detailList.ItemsSource is Product[] displayed &&
-                displayed.Any(p => p.ProductId == shown.ProductId && p.Revision == shown.Revision) &&
+                CurrentDetailProduct(detailList.SelectedItem) is Product selected &&
+                selected.ProductId == shown.ProductId && selected.Revision == shown.Revision &&
+                ReferenceEquals(detailSource, detailList.ContainerFromItem(detailList.SelectedItem)) &&
                 items?.Any(p => p.ProductId == shown.ProductId && p.Revision == shown.Revision) == true
                     ? detailOrigin : null;
             transition.Page(page, hub, detailBackground, View, source, false, preferences.Motion, () =>
             {
                 page.Visibility = Visibility.Collapsed;
                 if (after != null) { after(); return; }
-                if (detailList.SelectedItem is Product current)
+                if (detailList.SelectedItem is object current)
                 {
                     detailList.ScrollIntoView(current);
                     detailList.DispatcherQueue.TryEnqueue(() =>
@@ -1254,7 +1302,7 @@ internal sealed class Home
                         else detailList.Focus(FocusState.Keyboard);
                     });
                 }
-                else search.Focus(FocusState.Keyboard);
+                else detailList.Focus(FocusState.Keyboard);
             }, source is null ? null : detailSource);
         }
         navigateOwnedInstall = (productId, accountId) => ReturnHome(() =>
@@ -1267,8 +1315,7 @@ internal sealed class Home
         homeButton.Click += (_, _) =>
         {
             search.Text = "";
-            ChooseSection(0);
-            ReturnHome(() => CloseStore(() => products.Focus(FocusState.Keyboard)));
+            ReturnHome(() => CloseOverlay(() => products.Focus(FocusState.Keyboard)));
         };
         var keyboardBack = new KeyboardAccelerator
         {
@@ -1277,10 +1324,13 @@ internal sealed class Home
         };
         keyboardBack.Invoked += (_, e) =>
         {
-            if (page.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible ||
+            if (controlOverlay.Visibility == Visibility.Visible || helpSurface.Visibility == Visibility.Visible ||
+                page.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible ||
                 settingsSurface.Visibility == Visibility.Visible || librarySurface.Visibility == Visibility.Visible)
             {
-                if (page.Visibility == Visibility.Visible) ReturnHome();
+                if (controlOverlay.Visibility == Visibility.Visible) CloseControl(true);
+                else if (helpSurface.Visibility == Visibility.Visible) CloseHelp();
+                else if (page.Visibility == Visibility.Visible) ReturnHome();
                 else if (settingsSurface.Visibility == Visibility.Visible) CloseSettings();
                 else if (librarySurface.Visibility == Visibility.Visible) CloseLibrarySurface();
                 else CloseStore();
@@ -1291,10 +1341,13 @@ internal sealed class Home
         View.KeyDown += (_, e) =>
         {
             if (e.Key != Windows.System.VirtualKey.Escape &&
-                !((page.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible ||
+                !((controlOverlay.Visibility == Visibility.Visible || helpSurface.Visibility == Visibility.Visible ||
+                    page.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible ||
                     settingsSurface.Visibility == Visibility.Visible || librarySurface.Visibility == Visibility.Visible) &&
                     e.Key == Windows.System.VirtualKey.Back)) return;
-            if (page.Visibility == Visibility.Visible) ReturnHome();
+            if (controlOverlay.Visibility == Visibility.Visible) CloseControl(true);
+            else if (helpSurface.Visibility == Visibility.Visible) CloseHelp();
+            else if (page.Visibility == Visibility.Visible) ReturnHome();
             else if (settingsSurface.Visibility == Visibility.Visible) CloseSettings();
             else if (librarySurface.Visibility == Visibility.Visible) CloseLibrarySurface();
             else if (storeSurface.Visibility == Visibility.Visible) CloseStore();
@@ -1302,12 +1355,17 @@ internal sealed class Home
             else return;
             e.Handled = true;
         };
+        static Product? CurrentDetailProduct(object? item) => item is HomeRailTile tile ? tile.Product : item as Product;
         void OpenProduct(Product current, ListView sourceList, FrameworkElement background)
         {
             if (libraryOpen || page.Visibility == Visibility.Visible) return;
             if (transition.IsRunning) transition.Finish();
             sound.Play(Cue.Confirm);
-            sourceList.SelectedItem = current;
+            var sourceItem = sourceList == products
+                ? (object?)((products.ItemsSource as HomeRailTile[])?.FirstOrDefault(t => t.Product?.ProductId == current.ProductId))
+                : current;
+            if (sourceItem == null) return;
+            sourceList.SelectedItem = sourceItem;
             detailBackground = background;
             detailList = sourceList;
             title.Text = current.Name;
@@ -1319,7 +1377,7 @@ internal sealed class Home
             detailAccountId = null;
             action.Content = current.Free == true ? "Get free" : "Open Library to redeem a code";
             description.Text = current.Compatibility + " · " + current.Access + Environment.NewLine + Environment.NewLine + current.About;
-            detailSource = sourceList.ContainerFromItem(current) as FrameworkElement;
+            detailSource = sourceList.ContainerFromItem(sourceItem) as FrameworkElement;
             detailOrigin = detailSource is null ? null : Bounds(detailSource);
             page.Visibility = Visibility.Visible;
             page.ChangeView(null, 0, null, true);
@@ -1352,8 +1410,19 @@ internal sealed class Home
                 System.IO.IOException or UnauthorizedAccessException or System.Runtime.Serialization.SerializationException)
             { /* Keep the public catalog action; launch still rechecks entitlement. */ }
         }
+        void OpenTile(HomeRailTile tile)
+        {
+            products.SelectedItem = tile;
+            switch (tile.Key)
+            {
+                case "system:store": OpenStore(); break;
+                case "system:help": OpenHelp(); break;
+                case "system:library": if (!libraryOpen) OpenLibrarySurface(); break;
+                default: if (tile.Product is Product product) OpenProduct(product, products, home); break;
+            }
+        }
         products.IsItemClickEnabled = true;
-        products.ItemClick += (_, e) => { if (e.ClickedItem is Product current) OpenProduct(current, products, home); };
+        products.ItemClick += (_, e) => { if (e.ClickedItem is HomeRailTile tile) OpenTile(tile); };
         storeSurface.ProductOpened += current => OpenProduct(current, storeSurface.Products, storeSurface);
         var headerContent = new Grid { ColumnSpacing = 12 };
         headerContent.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -1362,48 +1431,93 @@ internal sealed class Home
         headerContent.Children.Add(navigation);
         Grid.SetColumn(controls, 2);
         headerContent.Children.Add(controls);
-        var headerScroll = new ScrollViewer { Content = headerContent, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Enabled,
-            VerticalScrollMode = ScrollMode.Disabled };
-        headerScroll.SizeChanged += (_, e) => headerContent.MinWidth = e.NewSize.Width;
-        var header = new Border { Child = headerScroll, Padding = new Thickness(8), CornerRadius = new CornerRadius(14),
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 33, 50)) };
+        var header = new Border { Child = headerContent };
         headerSurface = header;
-
-        var shortcuts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        AddShortcut(storeButton, Symbol.Shop, "Store");
-        AddShortcut(library, Symbol.Library, "Library");
-        AddShortcut(settings, Symbol.Setting, "Settings");
-        void AddShortcut(Button button, Symbol symbol, string label)
-        {
-            var content = new StackPanel { Orientation = Orientation.Vertical, Spacing = 5,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            content.Children.Add(new SymbolIcon(symbol) { Width = 26, Height = 26 });
-            content.Children.Add(new TextBlock { Text = label, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center });
-            button.Content = content;
-            button.Width = 86;
-            button.Height = 72;
-            button.Padding = new Thickness(6);
-            button.CornerRadius = new CornerRadius(12);
-            shortcuts.Children.Add(button);
-        }
-        var shortcutScroll = new ScrollViewer { Content = shortcuts, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Enabled,
-            VerticalScrollMode = ScrollMode.Disabled };
-        var hero = new StackPanel { Spacing = 10, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 680,
+        var hero = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 680,
             HorizontalAlignment = HorizontalAlignment.Left };
-        heroSurface = hero;
         hero.Children.Add(heroKicker);
         hero.Children.Add(heroHeading);
         hero.Children.Add(details);
         hero.Children.Add(productDetails);
         productDetails.Click += (_, _) =>
         {
-            if (products.SelectedItem is Product current) OpenProduct(current, products, home);
+            if (products.SelectedItem is HomeRailTile tile) OpenTile(tile);
         };
         status.FontSize = 12;
         status.Opacity = 0.8;
-        foreach (var element in new FrameworkElement[] { header, shortcutScroll, products, hero, status })
+        var bottom = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
+        var icons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
+            HorizontalAlignment = HorizontalAlignment.Center };
+        Button IconButton(Button button, string glyph, string name)
+        {
+            button.Content = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 20 };
+            button.Width = 44; button.Height = 44; button.Padding = new Thickness(0);
+            button.CornerRadius = new CornerRadius(22);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, name);
+            ToolTipService.SetToolTip(button, name);
+            return button;
+        }
+        var goHome = IconButton(new Button(), "\uE80F", "Home");
+        goHome.Click += (_, _) => NavigateHomeAction(() => products.Focus(FocusState.Keyboard));
+        var searchButton = IconButton(new Button(), "\uE721", "Search");
+        searchButton.Click += (_, _) => openControl();
+        var fullscreen = IconButton(new Button(), "\uE740", "Fullscreen (F11)");
+        fullscreen.Click += (_, _) => ToggleFullscreen();
+        foreach (var button in new[] { goHome, searchButton, IconButton(commands, "\uE92E", "Commands"),
+            IconButton(reload, "\uE72C", "Refresh"), IconButton(profile, "\uE77B", "Profile"),
+            IconButton(settings, "\uE713", "Settings"), fullscreen,
+            IconButton(center, "\uE712", "Control Center"), IconButton(power, "\uE7E8", "Power") })
+            icons.Children.Add(button);
+        var dock = new Border { Padding = new Thickness(12, 6, 12, 6), CornerRadius = new CornerRadius(28),
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(220, 9, 16, 27)), Child = icons };
+        bottom.Children.Add(new ScrollViewer { Content = dock, MaxWidth = 540, HorizontalScrollMode = ScrollMode.Enabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollMode = ScrollMode.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        status.HorizontalAlignment = HorizontalAlignment.Center;
+        bottom.Children.Add(status);
+        // A bottom-aligned native control surface; no fabricated activity or notification data.
+        var centerText = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.85 };
+        var centerBody = new StackPanel { Spacing = 12, TabFocusNavigation = Microsoft.UI.Xaml.Input.KeyboardNavigationMode.Cycle };
+        centerBody.Children.Add(new TextBlock { Text = "Control Center", FontSize = 24, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        centerBody.Children.Add(centerText);
+        search.Width = double.NaN;
+        search.PlaceholderText = "Search products";
+        centerBody.Children.Add(search);
+        var centerActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        void CenterAction(string name, Action action)
+        {
+            var button = new Button { Content = name, MinHeight = 40 };
+            button.Click += (_, _) => { CloseControl(); action(); };
+            centerActions.Children.Add(button);
+        }
+        CenterAction("Library", OpenLibrarySurface);
+        CenterAction("Settings", EditSettings);
+        CenterAction("Help", OpenHelp);
+        CenterAction("Power", () => _ = PowerMenu());
+        CenterAction("Back", () => center.Focus(FocusState.Keyboard));
+        centerBody.Children.Add(new ScrollViewer { Content = centerActions, HorizontalScrollMode = ScrollMode.Enabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollMode = ScrollMode.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        controlPanel = new Border { Child = new ScrollViewer { Content = centerBody, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+            Padding = new Thickness(24), CornerRadius = new CornerRadius(22), MaxWidth = 820, MaxHeight = 380,
+            Margin = new Thickness(20, 12, 20, 24), VerticalAlignment = VerticalAlignment.Bottom,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 33, 50)) };
+        controlOverlay.Children.Add(controlPanel);
+        void OpenControl()
+        {
+            using var process = Process.GetCurrentProcess();
+            process.Refresh();
+            centerText.Text = (unavailable ? "Catalog offline" : items == null ? "Catalog loading" : "Catalog available") + " · Motion " + preferences.Motion +
+                (bootDuration is TimeSpan bootElapsed ? $" · Boot {bootElapsed.TotalMilliseconds:N0} ms" : "") +
+                $" · Shell private memory {process.PrivateMemorySize64 / 1048576:N0} MiB" + transition.CadenceSummary;
+            controlOverlay.Visibility = Visibility.Visible;
+            transition.GlassRise(controlPanel, preferences.Motion);
+            search.Focus(FocusState.Keyboard);
+        }
+        openControl = OpenControl;
+        center.Click += (_, _) => openControl();
+        foreach (var element in new FrameworkElement[] { header, hero, products, bottom })
         {
             Grid.SetRow(element, home.RowDefinitions.Count);
             home.RowDefinitions.Add(new RowDefinition { Height = element == hero ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
@@ -1411,84 +1525,74 @@ internal sealed class Home
         }
         products.ItemsPanel = (ItemsPanelTemplate)Application.Current.Resources["RailPanel"];
         products.ItemTemplate = (DataTemplate)Application.Current.Resources["HomeProductTile"];
+        products.ItemContainerStyle = (Style)Application.Current.Resources["HomeRailContainer"];
         Grid.SetRowSpan(wallpaper, home.RowDefinitions.Count);
         Grid.SetRowSpan(wallpaperShade, home.RowDefinitions.Count);
-        products.Height = 164;
-        products.VerticalAlignment = VerticalAlignment.Top;
+        products.Height = 224;
+        products.HorizontalAlignment = HorizontalAlignment.Center;
+        products.MinWidth = 0;
         ScrollViewer.SetHorizontalScrollMode(products, ScrollMode.Enabled);
-        ScrollViewer.SetHorizontalScrollBarVisibility(products, ScrollBarVisibility.Auto);
+        ScrollViewer.SetHorizontalScrollBarVisibility(products, ScrollBarVisibility.Hidden);
         ScrollViewer.SetVerticalScrollMode(products, ScrollMode.Disabled);
         ScrollViewer.SetVerticalScrollBarVisibility(products, ScrollBarVisibility.Disabled);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(products, "Catalog");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(products, "Home carousel");
+        products.ContainerContentChanging += (_, e) =>
+        {
+            if (!e.InRecycleQueue && e.Item is HomeRailTile tile)
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(e.ItemContainer, tile.Title);
+        };
         products.SelectionChanged += (_, _) =>
         {
-            if (products.SelectedItem is not Product current)
+            if (highlightedTile != null) transition.Focus(highlightedTile, false, preferences.Motion);
+            highlightedTile = null;
+            if (products.SelectedItem is not HomeRailTile current)
             {
-                if (highlightedTile != null) transition.Focus(highlightedTile, false, preferences.Motion);
-                highlightedTile = null;
-                heroKicker.Text = "SYSONE · " + (sectionIndex == 1 ? "PROGRAMMING" : "GAMING");
-                heroHeading.Text = sectionIndex == 1 ? "Programming" : "Gaming";
+                heroKicker.Text = "SYSONE";
+                heroHeading.Text = "Welcome to SysOne";
                 details.Text = "";
                 productDetails.Visibility = Visibility.Collapsed;
                 NativeArtwork.SetUrl(wallpaper, null);
                 return;
             }
+            var product = current.Product;
             productDetails.Visibility = Visibility.Visible;
-            NativeArtwork.SetUrl(wallpaper, current.WallpaperUrl);
-            if (search.Text.Length == 0) selection[current.Kind] = current.ProductId;
-            heroKicker.Text = "SYSONE · " + (current.Kind == "GAME" ? "GAMING" : "PROGRAMMING");
-            heroHeading.Text = current.Name;
-            details.Text = current.Compatibility + " · " + current.Access + Environment.NewLine + current.About;
+            productDetails.Content = product == null ? "Open  →" : "Product details  →";
+            NativeArtwork.SetUrl(wallpaper, product?.WallpaperUrl);
+            heroKicker.Text = product == null ? "SYSONE · SYSTEM" : "SYSONE · " + (product.Kind == "GAME" ? "GAME" : "APP");
+            heroHeading.Text = current.Title;
+            details.Text = current.Description;
+            if (product != null)
+            {
+                var next = product.Kind == "SOFTWARE" ? 1 : 0;
+                if (next != sectionIndex)
+                {
+                    sectionIndex = next;
+                    if (preferencesLoaded && storeSurface.Visibility != Visibility.Visible) sound.SetSection(sectionIndex);
+                }
+            }
             products.ScrollIntoView(current);
             CenterSelection();
             products.DispatcherQueue.TryEnqueue(() =>
             {
                 if (lifetime.IsCancellationRequested || !ReferenceEquals(products.SelectedItem, current)) return;
-                var tile = products.ContainerFromItem(current) as ListViewItem;
-                if (highlightedTile != null && highlightedTile != tile)
-                    transition.Focus(highlightedTile, false, preferences.Motion);
-                highlightedTile = tile;
-                if (tile != null) transition.Focus(tile, true, preferences.Motion);
+                highlightedTile = products.ContainerFromItem(current) as ListViewItem;
+                if (highlightedTile != null) transition.Focus(highlightedTile, true, preferences.Motion);
             });
         };
         products.SizeChanged += (_, _) => CenterSelection();
         products.KeyDown += (_, e) =>
         {
-            if (e.Key is Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Right)
-                sound.Play(Cue.Focus);
+            if (e.Key is Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Right) sound.Play(Cue.Focus);
+            if (e.Key == Windows.System.VirtualKey.Enter && products.SelectedItem is HomeRailTile tile)
+            {
+                e.Handled = true;
+                OpenTile(tile);
+            }
+            if (e.Key == Windows.System.VirtualKey.Down) { e.Handled = true; goHome.Focus(FocusState.Keyboard); }
         };
         reload.Click += (_, _) => Refresh();
-        UpdateMaterials();
-    }
-
-    private void ChooseSection(int index)
-    {
-        var next = index == 1 ? 1 : 0;
-        var changed = next != sectionIndex;
-        sectionIndex = next;
-        UpdateTabs();
-        if (preferencesLoaded && storeSurface.Visibility != Visibility.Visible) sound.SetSection(sectionIndex);
         ShowSection();
-        if (changed && home.Visibility == Visibility.Visible)
-        {
-            sound.Play(Cue.Focus);
-            if (heroSurface != null) transition.Switch(heroSurface, sectionIndex == 1 ? 1 : -1, preferences.Motion);
-            transition.Switch(products, sectionIndex == 1 ? 1 : -1, preferences.Motion);
-        }
-    }
-
-    private void UpdateTabs()
-    {
-        if (new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
-        {
-            gamingTab.Background = null;
-            programmingTab.Background = null;
-            return;
-        }
-        var active = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 15, 96, 182));
-        var inactive = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 33, 50));
-        gamingTab.Background = sectionIndex == 0 ? active : inactive;
-        programmingTab.Background = sectionIndex == 1 ? active : inactive;
+        UpdateMaterials();
     }
 
     private void CenterSelection()
@@ -1510,18 +1614,46 @@ internal sealed class Home
     private void ShowSection()
     {
         if (storeSurface.Visibility == Visibility.Visible) storeSurface.Show(items, unavailable, cachedAt != null);
-        if (items is null) return;
-        var kind = sectionIndex == 0 ? "GAME" : "SOFTWARE";
         var query = search.Text.Trim();
-        var visible = Catalog.Filter(items, sectionIndex, query, 0, 0);
-        selection.TryGetValue(kind, out var previous);
-        products.ItemsSource = visible;
+        var previous = (products.SelectedItem as HomeRailTile)?.Key;
+        var rail = HomeRailTile.Build(items ?? Array.Empty<Product>(), query, railTileSize);
+        var firstProduct = rail.FirstOrDefault(t => t.Product != null);
+        var selected = !homeCatalogReady && firstProduct != null && (previous == null || previous == "system:store")
+            ? firstProduct : rail.FirstOrDefault(t => t.Key == previous) ?? firstProduct ?? rail[0];
+        if (firstProduct != null) homeCatalogReady = true;
+        products.ItemsSource = rail;
+        products.SelectedItem = selected;
+        SizeRail();
+        var count = rail.Count(t => t.Product != null);
         status.Text = cachedAt is DateTimeOffset saved
             ? $"Saved catalog · {saved.LocalDateTime:g} · " + (unavailable ? "Refresh failed. Retry available." : "Refreshing…")
-            : unavailable ? "Catalog unavailable. Showing previous results. Select Refresh to retry."
-            : visible.Length > 0 ? $"{visible.Length} products"
-            : query.Length > 0 ? "No matching products." : "No published products in this section.";
-        products.SelectedItem = visible.FirstOrDefault(p => p.ProductId == previous) ?? visible.FirstOrDefault();
+            : unavailable ? "Catalog unavailable · Refresh to retry"
+            : items == null ? "Loading catalog…"
+            : count > 0 ? $"{count} " + (count == 1 ? "product" : "products")
+            : query.Length > 0 ? "No matching products" : "No published products";
+    }
+
+    private void SizeRail()
+    {
+        var width = View.ActualWidth;
+        if (width <= 0) return;
+        var count = (products.ItemsSource as HomeRailTile[])?.Length ?? 3;
+        products.Width = Math.Min(Math.Max(1, width - 80), count * (railTileSize + 24) + 12);
+        products.Height = railTileSize + 48;
+    }
+
+    private void ApplyHomeLayout()
+    {
+        if (View.ActualHeight <= 0) return;
+        var next = View.ActualHeight >= 650 ? 176.0 : View.ActualHeight >= 520 ? 148.0 : 120.0;
+        heroHeading.FontSize = next == 176 ? 40 : next == 148 ? 32 : 25;
+        details.MaxLines = next == 120 ? 2 : 3;
+        if (next != railTileSize)
+        {
+            railTileSize = next;
+            ShowSection();
+        }
+        else SizeRail();
     }
 
     private void UpdateMaterials()
@@ -1561,12 +1693,14 @@ internal sealed class Home
         settingsSurface.Background = new SolidColorBrush(surface);
         librarySurface.Background = new SolidColorBrush(surface);
         if (detailPage != null) detailPage.Background = new SolidColorBrush(surface);
-        UpdateTabs();
         var tint = Windows.UI.Color.FromArgb(255, 20, 33, 50);
-        headerSurface.Background = highContrast ? new SolidColorBrush(background)
-            : transition.Effective(preferences.Motion) == MotionMode.Max
-            ? new AcrylicBrush { TintColor = tint, TintOpacity = 0.72, FallbackColor = tint }
-            : new SolidColorBrush(tint);
+        headerSurface.Background = null;
+        helpSurface.Background = new SolidColorBrush(surface);
+        if (controlPanel != null)
+            controlPanel.Background = highContrast ? new SolidColorBrush(background)
+                : transition.Effective(preferences.Motion) == MotionMode.Max
+                    ? new AcrylicBrush { TintColor = tint, TintOpacity = 0.82, FallbackColor = tint }
+                    : new SolidColorBrush(tint);
     }
 
     public async void Refresh()

@@ -11,6 +11,7 @@ internal sealed class StoreSurface : Grid
     private Product[]? catalog;
     private readonly TextBox query = new() { PlaceholderText = "Search Store", MaxLength = 120, Width = 240,
         MinWidth = 160 };
+    private readonly ComboBox category = new() { Header = "Category", ItemsSource = new[] { "All", "Games", "Apps" }, SelectedIndex = 0, MinWidth = 118 };
     private readonly ComboBox access = new() { Header = "Access", ItemsSource = new[] { "All", "Free", "Product Key" }, SelectedIndex = 0,
         MinWidth = 132 };
     private readonly ComboBox order = new() { Header = "Order", ItemsSource = new[] { "Name", "Price ↑", "Price ↓" }, SelectedIndex = 0,
@@ -33,6 +34,7 @@ internal sealed class StoreSurface : Grid
         navigation.Children.Add(new TextBlock { Text = "Store", FontSize = 26,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         navigation.Children.Add(query);
+        navigation.Children.Add(category);
         navigation.Children.Add(access);
         navigation.Children.Add(order);
         var heading = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Top };
@@ -66,6 +68,8 @@ internal sealed class StoreSurface : Grid
             Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(heading, "Store catalog");
         query.TextChanged += (_, _) => Filter();
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(category, "Store category");
+        category.SelectionChanged += (_, _) => Filter();
         access.SelectionChanged += (_, _) => Filter();
         order.SelectionChanged += (_, _) => Filter();
         Products.ItemClick += (_, e) =>
@@ -90,10 +94,12 @@ internal sealed class StoreSurface : Grid
     private void Filter()
     {
         if (catalog is null) { Products.ItemsSource = null; status.Text = catalogState; return; }
-        var visible = Catalog.Filter(catalog, 2, query.Text, access.SelectedIndex, order.SelectedIndex);
+        var visible = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(
+            Catalog.Filter(catalog, 2, query.Text, access.SelectedIndex, order.SelectedIndex),
+            p => category.SelectedIndex <= 0 || p.Kind == (category.SelectedIndex == 1 ? "GAME" : "SOFTWARE")));
         Products.ItemsSource = visible;
         var resultState = visible.Length == 0
-            ? query.Text.Length > 0 || (catalog.Length > 0 && access.SelectedIndex != 0)
+            ? query.Text.Length > 0 || (catalog.Length > 0 && (access.SelectedIndex != 0 || category.SelectedIndex != 0))
                 ? "No matching products." : "No published products."
             : $"{visible.Length} products";
         status.Text = catalogState.Length == 0 ? resultState : catalogState + " " + resultState;

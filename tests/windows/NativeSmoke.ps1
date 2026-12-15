@@ -40,6 +40,18 @@ function Invoke-SysOneButton {
     $button = Wait-SysOneControl $Name
     $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
+function Open-SysOneTile {
+    param([string]$Name)
+    $nameCondition = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $Name)
+    $typeCondition = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)
+    $condition = [System.Windows.Automation.AndCondition]::new($nameCondition, $typeCondition)
+    $rail = Wait-SysOneControl 'Home carousel'
+    $tile = $rail.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+    if ($null -eq $tile) { throw "Missing Home rail item: $Name" }
+    $tile.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    $tile.SetFocus()
+    Send-SysOneKey '{ENTER}'
+}
 function Send-SysOneKey {
     param([string]$Key)
     [System.Windows.Forms.SendKeys]::SendWait($Key)
@@ -55,48 +67,59 @@ function Assert-SysOneControlGone {
     }
 }
 try {
-    $search = Wait-SysOneControl 'Search this section' 40
+    [void](Wait-SysOneControl 'Home carousel' 40)
+    Invoke-SysOneButton 'Control Center'
+    $search = Wait-SysOneControl 'Search this section'
     if ($process.MainWindowTitle -cne "SysOne $([char]0xB7) Staging") { throw 'Unexpected preview window' }
     $value = $search.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
     $value.SetValue('catalog-smoke')
     if ($value.Current.Value -cne 'catalog-smoke') { throw 'Search value was not retained' }
     $value.SetValue('')
+    Send-SysOneKey '{ESC}'
     [void](Wait-SysOneControl 'Library')
     [void](Wait-SysOneControl 'Refresh')
     [void](Wait-SysOneControl 'Profile')
     [void](Wait-SysOneControl 'Control Center')
-    Invoke-SysOneButton 'Open Store'
+    Open-SysOneTile 'Store'
     [void](Wait-SysOneControl 'Store products')
     [void](Wait-SysOneControl 'Store access')
+    [void](Wait-SysOneControl 'Store category')
     [void](Wait-SysOneControl 'Store status')
     $storeBack = Wait-SysOneControl 'Store Back'
     $storeBack.SetFocus()
     Send-SysOneKey '{ESC}'
     Assert-SysOneControlGone 'Store Back'
-    Invoke-SysOneButton 'Open Store'
+    Open-SysOneTile 'Store'
     $storeBack = Wait-SysOneControl 'Store Back'
     $storeBack.SetFocus()
     Send-SysOneKey '{BACKSPACE}'
     Assert-SysOneControlGone 'Store Back'
-    Invoke-SysOneButton 'Open Store'
+    Open-SysOneTile 'Store'
     $storeBack = Wait-SysOneControl 'Store Back'
     $storeBack.SetFocus()
     Send-SysOneKey '%{LEFT}'
     Assert-SysOneControlGone 'Store Back'
-    Invoke-SysOneButton 'Library'
+    Open-SysOneTile 'Help'
+    [void](Wait-SysOneControl 'Help guides')
+    $helpSearch = Wait-SysOneControl 'Search help'
+    $helpSearch.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('offline')
+    Invoke-SysOneButton 'Help Back'
+    Start-Sleep -Milliseconds 450
+    Assert-SysOneControlGone 'Help Back'
+    Open-SysOneTile 'Library'
     [void](Wait-SysOneControl 'Owned products')
     $libraryBack = Wait-SysOneControl 'Library Back'
     $libraryBack.SetFocus()
     Send-SysOneKey '{ESC}'
     Assert-SysOneControlGone 'Library Back'
-    [void](Wait-SysOneControl 'Search this section')
+    [void](Wait-SysOneControl 'Home carousel')
     Invoke-SysOneButton 'Commands'
     [void](Wait-SysOneControl 'Find an action')
     Invoke-SysOneButton 'Cancel'
-    Invoke-SysOneButton 'Programming'
-    Invoke-SysOneButton 'Gaming'
+    Send-SysOneKey '{F11}'
+    Send-SysOneKey '{F11}'
     Invoke-SysOneButton 'Control Center'
-    [void](Wait-SysOneControl 'Power')
+    [void](Wait-SysOneControl 'Search this section')
     Invoke-SysOneButton 'Back'
     Invoke-SysOneButton 'Settings'
     [void](Wait-SysOneControl 'Keep a public catalog copy for seven days')
@@ -119,7 +142,7 @@ try {
     if (!$process.CloseMainWindow() -or !$process.WaitForExit(10000) -or $process.ExitCode -ne 0) {
         throw 'Preview did not close cleanly'
     }
-    Write-Output "PASS WinUI startup, editable search, Command Center, Library and Refresh controls, Store navigation, Settings persistence and staging update gate, clean exit at $env:GITHUB_SHA"
+    Write-Output "PASS WinUI startup, unified Home rail, Help, editable search, Command Center, Library, Store category and Back navigation, fullscreen toggle, Settings persistence and staging update gate, clean exit at $env:GITHUB_SHA"
 } finally {
     if (!$process.HasExited) { $process.Kill() }
     $process.Dispose()
