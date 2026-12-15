@@ -57,6 +57,7 @@ namespace SysOne.ProjectOne
         IntPtr job;
         Process process;
         ProductSdk sdk;
+        CooperativeSession session;
         bool disposed,closing;
         volatile bool sdkReady;
         readonly string sessionId=Guid.NewGuid().ToString("N");
@@ -66,7 +67,7 @@ namespace SysOne.ProjectOne
         public bool Running=>!disposed&&process!=null&&!process.HasExited;
         const int WsChild=0x40000000;
         const uint GaParent=1;
-        // Discovery is read-only: never reparent, restyle, resize or focus an EXE.
+        // Discovery is read-only. Window switching remains under Windows control.
         internal IntPtr GameWindow=>FindGameWindow();
         bool OwnWindow(IntPtr hwnd){
             if(hwnd==IntPtr.Zero||!IsWindow(hwnd)||process==null)return false;
@@ -88,7 +89,7 @@ namespace SysOne.ProjectOne
             var block=new StringBuilder();foreach(var pair in env)block.Append(pair.Key).Append('=').Append(pair.Value).Append('\0');block.Append('\0');
             return Marshal.StringToHGlobalUni(block.ToString());
         }
-        internal async Task Start(string exe,string product,string save,string version,string account,Func<string,long,Task<bool>> report=null,Func<SdkRequest,Task<SdkSaveTicket>> saveTicket=null,Func<Task<SdkGameIntegration>> gameIntegration=null,System.Threading.CancellationToken cancellation=default(System.Threading.CancellationToken))
+        internal async Task Start(string exe,string product,string save,string version,string account,Func<string,long,Task<bool>> report=null,Func<SdkRequest,Task<SdkSaveTicket>> saveTicket=null,Func<Task<SdkGameIntegration>> gameIntegration=null,System.Threading.CancellationToken cancellation=default(System.Threading.CancellationToken),bool cooperative=false,string resumeSlot=null)
         {
             if(disposed||process!=null)throw new InvalidOperationException("Runtime band.");
             cancellation.ThrowIfCancellationRequested();
@@ -99,7 +100,8 @@ namespace SysOne.ProjectOne
             if(!SetInformationJobObject(job,9,ref limits,(uint)Marshal.SizeOf(typeof(ExtendedLimits))))throw LastError("Jarayon nazorati sozlanmadi.");
             var si=new StartupInfo{cb=(uint)Marshal.SizeOf(typeof(StartupInfo))};
             sdkReady=false;
-            sdk=new ProductSdk(product,version,account,save,()=>Running,report,saveTicket,gameIntegration,()=>sdkReady=true);
+            session=cooperative?new CooperativeSession(resumeSlot):null;
+            sdk=new ProductSdk(product,version,account,save,()=>Running,report,saveTicket,gameIntegration,()=>sdkReady=true,session,sessionId);
             ProcessInfo pi=default(ProcessInfo);IntPtr env=EnvironmentBlock(product,save,sdk);
             try{
                 if(!CreateProcess(exe,new StringBuilder("\""+exe+"\""),IntPtr.Zero,IntPtr.Zero,false,CreateSuspended|UnicodeEnvironment,env,Path.GetDirectoryName(exe),ref si,out pi))throw LastError("EXE ishga tushmadi.");
@@ -108,16 +110,31 @@ namespace SysOne.ProjectOne
                 if(ResumeThread(pi.thread)==uint.MaxValue)throw LastError("Jarayonni davom ettirib bo‘lmadi.");
                 launchedAt=DateTime.UtcNow;
             }finally{Marshal.FreeHGlobal(env);if(pi.thread!=IntPtr.Zero)CloseHandle(pi.thread);if(pi.process!=IntPtr.Zero)CloseHandle(pi.process);}
-            var until=DateTime.UtcNow.AddSeconds(25);
-            while(DateTime.UtcNow<until){
+            var startup=Stopwatch.StartNew();
+            while(startup.ElapsedMilliseconds<25000){
                 cancellation.ThrowIfCancellationRequested();
                 if(!Running)throw new InvalidOperationException("O‘yin oynasi ochilmasdan jarayon yakunlandi.");
-                if(sdkReady||FindGameWindow()!=IntPtr.Zero){
+                if(resumeSlot!=null ? sdkReady&&session.Restored : sdkReady||FindGameWindow()!=IntPtr.Zero){
                     cpuSample=process.TotalProcessorTime;sampleTime=DateTime.UtcNow;return;
                 }
                 await Task.Delay(150,cancellation);
             }
             throw new InvalidOperationException("Mahsulot oynasi yoki SDK tayyorlik signali topilmadi. EXE va Runtime mosligini tekshiring.");
+        }
+        internal bool CanSaveAndExit => Running && session?.Registered == true;
+        internal async Task<string> SaveAndExit(System.Threading.CancellationToken token)
+        {
+            if (!CanSaveAndExit || !session.BeginSave()) return null;
+            var timer = Stopwatch.StartNew();
+            bool clean = false;
+            string slot;
+            try
+            {
+                while (Running && timer.ElapsedMilliseconds < 15000) await Task.Delay(100, token);
+                clean = !disposed && ExitCodeDiagnostic == "0";
+            }
+            finally { slot = session.FinishSave(clean); }
+            return slot;
         }
         bool Eligible(IntPtr hwnd){
             if(!OwnWindow(hwnd)||!IsWindowVisible(hwnd)||(GetWindowLong(hwnd,-16)&WsChild)!=0)return false;

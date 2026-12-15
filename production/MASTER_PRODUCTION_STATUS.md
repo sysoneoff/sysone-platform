@@ -1,5 +1,12 @@
 # SysOne production checkpoint · 2026-12-12 UTC
 
+## Native runtime and SDK · R04
+
+- Native EXE launch retains the entitlement, verified-package lease and Job Object path. SDK v1 adds opt-in save-and-exit, correlated acknowledgments and explicit restore confirmation. Quick Resume uses an account/product/version checkpoint after clean exit and performs fresh launch verification. Generic EXEs use ordinary Windows window switching and consented force stop.
+- Native WebView2 waits for successful entry navigation. Web and canvas windows offer return-to-product and user-triggered product PNG capture with per-product storage limits. Library shows achievement progress, hidden entries and XP from the existing account API. Godot and Python expose the cooperative protocol. Python also exposes scoped cloud tickets, while the existing Godot transfer and game-managed integration are retained.
+- Linux static evidence. Roslyn parsed 27 C# sources with zero syntax errors and reported zero semantic errors in 18 runtime fixture sources without emit. Python AST, project XML, Windows fixture wiring and scoped `git diff --check` passed. Product-Publisher.cmd retained raw SHA256 `79ac576849b8c01157cfebb7973d9f5cbe37ddda1edf0fd18744fff5c88fbc7d`.
+- Next action. Review both Windows jobs for the router-submitted SHA, including SDK fixtures and cooperative EXE conformance. On Owner Windows exercise W6 with signed generic and cooperative EXEs, WebView2 Evergreen and canvas. Check canceled, stale and failed saves, restart, overlay focus, PNG limits and OBS/Discord coexistence. W8 requires authenticated staging, a provisioned save pool and per-title EOS/EAC setup. MILLION PIECES integration requires its project, assets and permission. Remaining R04 work includes EXE overlay/capture, recordings and replay, activity/deep links, compatible multiwindow and the broader SDK surfaces in §§08/09/15. Trust architecture stays in R06.
+
 ## Download, storage and update integration · R03
 
 - Baseline `b43dffcae1e22eaeb904160ed84ad75153b7d5b7` passed Windows QA run 49591253183, including the package fixture step and WinUI UI Automation. [Windows job](https://github.com/sysoneoff/sysone-platform/actions/runs/49591253183/job/152708964192) · [Native job](https://github.com/sysoneoff/sysone-platform/actions/runs/49591253183/job/152708963709)

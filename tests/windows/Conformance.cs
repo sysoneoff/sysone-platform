@@ -141,6 +141,81 @@ namespace SysOne.ProjectOne
             }
             return 0;
         }
+
+        static SdkReply FixtureSdk(string method, string request = null, string slot = null)
+        {
+            using (var client = new System.Net.Sockets.TcpClient())
+            {
+                client.ReceiveTimeout = client.SendTimeout = 5000;
+                client.Connect(System.Net.IPAddress.Loopback, int.Parse(Environment.GetEnvironmentVariable("SYSONE_SDK_PORT")));
+                using (var stream = client.GetStream())
+                using (var response = new MemoryStream())
+                {
+                    var frame = PackageFormat.Serialize(new SdkRequest
+                    {
+                        v = 1, id = "session-fixture", nonce = Environment.GetEnvironmentVariable("SYSONE_SDK_NONCE"),
+                        method = method, capability = CooperativeSession.Capability, saveRequest = request, slot = slot
+                    });
+                    stream.Write(frame, 0, frame.Length);
+                    stream.WriteByte(10);
+                    while (response.Length < 8192)
+                    {
+                        var next = stream.ReadByte();
+                        if (next < 0) break;
+                        if (next == 10)
+                        {
+                            var reply = PackageFormat.Parse<SdkReply>(response.ToArray());
+                            if (reply.ok && reply.id == "session-fixture" && reply.v == 1) return reply;
+                            break;
+                        }
+                        response.WriteByte((byte)next);
+                    }
+                    throw new IOException("Cooperative fixture SDK reply was unconfirmed.");
+                }
+            }
+        }
+
+        static int RunCooperativeFixture()
+        {
+            var folder = Environment.GetEnvironmentVariable("SYSONE_SAVE_DIR");
+            var state = FixtureSdk("session.poll").session;
+            if (state.resumeSlot != null && (state.resumeSlot != "fixture" ||
+                File.ReadAllText(Path.Combine(folder, state.resumeSlot + ".json")) != "42")) return 1;
+            if (state.resumeSlot != null) FixtureSdk("session.restored", slot: state.resumeSlot);
+            FixtureSdk("session.ready");
+            var timer = Stopwatch.StartNew();
+            while (timer.ElapsedMilliseconds < 20000)
+            {
+                state = FixtureSdk("session.poll").session;
+                if (state.saveRequest != null)
+                {
+                    File.WriteAllText(Path.Combine(folder, "fixture.json"), "42");
+                    FixtureSdk("session.saved", state.saveRequest, "fixture");
+                    return 0;
+                }
+                System.Threading.Thread.Sleep(200);
+            }
+            return 1;
+        }
+
+        static async Task CheckCooperativeRuntime(string folder)
+        {
+            var executable = System.Reflection.Assembly.GetExecutingAssembly().Location;
+            using (var host = new WindowsExeHost())
+            {
+                await host.Start(executable,"qa-cooperative",folder,"1.0.0","qa-account",cooperative:true);
+                if (!host.CanSaveAndExit || await host.SaveAndExit(System.Threading.CancellationToken.None) != "fixture")
+                    throw new Exception("Checkpoint did not survive cooperative exit.");
+            }
+            using (var host = new WindowsExeHost())
+            {
+                await host.Start(executable,"qa-cooperative",folder,"1.0.0","qa-account",cooperative:true,resumeSlot:"fixture");
+                if (await host.SaveAndExit(System.Threading.CancellationToken.None) != "fixture")
+                    throw new Exception("Resumed fixture did not acknowledge its next checkpoint.");
+            }
+            Console.WriteLine("PASS cooperative EXE ready, save and exit, and saved-state relaunch");
+        }
+
         static int RunStandaloneRuntime(){
             Application.EnableVisualStyles();
             int result=1;
@@ -165,6 +240,7 @@ namespace SysOne.ProjectOne
                         await host.RequestClose();
                         if(host.Running)throw new Exception("Standalone game did not close gracefully");
                         Console.WriteLine("PASS independent root and replacement HWND, launcher minimize/restore and graceful exit");
+                        await CheckCooperativeRuntime(temp);
                         result=0;
                     }catch(Exception error){Console.Error.WriteLine(error);}
                     finally{host.Dispose();form.Close();}
@@ -179,6 +255,7 @@ namespace SysOne.ProjectOne
         {
             if(args.Length==1&&args[0]=="--standalone-runtime")return RunStandaloneRuntime();
             if(args.Length==0&&Environment.GetEnvironmentVariable("SYSONE_RUNTIME")=="windows.exe/1"&&Environment.GetEnvironmentVariable("SYSONE_PRODUCT")=="qa-window-host")return RunWindowFixture();
+            if(args.Length==0&&Environment.GetEnvironmentVariable("SYSONE_RUNTIME")=="windows.exe/1"&&Environment.GetEnvironmentVariable("SYSONE_PRODUCT")=="qa-cooperative")return RunCooperativeFixture();
             if (args.Length != 2)
                 return 2;
             var url = new Uri(args[0]);

@@ -18,6 +18,10 @@ internal sealed record LibraryResponse(OwnedProduct[] Items);
 internal sealed record Receipt(string Product, int Revision, long? Price);
 internal sealed record Redemption(string Effect, string Product, string Kind, long? Value);
 internal sealed record AchievementAccepted(bool Accepted);
+internal sealed record AchievementItem(string ProductName, string Title, string? Description,
+    bool Hidden, int Target, int Progress, int Xp, string? Unlocked);
+internal sealed record AchievementSummary(long Total, long Unlocked, long Xp);
+internal sealed record AchievementPage(AchievementItem[] Items, AchievementSummary Summary, int? Next);
 
 internal sealed class Account : IDisposable
 {
@@ -155,6 +159,19 @@ internal sealed class Account : IDisposable
         var response = await SmallPost("game-achievements/report", new { product, account = accountId,
             achievement, progress }, token).ConfigureAwait(false);
         return JsonSerializer.Deserialize<AchievementAccepted>(response, new JsonSerializerOptions(JsonSerializerDefaults.Web))?.Accepted == true;
+    }
+
+    public async Task<AchievementPage> Achievements(int offset, CancellationToken token)
+    {
+        var page = await Request<AchievementPage>("game-achievements?offset=" +
+            offset.ToString(System.Globalization.CultureInfo.InvariantCulture), null, token).ConfigureAwait(false);
+        if (page.Items == null || page.Items.Length > 40 || page.Summary == null ||
+            page.Summary.Total < 0 || page.Summary.Unlocked < 0 || page.Summary.Unlocked > page.Summary.Total ||
+            page.Summary.Xp < 0 || (page.Next.HasValue && (page.Next != offset + 40 || page.Next > 1_000_000)) ||
+            page.Items.Any(item => item == null || string.IsNullOrWhiteSpace(item.Title) ||
+                string.IsNullOrWhiteSpace(item.ProductName) || item.Progress < 0 || item.Target < item.Progress || item.Xp < 0))
+            throw new JsonException();
+        return page;
     }
 
     public async Task<SdkGameIntegration?> GameIntegration(string product, string accountId, CancellationToken token)

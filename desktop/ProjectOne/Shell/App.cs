@@ -106,6 +106,7 @@ internal sealed class Home
     private CancellationTokenSource? runtimeStartCancel;
     private System.Threading.Tasks.Task? runtimeStartTask;
     private readonly DispatcherTimer runtimeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private bool runtimeExitPending;
     private readonly Button gamingTab = new() { Content = "Gaming", MinWidth = 92 };
     private readonly Button programmingTab = new() { Content = "Programming", MinWidth = 130 };
     private int sectionIndex;
@@ -314,7 +315,7 @@ internal sealed class Home
                     };
                     var powerAction = await confirm.ShowAsync();
                     if (lifetime.IsCancellationRequested) return;
-                    if (powerAction == ContentDialogResult.Primary) exit();
+                    if (powerAction == ContentDialogResult.Primary && (!HasRunningProduct || await ConfirmProductExit())) exit();
                     if (powerAction == ContentDialogResult.Secondary) minimize();
                 }
             }
@@ -838,7 +839,7 @@ internal sealed class Home
                 else librarySurface.DownloadsBusy();
                 return;
             }
-            if (runtimeStartTask != null || nativeRuntime.Running || lifetime.IsCancellationRequested) return;
+            if (runtimeStartTask != null || nativeRuntime.HasSession || runtimeExitPending || lifetime.IsCancellationRequested) return;
             runtimeStartCancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
             runtimeStartTask = LaunchNative(product, runtimeStartCancel.Token);
         }
@@ -846,7 +847,8 @@ internal sealed class Home
         librarySurface.OpenRequested += BeginNative;
         async System.Threading.Tasks.Task LaunchNative(OwnedProduct product, CancellationToken token)
         {
-            librarySurface.SetRuntime(true, "Starting " + product.Name);
+            await Task.Yield();
+            librarySurface.SetRuntime(true, product.Name, starting: true);
             try
             {
                 var profile = preferences.ProfileFor(downloadQueue?.AccountId ?? "", product.Product);
@@ -859,12 +861,29 @@ internal sealed class Home
                 var identity = await account.Me(token);
                 if (identity.Profile is null) throw new InvalidOperationException("Sign in required.");
                 var owned = await account.Library(token);
-                if (!owned.Any(item => item.Product == product.Product))
-                    throw new InvalidOperationException("Product is no longer in this library.");
-                await nativeRuntime.Start(product, identity.Profile.Id, token);
+                var current = owned.FirstOrDefault(item => item.Product == product.Product)
+                    ?? throw new InvalidOperationException("Product is no longer in this library.");
+                await nativeRuntime.Start(current, identity.Profile.Id, token, async () =>
+                {
+                    var choice = new ContentDialog
+                    {
+                        XamlRoot = View.XamlRoot,
+                        Title = "Open " + current.Name,
+                        Content = "This product has an acknowledged checkpoint for the installed version.",
+                        PrimaryButtonText = "Quick Resume",
+                        SecondaryButtonText = "Open normally",
+                        CloseButtonText = "Cancel"
+                    };
+                    using var cancel = token.Register(() => View.DispatcherQueue.TryEnqueue(() => choice.Hide()));
+                    token.ThrowIfCancellationRequested();
+                    var result = await choice.ShowAsync();
+                    if (result == ContentDialogResult.None) runtimeStartCancel?.Cancel();
+                    return result == ContentDialogResult.None ? null : result == ContentDialogResult.Primary;
+                });
                 sound.Play(Cue.Confirm);
                 sound.SetForeground(false);
-                librarySurface.SetRuntime(true, product.Name);
+                librarySurface.SetRuntime(true, current.Name);
+                librarySurface.ShowSession(nativeRuntime.Metrics, nativeRuntime.CanSwitch);
                 runtimeTimer.Start();
                 minimizeWindow();
             }
@@ -875,7 +894,8 @@ internal sealed class Home
             catch (Exception error) when (error is HttpRequestException or JsonException or
                 System.IO.IOException or System.Runtime.Serialization.SerializationException or
                 System.Security.Cryptography.CryptographicException or UnauthorizedAccessException or
-                InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception)
+                InvalidOperationException or ArgumentException or TimeoutException or System.ComponentModel.Win32Exception or
+                System.Runtime.InteropServices.COMException or OperationCanceledException)
             {
                 sound.Play(Cue.Error);
                 librarySurface.SetRuntime(false);
@@ -892,24 +912,45 @@ internal sealed class Home
         }
         runtimeTimer.Tick += async (_, _) =>
         {
-            if (!nativeRuntime.CheckExited()) return;
+            if (runtimeExitPending) return;
+            var product = nativeRuntime.Product;
+            if (!nativeRuntime.CheckExited())
+            {
+                if (librarySurface.Visibility == Visibility.Visible)
+                    librarySurface.ShowSession(nativeRuntime.Metrics, nativeRuntime.CanSwitch);
+                return;
+            }
             runtimeTimer.Stop();
             restoreWindow();
             librarySurface.SetRuntime(false);
-            librarySurface.RuntimeExited();
+            librarySurface.RuntimeExited(nativeRuntime.ExitDiagnostic);
+            librarySurface.RestoreProductFocus(product);
+            if (page.Visibility == Visibility.Visible && action.Tag is Product selected && selected.ProductId == product)
+                action.Focus(FocusState.Programmatic);
             sound.Play(Cue.Notification);
             sound.SetForeground(shellForeground);
             await ResumeOwnDownloads();
+        };
+        librarySurface.SwitchButton.Click += (_, _) => nativeRuntime.SwitchToProduct();
+        librarySurface.AchievementsButton.Click += async (_, _) =>
+        {
+            if (HasRunningProduct) return;
+            librarySurface.AchievementsButton.IsEnabled = false;
+            try { await AchievementView.Show(account, View.XamlRoot, lifetime.Token); }
+            finally { librarySurface.AchievementsButton.IsEnabled = !HasRunningProduct; }
         };
         librarySurface.StopButton.Click += async (_, _) =>
         {
             librarySurface.StopButton.IsEnabled = false;
             try
             {
+                var product = nativeRuntime.Product;
                 if (await ConfirmProductExit())
                 {
                     restoreWindow();
-                    librarySurface.RuntimeExited();
+                    librarySurface.RestoreProductFocus(product);
+                    if (page.Visibility == Visibility.Visible && action.Tag is Product selected && selected.ProductId == product)
+                        action.Focus(FocusState.Programmatic);
                 }
             }
             finally { librarySurface.StopButton.IsEnabled = true; }
@@ -1533,7 +1574,7 @@ internal sealed class Home
         sound.Dispose();
     }
 
-    public bool HasRunningProduct => runtimeStartTask != null || nativeRuntime.Running;
+    public bool HasRunningProduct => runtimeStartTask != null || nativeRuntime.HasSession || runtimeExitPending;
     public bool LibraryMutationActive => libraryMutationActive;
 
     private async System.Threading.Tasks.Task ResumeOwnDownloads()
@@ -1547,6 +1588,14 @@ internal sealed class Home
     }
 
     public async System.Threading.Tasks.Task<bool> ConfirmProductExit()
+    {
+        if (runtimeExitPending) return false;
+        runtimeExitPending = true;
+        try { return await CloseProductSession(); }
+        finally { runtimeExitPending = false; }
+    }
+
+    private async Task<bool> CloseProductSession()
     {
         if (runtimeStartTask is { } starting)
         {
@@ -1562,10 +1611,48 @@ internal sealed class Home
             await ResumeOwnDownloads();
             return true;
         }
-        if (await nativeRuntime.RequestClose())
+        var saveSupported = nativeRuntime.CanSaveAndExit;
+        var close = new ContentDialog
         {
+            XamlRoot = View.XamlRoot,
+            Title = "Close this product?",
+            Content = saveSupported ? "Save and exit asks the product to write a checkpoint." :
+                "The product handles its own unsaved work.",
+            PrimaryButtonText = saveSupported ? "Save and exit" : "Close product",
+            SecondaryButtonText = saveSupported ? "Close product" : "",
+            CloseButtonText = "Keep running"
+        };
+        var choice = await close.ShowAsync();
+        if (choice == ContentDialogResult.None) return false;
+        if (saveSupported && choice == ContentDialogResult.Primary)
+        {
+            librarySurface.ShowSession("Waiting for the product to save and exit…", false);
+            bool confirmed;
+            try { confirmed = await nativeRuntime.SaveAndExit(lifetime.Token); }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or OperationCanceledException)
+            {
+                confirmed = false;
+            }
+            if (nativeRuntime.Running)
+            {
+                librarySurface.RuntimeExited("Save and exit was unconfirmed. The product is still running.");
+                return false;
+            }
+            nativeRuntime.CheckExited();
             runtimeTimer.Stop();
             librarySurface.SetRuntime(false);
+            librarySurface.RuntimeExited(confirmed ? "Product saved and exited. Quick Resume is available." :
+                "Product exited. A new Quick Resume checkpoint could not be confirmed.");
+            sound.SetForeground(shellForeground);
+            await ResumeOwnDownloads();
+            return true;
+        }
+        if (await nativeRuntime.RequestClose())
+        {
+            nativeRuntime.CheckExited();
+            runtimeTimer.Stop();
+            librarySurface.SetRuntime(false);
+            librarySurface.RuntimeExited();
             sound.SetForeground(shellForeground);
             await ResumeOwnDownloads();
             return true;
@@ -1583,6 +1670,7 @@ internal sealed class Home
         nativeRuntime.Dispose();
         runtimeTimer.Stop();
         librarySurface.SetRuntime(false);
+        librarySurface.RuntimeExited("Product was stopped.");
         sound.SetForeground(shellForeground);
         await ResumeOwnDownloads();
         return true;

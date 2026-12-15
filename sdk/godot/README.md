@@ -31,6 +31,12 @@ func _on_sysone_status(status: String) -> void:
 
 Methods: get_status(), is_connected_to_launcher(), is_development(), get_context(), get_player_id(), get_save_directory(), await refresh_context(). Signals: status_changed(status), context_ready(context), connection_lost. Startup reads a valid environment and requests context asynchronously; real-time heartbeat every 15 seconds, independent of game time scale, max 4-second request, no overlapping requests, no frame-by-frame network requests while idle. On failure context is cleared; automatic reconnection uses the same per-launch capability. The SDK has no direct cloud or admin APIs. No account cookie, raw account ID or encryption key is supplied. Nonce is memory-only; never log it. This is cooperative integration, not an OS sandbox, DRM or proof of process identity. The game decides how to react to lost connection; local saves are not encrypted or uploaded by this addon.
 
+## Cooperative checkpoints
+
+After connecting, call `await SysOne.discover_methods()` and check for `session.poll`, `session.saved` and `session.restored`. If your game supports checkpoints, call `await SysOne.poll_save_session()` from a real-time timer about twice per second. Each successful result has `saveRequest` and `resumeSlot` strings, either of which can be empty. Retry a busy poll on the next timer tick.
+
+On a nonempty `resumeSlot`, load and validate the matching local save, call `await SysOne.acknowledge_restore(slot)`, and signal ready after initializing the restored scene. On a nonempty `saveRequest`, write the checkpoint with your game's save code. Call `await SysOne.acknowledge_save(request_id, slot)` with the new local slot and call `get_tree().quit(0)` after confirmation. Keep any prior checkpoint usable when a new attempt fails. [Windows session contract](../windows/README.md#save-and-exit-and-quick-resume)
+
 ## Development
 Explicitly enable boolean project setting sysone/allow_editor_standalone (default false) in a debug editor run; in project.godot add [sysone] and allow_editor_standalone=true (merge with an existing section if present). When all Launcher variables are absent, status is development and save directory is user://sysone-development; create the directory in your game before writing. Malformed or partial launcher context does not fall back to development. Exported games do not get this editor-only mode.
 

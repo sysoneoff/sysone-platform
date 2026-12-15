@@ -16,6 +16,9 @@ internal sealed class LibrarySurface : Grid
     public Button CleanupButton { get; } = new() { Content = "Review unused package files", Visibility = Visibility.Collapsed };
     public Button CancelMoveButton { get; } = new() { Content = "Cancel move", Visibility = Visibility.Collapsed };
     public Button StopButton { get; } = new() { Content = "Close product", Visibility = Visibility.Collapsed };
+    public Button SwitchButton { get; } = new() { Content = "Return to product", Visibility = Visibility.Collapsed };
+    public Button AchievementsButton { get; } = new() { Content = "Achievements", Visibility = Visibility.Collapsed };
+    private readonly TextBlock sessionDetails = new() { Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock heading = new() { Text = "Library", FontSize = 42,
         FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.8 };
@@ -51,6 +54,9 @@ internal sealed class LibrarySurface : Grid
         intro.Children.Add(new TextBlock { Text = "SYSONE · LIBRARY", FontSize = 13, Opacity = 0.75 });
         intro.Children.Add(heading);
         intro.Children.Add(status);
+        intro.Children.Add(sessionDetails);
+        intro.Children.Add(SwitchButton);
+        intro.Children.Add(AchievementsButton);
         intro.Children.Add(storage);
         intro.Children.Add(CleanupButton);
         Grid.SetRow(intro, 1);
@@ -78,6 +84,7 @@ internal sealed class LibrarySurface : Grid
         ActionButton.IsEnabled = false;
         MoveButton.Visibility = Visibility.Collapsed;
         CleanupButton.Visibility = Visibility.Collapsed;
+        AchievementsButton.Visibility = Visibility.Collapsed;
     }
 
     public void Guest()
@@ -92,12 +99,14 @@ internal sealed class LibrarySurface : Grid
         ActionButton.IsEnabled = true;
         MoveButton.Visibility = Visibility.Collapsed;
         CleanupButton.Visibility = Visibility.Collapsed;
+        AchievementsButton.Visibility = Visibility.Collapsed;
     }
 
     public void Show(string accountId, string name, OwnedProduct[] owned, string[] installed, bool trustAvailable,
         LibraryStorage? location, Preferences preferences)
     {
         heading.Text = name + " · Library";
+        AchievementsButton.Visibility = Visibility.Visible;
         ShowStorage(location);
         queueButtons.Clear();
         profileChoices.Clear();
@@ -263,14 +272,17 @@ internal sealed class LibrarySurface : Grid
         CleanupButton.IsEnabled = MoveButton.IsEnabled;
     }
 
-    public void SetRuntime(bool active, string? product = null)
+    public void SetRuntime(bool active, string? product = null, bool starting = false)
     {
         runtimeActive = active;
         foreach (var profile in profileChoices) profile.IsEnabled = !active && !storageMoving;
         MoveButton.IsEnabled = storageAvailable && !active && !storageMoving;
         CleanupButton.IsEnabled = MoveButton.IsEnabled;
         StopButton.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
-        if (active) status.Text = "Running · " + product + " in a separate Windows window.";
+        AchievementsButton.IsEnabled = !active;
+        if (active) status.Text = starting ? "Starting " + product + "…" :
+            "Running · " + product + " in a separate Windows window.";
+        else ShowSession(null, false);
         foreach (var (_, pair) in queueButtons)
         {
             pair.Action.IsEnabled = !active && !storageMoving && pair.Action.Tag is not "disabled";
@@ -279,6 +291,19 @@ internal sealed class LibrarySurface : Grid
             pair.Schedule.IsEnabled = pair.Repair.IsEnabled;
             pair.Uninstall.IsEnabled = !active && !storageMoving && pair.Uninstall.Visibility == Visibility.Visible;
         }
+    }
+
+    public void ShowSession(string? details, bool canSwitch)
+    {
+        sessionDetails.Text = details ?? "";
+        sessionDetails.Visibility = details == null ? Visibility.Collapsed : Visibility.Visible;
+        SwitchButton.Visibility = canSwitch ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public void RestoreProductFocus(string? product)
+    {
+        if (product != null && Visibility == Visibility.Visible && queueButtons.TryGetValue(product, out var row))
+            row.Action.Focus(FocusState.Programmatic);
     }
 
     public void SetStorageMoving(bool active, string? path = null, bool allowCancel = false)
@@ -321,7 +346,7 @@ internal sealed class LibrarySurface : Grid
     public void InstallFailed() => status.Text = "Install failed. Check your connection, disk space and package trust, then retry.";
     public void CleanupStatus(string message) => status.Text = message;
     public void LaunchFailed() => status.Text = "Product could not start. Verify the installed package and your current license.";
-    public void RuntimeExited() => status.Text = "Product session ended.";
+    public void RuntimeExited(string? message = null) => status.Text = message ?? "Product session ended.";
     public void DownloadsBusy() => status.Text = "Pause or finish active downloads before opening a product.";
     public void UninstallBusy() => status.Text = "Finish active downloads and cancel any pending repair for this product before uninstalling.";
 
@@ -332,6 +357,7 @@ internal sealed class LibrarySurface : Grid
         products.ItemsSource = null;
         queueButtons.Clear();
         profileChoices.Clear();
+        AchievementsButton.Visibility = Visibility.Collapsed;
         storage.Text = "";
         CleanupButton.Visibility = Visibility.Collapsed;
         ActionButton.Content = "Retry sign in";

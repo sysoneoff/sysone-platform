@@ -82,6 +82,51 @@ func signal_ready() -> bool:
 	_busy = false
 	return response.get("ok") == true and is_connected_to_launcher()
 
+func discover_methods() -> Array:
+	var reply := await _session_request("hello")
+	var methods: Variant = reply.get("methods")
+	if not methods is Array or methods.size() > Transport.METHODS.size():
+		return []
+	return methods.filter(func(method: Variant) -> bool: return method in Transport.METHODS)
+
+## Calling this opts the product into save-and-exit. Poll only if ready to handle both fields.
+func poll_save_session() -> Dictionary:
+	var reply := await _session_request("session.poll")
+	var state: Variant = reply.get("session")
+	if not state is Dictionary:
+		return {"ok": false}
+	var request: Variant = state.get("saveRequest", "")
+	var slot: Variant = state.get("resumeSlot", "")
+	if not request is String or (not request.is_empty() and not Transport.valid_hex(request, 32)):
+		return {"ok": false}
+	if not slot is String or (not slot.is_empty() and not CloudTransfer.valid_id(slot)):
+		return {"ok": false}
+	return {"ok": true, "saveRequest": request, "resumeSlot": slot}
+
+## Call after persisting a local checkpoint. Exit with code 0 after receiving confirmation.
+func acknowledge_save(request: String, slot: String) -> bool:
+	if not Transport.valid_hex(request, 32) or not CloudTransfer.valid_id(slot):
+		return false
+	var reply := await _session_request("session.saved", {"saveRequest": request, "slot": slot})
+	return reply.get("ok") == true
+
+func acknowledge_restore(slot: String) -> bool:
+	if not CloudTransfer.valid_id(slot):
+		return false
+	var reply := await _session_request("session.restored", {"slot": slot})
+	return reply.get("ok") == true
+
+func _session_request(method: String, payload: Dictionary = {}) -> Dictionary:
+	if not is_connected_to_launcher() or _busy:
+		return {}
+	_busy = true
+	var generation := _generation
+	var reply := await Transport.request_runtime(get_tree(), _port, _nonce, method, payload)
+	if generation != _generation:
+		return {}
+	_busy = false
+	return reply
+
 func get_player_id() -> String:
 	return str(_context.get("player", "")) if is_connected_to_launcher() else ""
 
@@ -115,6 +160,8 @@ func refresh_context() -> bool:
 		var data: Dictionary = result["context"]
 		# Only documented fields, no arbitrary server properties.
 		_context = {"product": data.product, "version": data.version, "player": data.player, "saveDirectory": data.saveDirectory, "runtime": data.runtime}
+		if data.get("session") is String and Transport.valid_hex(data.session, 32):
+			_context["session"] = data.session
 		_set_status("connected")
 		if previous != _context:
 			context_ready.emit(get_context())

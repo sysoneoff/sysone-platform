@@ -103,18 +103,11 @@ internal sealed class NativeCanvasRuntime : IDisposable
                 Draw();
             };
             saveButton.Click += (_, _) => { try { Save(); } catch { status.Text = "Save failed. Check the disk and retry."; } };
-            closeButton.Click += (_, _) => candidate.Close();
+            closeButton.Click += (_, _) => RequestClose();
             candidate.AppWindow.Closing += (_, e) =>
             {
                 if (forceClose) return;
-                Finish(null);
-                if (!dirty) return;
-                try { Save(); }
-                catch
-                {
-                    e.Cancel = true;
-                    status.Text = "Save failed. Close again after fixing the disk, or force stop from Library.";
-                }
+                e.Cancel = !SaveBeforeClose();
             };
             candidate.Closed += (_, _) =>
             {
@@ -128,6 +121,7 @@ internal sealed class NativeCanvasRuntime : IDisposable
             window = candidate;
             candidate.Activate();
             Draw();
+            ProductTools.AddCaptureControls(bar, prepared, () => window == candidate, Capture);
         }
         catch
         {
@@ -213,8 +207,44 @@ internal sealed class NativeCanvasRuntime : IDisposable
 
     public bool RequestClose()
     {
+        if (!SaveBeforeClose()) return false;
         window?.Close();
         return !Running;
+    }
+
+    private bool SaveBeforeClose()
+    {
+        Finish(null);
+        if (!dirty) return true;
+        try { Save(); return true; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            if (status != null) status.Text = "Save failed. Fix the disk and retry, or force stop from Library.";
+            return false;
+        }
+    }
+
+    public void Activate() => ProductTools.Restore(window);
+
+    private async System.Threading.Tasks.Task<byte[]> Capture()
+    {
+        var target = canvas ?? throw new InvalidOperationException("Canvas is closed.");
+        var width = target.ActualWidth;
+        var height = target.ActualHeight;
+        if (width < 1 || height < 1) throw new InvalidOperationException("Canvas has no visible area.");
+        var scale = Math.Min(1, 1920 / Math.Max(width, height));
+        var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+        await bitmap.RenderAsync(target, Math.Max(1, (int)(width * scale)), Math.Max(1, (int)(height * scale)));
+        var buffer = await bitmap.GetPixelsAsync();
+        using var reader = Windows.Storage.Streams.DataReader.FromBuffer(buffer);
+        var pixels = new byte[buffer.Length];
+        reader.ReadBytes(pixels);
+        using var png = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+        var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, png);
+        encoder.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Ignore,
+            (uint)bitmap.PixelWidth, (uint)bitmap.PixelHeight, 96, 96, pixels);
+        await encoder.FlushAsync();
+        return await ProductTools.ReadPng(png);
     }
 
     public void Dispose()
