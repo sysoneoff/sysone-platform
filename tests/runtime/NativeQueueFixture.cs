@@ -124,6 +124,9 @@ internal static class NativeQueueFixture
                 await scheduling.StartDueUpdates(due.AddSeconds(-1));
                 Check(scheduling.Snapshot().Any(job => job.product == first.Product && job.state == "scheduled"),
                     "The future update did not remain scheduled");
+                // Dispose requests retirement; Stop awaits the worker and exclusive account lease release.
+                // Reopen only after retirement, including when a scheduled job has no active install.
+                await scheduling.Stop().WaitAsync(TimeSpan.FromSeconds(10));
             }
             var updateStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var updateCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
