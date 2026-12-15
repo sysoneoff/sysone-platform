@@ -17,10 +17,10 @@ internal sealed class StoreSurface : Grid
         MinWidth = 132 };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.8 };
     private string catalogState = "";
-    public Grid Body { get; } = new() { Padding = new Thickness(32), RowSpacing = 20 };
+    public Grid Body { get; } = new() { Padding = new Thickness(32, 20, 32, 20), RowSpacing = 14 };
     public Button BackButton { get; } = new() { Content = "← Back" };
     public ListView Products { get; } = new() { SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true,
-        Height = 240, VerticalAlignment = VerticalAlignment.Center };
+        Height = 240, VerticalAlignment = VerticalAlignment.Top };
     public event Action<Product>? ProductOpened;
 
     public StoreSurface()
@@ -28,23 +28,26 @@ internal sealed class StoreSurface : Grid
         Visibility = Visibility.Collapsed;
         Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 13, 25, 41));
         Children.Add(Body);
-        var navigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 18 };
+        var navigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         navigation.Children.Add(BackButton);
-        navigation.Children.Add(new TextBlock { Text = "Store", FontSize = 30,
+        navigation.Children.Add(new TextBlock { Text = "Store", FontSize = 26,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         navigation.Children.Add(query);
         navigation.Children.Add(access);
         navigation.Children.Add(order);
-        var heading = new StackPanel { Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        var heading = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Top };
         heading.Children.Add(new TextBlock { Text = "SYSONE · STORE", FontSize = 13, Opacity = 0.75 });
-        heading.Children.Add(new TextBlock { Text = "Gaming & Programming", FontSize = 42,
+        heading.Children.Add(new TextBlock { Text = "Gaming & Programming", FontSize = 32,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         heading.Children.Add(new TextBlock { Text = "Browse published products. Product Keys are redeemed in Library.",
             TextWrapping = TextWrapping.Wrap, Opacity = 0.82 });
-        foreach (var element in new FrameworkElement[] { navigation, heading, Products, status })
+        var navigationScroll = new ScrollViewer { Content = navigation, HorizontalScrollMode = ScrollMode.Enabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollMode = ScrollMode.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        foreach (var element in new FrameworkElement[] { navigationScroll, heading, Products, status })
         {
             Grid.SetRow(element, Body.RowDefinitions.Count);
-            Body.RowDefinitions.Add(new RowDefinition { Height = element == heading ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+            Body.RowDefinitions.Add(new RowDefinition { Height = element == Products ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
             Body.Children.Add(element);
         }
         Products.ItemsPanel = (ItemsPanelTemplate)Application.Current.Resources["RailPanel"];

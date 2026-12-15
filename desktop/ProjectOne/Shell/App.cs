@@ -61,6 +61,19 @@ public partial class App : Application
         }
         window.Activated += (_, state) => home.SetForeground(state.WindowActivationState != WindowActivationState.Deactivated);
         window.Closed += (_, _) => { home.Close(); account.Dispose(); http.Dispose(); };
+        if (Microsoft.UI.Windowing.AppWindowTitleBar.IsCustomizationSupported() &&
+            !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
+        {
+            var caption = window.AppWindow.TitleBar;
+            var dark = Windows.UI.Color.FromArgb(255, 12, 20, 32);
+            var white = Windows.UI.Color.FromArgb(255, 240, 245, 255);
+            caption.BackgroundColor = caption.InactiveBackgroundColor = dark;
+            caption.ForegroundColor = caption.InactiveForegroundColor = white;
+            caption.ButtonBackgroundColor = caption.ButtonInactiveBackgroundColor = dark;
+            caption.ButtonForegroundColor = caption.ButtonInactiveForegroundColor = white;
+            caption.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(255, 36, 57, 79);
+            caption.ButtonHoverForegroundColor = white;
+        }
         window.Activate();
         home.Refresh();
     }
@@ -114,7 +127,7 @@ internal sealed class Home
         VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock heroKicker = new() { Text = "SYSONE · GAMING", FontSize = 13, Opacity = 0.75 };
-    private readonly TextBlock heroHeading = new() { Text = "Welcome to SysOne", FontSize = 36,
+    private readonly TextBlock heroHeading = new() { Text = "Welcome to SysOne", FontSize = 40,
         FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBox search = new() { PlaceholderText = "Search", MaxLength = 120, Width = 176, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button back = new() { Content = "← Back" };
@@ -122,7 +135,12 @@ internal sealed class Home
     private readonly TextBlock title = new() { FontSize = 28, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock description = new() { TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel hub = new() { Spacing = 20, Padding = new Thickness(32) };
-    private readonly Grid home = new() { Padding = new Thickness(24), RowSpacing = 12 };
+    private readonly Grid home = new() { Padding = new Thickness(32, 18, 32, 20), RowSpacing = 14 };
+    private readonly Image wallpaper = new() { Stretch = Stretch.UniformToFill, IsHitTestVisible = false };
+    private readonly Border wallpaperShade = new() { IsHitTestVisible = false };
+    private readonly Button productDetails = new() { Content = "Product details  →", MinHeight = 40,
+        Padding = new Thickness(18, 8, 18, 8), CornerRadius = new CornerRadius(10),
+        HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
     private bool unavailable;
     private DateTimeOffset? cachedAt;
     private TimeSpan? lastCatalogRequest;
@@ -336,6 +354,11 @@ internal sealed class Home
         var page = new ScrollViewer { Content = hub, Visibility = Visibility.Collapsed,
             Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 13, 25, 41)) };
         detailPage = page;
+        // Artwork is part of Home so it disappears with the original transition source.
+        // Negative margin covers the Home padding, not the system caption.
+        wallpaper.Margin = wallpaperShade.Margin = new Thickness(-32, -18, -32, -20);
+        home.Children.Add(wallpaper);
+        home.Children.Add(wallpaperShade);
         View.Children.Add(home);
         View.Children.Add(storeSurface);
         View.Children.Add(settingsSurface);
@@ -1343,7 +1366,7 @@ internal sealed class Home
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Enabled,
             VerticalScrollMode = ScrollMode.Disabled };
         headerScroll.SizeChanged += (_, e) => headerContent.MinWidth = e.NewSize.Width;
-        var header = new Border { Child = headerScroll, Padding = new Thickness(8), CornerRadius = new CornerRadius(12),
+        var header = new Border { Child = headerScroll, Padding = new Thickness(8), CornerRadius = new CornerRadius(14),
             Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 33, 50)) };
         headerSurface = header;
 
@@ -1353,23 +1376,34 @@ internal sealed class Home
         AddShortcut(settings, Symbol.Setting, "Settings");
         void AddShortcut(Button button, Symbol symbol, string label)
         {
-            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            content.Children.Add(new SymbolIcon(symbol));
-            content.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+            var content = new StackPanel { Orientation = Orientation.Vertical, Spacing = 5,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            content.Children.Add(new SymbolIcon(symbol) { Width = 26, Height = 26 });
+            content.Children.Add(new TextBlock { Text = label, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center });
             button.Content = content;
-            button.MinHeight = 40;
+            button.Width = 86;
+            button.Height = 72;
+            button.Padding = new Thickness(6);
+            button.CornerRadius = new CornerRadius(12);
             shortcuts.Children.Add(button);
         }
         var shortcutScroll = new ScrollViewer { Content = shortcuts, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Enabled,
             VerticalScrollMode = ScrollMode.Disabled };
-        var hero = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 620,
+        var hero = new StackPanel { Spacing = 10, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 680,
             HorizontalAlignment = HorizontalAlignment.Left };
         heroSurface = hero;
         hero.Children.Add(heroKicker);
         hero.Children.Add(heroHeading);
         hero.Children.Add(details);
-        foreach (var element in new FrameworkElement[] { header, shortcutScroll, hero, products, status })
+        hero.Children.Add(productDetails);
+        productDetails.Click += (_, _) =>
+        {
+            if (products.SelectedItem is Product current) OpenProduct(current, products, home);
+        };
+        status.FontSize = 12;
+        status.Opacity = 0.8;
+        foreach (var element in new FrameworkElement[] { header, shortcutScroll, products, hero, status })
         {
             Grid.SetRow(element, home.RowDefinitions.Count);
             home.RowDefinitions.Add(new RowDefinition { Height = element == hero ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
@@ -1377,8 +1411,10 @@ internal sealed class Home
         }
         products.ItemsPanel = (ItemsPanelTemplate)Application.Current.Resources["RailPanel"];
         products.ItemTemplate = (DataTemplate)Application.Current.Resources["HomeProductTile"];
-        products.Height = 152;
-        products.VerticalAlignment = VerticalAlignment.Bottom;
+        Grid.SetRowSpan(wallpaper, home.RowDefinitions.Count);
+        Grid.SetRowSpan(wallpaperShade, home.RowDefinitions.Count);
+        products.Height = 164;
+        products.VerticalAlignment = VerticalAlignment.Top;
         ScrollViewer.SetHorizontalScrollMode(products, ScrollMode.Enabled);
         ScrollViewer.SetHorizontalScrollBarVisibility(products, ScrollBarVisibility.Auto);
         ScrollViewer.SetVerticalScrollMode(products, ScrollMode.Disabled);
@@ -1393,8 +1429,12 @@ internal sealed class Home
                 heroKicker.Text = "SYSONE · " + (sectionIndex == 1 ? "PROGRAMMING" : "GAMING");
                 heroHeading.Text = sectionIndex == 1 ? "Programming" : "Gaming";
                 details.Text = "";
+                productDetails.Visibility = Visibility.Collapsed;
+                NativeArtwork.SetUrl(wallpaper, null);
                 return;
             }
+            productDetails.Visibility = Visibility.Visible;
+            NativeArtwork.SetUrl(wallpaper, current.WallpaperUrl);
             if (search.Text.Length == 0) selection[current.Kind] = current.ProductId;
             heroKicker.Text = "SYSONE · " + (current.Kind == "GAME" ? "GAMING" : "PROGRAMMING");
             heroHeading.Text = current.Name;
@@ -1495,6 +1535,7 @@ internal sealed class Home
         var surface = highContrast
             ? background : Windows.UI.Color.FromArgb(255, 13, 25, 41);
         View.Background = new SolidColorBrush(background);
+        wallpaper.Visibility = wallpaperShade.Visibility = highContrast ? Visibility.Collapsed : Visibility.Visible;
         if (highContrast) home.Background = null;
         else
         {
@@ -1506,6 +1547,15 @@ internal sealed class Home
             backdrop.GradientStops.Add(new GradientStop { Color = background, Offset = 0 });
             backdrop.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(255, 20, 38, 61), Offset = 1 });
             home.Background = backdrop;
+            var shade = new LinearGradientBrush
+            {
+                StartPoint = new Windows.Foundation.Point(0, 0.5),
+                EndPoint = new Windows.Foundation.Point(1, 0.5)
+            };
+            shade.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(232, 8, 14, 24), Offset = 0 });
+            shade.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(175, 8, 14, 24), Offset = 0.48 });
+            shade.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(65, 8, 14, 24), Offset = 1 });
+            wallpaperShade.Background = shade;
         }
         storeSurface.Background = new SolidColorBrush(surface);
         settingsSurface.Background = new SolidColorBrush(surface);

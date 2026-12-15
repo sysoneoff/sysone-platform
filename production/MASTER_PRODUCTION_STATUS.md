@@ -1,5 +1,11 @@
 # SysOne production checkpoint · 2026-12-12 UTC
 
+## Native visual finishing · UI-01 (Owner review pending)
+
+- Home uses the approved horizontal rail above product details, compact icon shortcuts, a dark Windows caption and product artwork projected from the shared public media contract. Store cards use the same artwork loader and a compact responsive header. Missing artwork uses the original brand fallback, not invented game imagery.
+- Artwork is HTTPS-only immutable GitHub raw media, validated against the existing browser URL contract, with bounded downloads, dimensions, two concurrent requests, cancellation and a 16 MiB in-memory compressed cache. The persisted public catalog excludes media URLs. Existing entitlement, signature and session paths are unchanged.
+- Evidence: source changes only until the exact-SHA Windows build and Owner W2/W3 pass. No production deployment or Router scope completion is implied. Remaining UI scope includes custom chrome/fullscreen, Control Center, profile, Library, Settings, Owner Center, wallpaper transitions and device visual acceptance. No change to R04 status.
+
 ## Native runtime and SDK · R04
 
 - At `15fe515db76268ade61efa13e6c28593562ffe2a`, Windows QA run 49617420443 passed the compatibility package/SDK and standalone runtime conformance step and the native WinUI build and UI Automation. [Windows job](https://github.com/sysoneoff/sysone-platform/actions/runs/49617420443/job/152803107000) · [Native job](https://github.com/sysoneoff/sysone-platform/actions/runs/49617420443/job/152803106628)

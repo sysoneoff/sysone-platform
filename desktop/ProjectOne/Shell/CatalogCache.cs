@@ -38,7 +38,7 @@ internal sealed class CatalogCache(string directory)
                 && p.Name is { Length: > 0 and <= 120 } && p.ProductId is { Length: > 0 and <= 96 }
                 && p.About is { Length: <= 4000 } && p.Compatibility is { Length: <= 64 }
                 && p.Revision >= 0 && (p.PriceUzs is null or > 0 and <= 1000000000)
-                && (p.Free != true || p.PriceUzs is null)) ? snapshot : null;
+                && (p.Free != true || p.PriceUzs is null)) ? snapshot with { Items = snapshot.Items.Select(WithoutArtwork).ToArray() } : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -46,13 +46,15 @@ internal sealed class CatalogCache(string directory)
         }
     }
 
+    private static Product WithoutArtwork(Product p) => p with { CoverUrl = null, WallpaperUrl = null };
+
     public async Task SaveAsync(Product[] products, CancellationToken token)
     {
         var temporary = path + "." + Guid.NewGuid().ToString("N");
         try
         {
             token.ThrowIfCancellationRequested();
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(new CatalogSnapshot(DateTimeOffset.UtcNow, products));
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(new CatalogSnapshot(DateTimeOffset.UtcNow, products.Select(WithoutArtwork).ToArray()));
             if (bytes.Length > MaxBytes) return;
             Directory.CreateDirectory(directory);
             await File.WriteAllBytesAsync(temporary, bytes, token).ConfigureAwait(false);

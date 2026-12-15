@@ -40,14 +40,33 @@ internal static class CatalogFixture
         }
         catch (OperationCanceledException) { }
 
+        const string validArt = "https://raw.githubusercontent.com/sysoneoff/game/0123456789abcdef0123456789abcdef01234567/art/cover.png";
+        if (!Catalog.ValidArtwork(validArt) ||
+            Catalog.ValidArtwork(validArt.Replace("raw.githubusercontent.com", "example.test")) ||
+            Catalog.ValidArtwork(validArt.Replace("0123456789abcdef0123456789abcdef01234567", "main")) ||
+            Catalog.ValidArtwork(validArt.Replace("/art/", "/../")) ||
+            Catalog.ValidArtwork(validArt + "?token=secret"))
+            throw new Exception("Artwork URL boundary failed");
+        var mediaData = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            items = new[] { new { product = "media", name = "Media", kind = "GAME", about = "",
+                media_json = JsonSerializer.Serialize(new { cover = validArt, wallpaper = "https://example.test/private.png" }) } }
+        });
+        var projected = Catalog.Parse(mediaData, default)[0];
+        if (projected.CoverUrl != validArt || projected.WallpaperUrl != null)
+            throw new Exception("Catalog artwork validation failed");
+
         var root = Directory.CreateTempSubdirectory("sysone-catalog-");
         try
         {
             var cache = new CatalogCache(root.FullName);
             await cache.SaveAsync(items, default);
+            await cache.SaveAsync(new[] { items[0] with { CoverUrl = validArt, WallpaperUrl = validArt }, items[1], items[2] }, default);
             var saved = await cache.ReadAsync(default);
             if (saved?.Items.Length != 3 || saved.Items[0] != items[0]) throw new Exception("Offline projection lost");
             var path = Directory.GetFiles(root.FullName)[0];
+            if ((await File.ReadAllTextAsync(path)).Contains(validArt, StringComparison.Ordinal))
+                throw new Exception("Artwork URL persisted in the offline catalog");
             await File.WriteAllTextAsync(path, JsonSerializer.Serialize(
                 new CatalogSnapshot(DateTimeOffset.UtcNow.AddDays(-8), items)));
             if (await cache.ReadAsync(default) != null) throw new Exception("Expired snapshot accepted");
