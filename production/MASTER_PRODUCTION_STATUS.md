@@ -48,7 +48,7 @@ Linux Node 24.22.3, npm 11.19.1, .NET 10.0.116. Local checks limited to configur
 
 ## Focused shell finishing · R01
 
-- Store keeps offline/cache context with filter counts and empty results, exposes named controls plus a polite live status, and uses compact minimum widths for its filters. Windows smoke now exercises Escape, Backspace and Alt+Left from Store plus Escape from Library. Static source and diff checks are pending for this checkpoint; no Windows result is claimed. Next action: review the Windows run for this commit, then Owner Windows keyboard and screen-reader acceptance.
+- R01 is implemented in `175a94e` and `38c1e06`: Store controls have UI Automation names, polite live catalog state, cache/offline and no-results messaging, and compact filter widths; Windows smoke covers Escape, Backspace and Alt+Left from Store and Escape from Library. Existing shell navigation restores focus when these surfaces close. Follow-up `85bb699` fixes the WinUI `AutomationLiveSetting` namespace. Static review confirms all four key paths and accessible Store controls are present; `git diff --check` is clean. No Windows run matching this source has been recorded. Next action: review the Windows run for the router-submitted source, then Owner Windows keyboard and screen-reader acceptance.
 
 ## Product Key batch continuation · 13 December 2026
 
