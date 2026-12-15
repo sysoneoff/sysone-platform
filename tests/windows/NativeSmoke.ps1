@@ -5,6 +5,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
+Add-Type -AssemblyName System.Windows.Forms
 $expected = ((Get-Content -LiteralPath (Join-Path (Split-Path -Parent $Archive) 'SHA256SUMS') -Raw) -split '\s+')[0]
 if ($expected -notmatch '^[0-9A-Fa-f]{64}$' -or $expected -ne (Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash) {
     throw 'Native staging ZIP digest mismatch'
@@ -53,7 +54,10 @@ try {
     Invoke-SysOneButton 'Open Store'
     [void](Wait-SysOneControl 'Store products')
     [void](Wait-SysOneControl 'Store access')
-    Invoke-SysOneButton 'Store Back'
+    [void](Wait-SysOneControl 'Store status')
+    $storeBack = Wait-SysOneControl 'Store Back'
+    $storeBack.SetFocus()
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
     Start-Sleep -Milliseconds 450
     Invoke-SysOneButton 'Library'
     [void](Wait-SysOneControl 'Owned products')

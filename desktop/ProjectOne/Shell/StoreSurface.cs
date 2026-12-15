@@ -13,6 +13,7 @@ internal sealed class StoreSurface : Grid
     private readonly ComboBox access = new() { Header = "Access", ItemsSource = new[] { "All", "Free", "Product Key" }, SelectedIndex = 0 };
     private readonly ComboBox order = new() { Header = "Order", ItemsSource = new[] { "Name", "Price ↑", "Price ↓" }, SelectedIndex = 0 };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.8 };
+    private string catalogState = "";
     public Grid Body { get; } = new() { Padding = new Thickness(32), RowSpacing = 20 };
     public Button BackButton { get; } = new() { Content = "← Back" };
     public ListView Products { get; } = new() { SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true,
@@ -54,6 +55,9 @@ internal sealed class StoreSurface : Grid
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(access, "Store access");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(order, "Store order");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(query, "Search Store");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(status, "Store status");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(status,
+            Microsoft.UI.Xaml.Automation.AutomationLiveSetting.Polite);
         query.TextChanged += (_, _) => Filter();
         access.SelectionChanged += (_, _) => Filter();
         order.SelectionChanged += (_, _) => Filter();
@@ -70,7 +74,7 @@ internal sealed class StoreSurface : Grid
     public void Show(Product[]? items, bool offline, bool cached)
     {
         catalog = items;
-        status.Text = items is null ? offline ? "Store unavailable. Retry from Home." : "Loading public catalog…"
+        catalogState = items is null ? offline ? "Store unavailable. Retry from Home." : "Loading public catalog…"
             : offline ? "Offline catalog. Product actions require a connection."
             : cached ? "Saved public catalog. Refresh from Home for the latest products." : "";
         Filter();
@@ -78,11 +82,13 @@ internal sealed class StoreSurface : Grid
 
     private void Filter()
     {
-        if (catalog is null) { Products.ItemsSource = null; return; }
+        if (catalog is null) { Products.ItemsSource = null; status.Text = catalogState; return; }
         var visible = Catalog.Filter(catalog, 2, query.Text, access.SelectedIndex, order.SelectedIndex);
         Products.ItemsSource = visible;
-        if (visible.Length == 0) status.Text = query.Text.Length > 0 ? "No matching products." : "No published products.";
-        else if (!status.Text.StartsWith("Offline", StringComparison.Ordinal) &&
-            !status.Text.StartsWith("Saved", StringComparison.Ordinal)) status.Text = $"{visible.Length} products";
+        var resultState = visible.Length == 0
+            ? query.Text.Length > 0 || (catalog.Length > 0 && access.SelectedIndex != 0)
+                ? "No matching products." : "No published products."
+            : $"{visible.Length} products";
+        status.Text = catalogState.Length == 0 ? resultState : catalogState + " " + resultState;
     }
 }
