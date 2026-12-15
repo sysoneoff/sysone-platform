@@ -60,7 +60,7 @@ internal sealed class StoreSurface : Grid
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(query, "Search Store");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(status, "Store status");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(status,
-            Microsoft.UI.Xaml.Automation.AutomationLiveSetting.Polite);
+            Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(heading, "Store catalog");
         query.TextChanged += (_, _) => Filter();
         access.SelectionChanged += (_, _) => Filter();
