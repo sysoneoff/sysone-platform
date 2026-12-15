@@ -49,6 +49,10 @@ namespace SysOne.ProjectOne
         [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hwnd,out Rect rect);
         [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd,int command);
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+        [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd,StringBuilder text,int capacity);
         [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd,uint cmd);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
         [DllImport("user32.dll",EntryPoint="GetWindowLongW")] static extern int GetWindowLong(IntPtr hwnd,int index);
@@ -67,8 +71,28 @@ namespace SysOne.ProjectOne
         public bool Running=>!disposed&&process!=null&&!process.HasExited;
         const int WsChild=0x40000000;
         const uint GaParent=1;
-        // Discovery is read-only. Window switching remains under Windows control.
         internal IntPtr GameWindow=>FindGameWindow();
+        internal IReadOnlyList<(IntPtr Handle, string Title)> ProductWindows()
+        {
+            var windows = new List<(IntPtr, string)>();
+            if (!Running) return windows;
+            EnumWindows((hwnd, _) =>
+            {
+                if (!Eligible(hwnd)) return true;
+                var title = new StringBuilder(161);
+                GetWindowText(hwnd, title, title.Capacity);
+                windows.Add((hwnd, title.ToString()));
+                return windows.Count < 16;
+            }, IntPtr.Zero);
+            return windows;
+        }
+
+        internal bool RestoreProductWindow(IntPtr window)
+        {
+            if (!Running || !Eligible(window)) return false;
+            if (IsIconic(window)) ShowWindowAsync(window, 9); // SW_RESTORE
+            return Running && Eligible(window) && SetForegroundWindow(window);
+        }
         bool OwnWindow(IntPtr hwnd){
             if(hwnd==IntPtr.Zero||!IsWindow(hwnd)||process==null)return false;
             GetWindowThreadProcessId(hwnd,out uint owner);return owner==(uint)process.Id;

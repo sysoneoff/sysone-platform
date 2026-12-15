@@ -45,16 +45,18 @@ internal sealed class NativeWebRuntime : IDisposable
             await web.EnsureCoreWebView2Async(environment);
             token.ThrowIfCancellationRequested();
             var core = web.CoreWebView2;
-            var origin = "https://product.sysone.invalid";
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.IsWebMessageEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(WebProductContext.Script(
+                prepared.Product, prepared.Version, Guid.NewGuid().ToString("N")));
+            token.ThrowIfCancellationRequested();
             core.SetVirtualHostNameToFolderMapping("product.sysone.invalid", prepared.Payload,
                 CoreWebView2HostResourceAccessKind.DenyCors);
             static bool Local(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
-                uri.GetLeftPart(UriPartial.Authority) == "https://product.sysone.invalid";
+                uri.GetLeftPart(UriPartial.Authority) == WebProductContext.Origin;
             core.NavigationStarting += (_, e) => { if (!Local(e.Uri)) e.Cancel = true; };
             core.FrameNavigationStarting += (_, e) => { if (!Local(e.Uri)) e.Cancel = true; };
             core.NewWindowRequested += (_, e) => e.Handled = true;
@@ -125,7 +127,7 @@ internal sealed class NativeWebRuntime : IDisposable
             core.NavigationCompleted += NavigationCompleted;
             try
             {
-                core.Navigate(origin + "/" + path);
+                core.Navigate(WebProductContext.Origin + "/" + path);
                 if (!await ready.Task.WaitAsync(TimeSpan.FromSeconds(25), token))
                     throw new InvalidOperationException("The installed web entry did not load.");
             }
@@ -134,7 +136,7 @@ internal sealed class NativeWebRuntime : IDisposable
                 if (window == candidate) core.NavigationCompleted -= NavigationCompleted;
             }
             close.IsEnabled = true;
-            ProductTools.AddCaptureControls(bar, prepared, () => window == candidate, async () =>
+            ProductTools.AddCaptureControls(candidate, bar, prepared, () => window == candidate, async () =>
             {
                 if (web.ActualWidth * web.ActualHeight * Math.Pow(panel.XamlRoot.RasterizationScale, 2) > 8_400_000)
                     throw new InvalidOperationException("Reduce the window size before capturing.");

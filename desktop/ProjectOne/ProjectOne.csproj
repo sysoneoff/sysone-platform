@@ -30,6 +30,7 @@
     <Compile Include="HttpsObjectTransport.cs"/>
     <Compile Include="ProductSdk.cs"/>
     <Compile Include="WindowsExeHost.cs"/>
+    <Compile Include="MotionJpeg.cs"/>
     <Content Include="../../public/project-one/assets/brand/app-512.png" Link="brand.png" CopyToOutputDirectory="PreserveNewest"/>
     <Content Include="../../public/project-one/platform/assets/instant.gif" Link="instant.gif" CopyToOutputDirectory="PreserveNewest"/>
     <Content Include="../../public/project-one/platform/assets/startup.ogg" Link="startup.ogg" CopyToOutputDirectory="PreserveNewest"/>

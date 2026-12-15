@@ -931,7 +931,27 @@ internal sealed class Home
             sound.SetForeground(shellForeground);
             await ResumeOwnDownloads();
         };
-        librarySurface.SwitchButton.Click += (_, _) => nativeRuntime.SwitchToProduct();
+        librarySurface.SwitchButton.Click += async (_, _) =>
+        {
+            IntPtr? selected = null;
+            var windows = nativeRuntime.ProductWindows;
+            if (windows.Count > 1)
+            {
+                var choices = new ListView { MaxHeight = 280, SelectionMode = ListViewSelectionMode.Single };
+                for (var i = 0; i < windows.Count; i++)
+                    choices.Items.Add(string.IsNullOrWhiteSpace(windows[i].Title) ? $"Product window {i + 1}" : windows[i].Title);
+                choices.SelectedIndex = 0;
+                var picker = new ContentDialog
+                {
+                    XamlRoot = View.XamlRoot, Title = "Switch product window", Content = choices,
+                    PrimaryButtonText = "Switch", CloseButtonText = "Cancel"
+                };
+                if (await picker.ShowAsync() != ContentDialogResult.Primary || choices.SelectedIndex < 0) return;
+                selected = windows[choices.SelectedIndex].Handle;
+            }
+            if (!nativeRuntime.SwitchToProduct(selected) && nativeRuntime.IsExe)
+                librarySurface.ReportSwitchUnavailable();
+        };
         librarySurface.AchievementsButton.Click += async (_, _) =>
         {
             if (HasRunningProduct) return;

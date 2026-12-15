@@ -228,6 +228,9 @@ namespace SysOne.ProjectOne
                         await host.Start(System.Reflection.Assembly.GetExecutingAssembly().Location,"qa-window-host",temp,"1.0.0","qa-account");
                         var first=host.GameWindow;
                         if(!IsTopLevel(first))throw new Exception("Initial game window must stay top-level");
+                        if (!host.ProductWindows().Any(window => window.Handle == first) ||
+                            host.RestoreProductWindow(form.Handle))
+                            throw new Exception("Product switching must select only windows owned by the running product.");
                         var until=DateTime.UtcNow.AddSeconds(18);
                         while(DateTime.UtcNow<until){
                             if(!host.Running)throw new Exception("Fixture exited");
@@ -235,6 +238,9 @@ namespace SysOne.ProjectOne
                             await Task.Delay(100);
                         }
                         if(!IsTopLevel(host.GameWindow)||host.GameWindow==first)throw new Exception("Replacement game window must stay top-level");
+                        if (!host.ProductWindows().Any(window => window.Handle == host.GameWindow) ||
+                            host.RestoreProductWindow(first))
+                            throw new Exception("Product switching must follow replacement windows and reject a stale handle.");
                         form.WindowState=FormWindowState.Normal;
                         if(!host.Running||!IsTopLevel(host.GameWindow))throw new Exception("Restoring launcher must not change game parent");
                         await host.RequestClose();

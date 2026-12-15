@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 const read=p=>readFileSync(new URL('../../'+p,import.meta.url),'utf8');
 test('SDK transport is per launch, local-only and capability scoped',()=>{
  const s=read('desktop/ProjectOne/ProductSdk.cs'),h=read('desktop/ProjectOne/WindowsExeHost.cs'),w=read('desktop/ProjectOne/Workspace.cs');
@@ -24,6 +25,33 @@ test('old Windows conformance runner uses the current single-instance constructo
  const c=read('tests/windows/Conformance.cs');
  assert.match(c,/new InstanceGate\(launchArgs\)/);
  assert.match(c,/new Launcher\(launchArgs,instance\)/);
+});
+
+test('installed web SDK publishes only immutable launch context in the product document', () => {
+ const source = read('desktop/ProjectOne/Shell/WebProductContext.cs');
+ const origin = 'https://product.sysone.invalid';
+ const context = {product: 'fixture', version: '1', session: 'ephemeral', runtime: 'web/1'};
+ const script = source.match(/return \$\$"""([\s\S]+?)""";/)[1]
+   .replace('{{Origin}}', origin).replace('{{context}}', JSON.stringify(context));
+ const window = {};
+ window.top = window;
+ runInNewContext(script, {window, location: {origin}});
+ assert.deepEqual(JSON.parse(JSON.stringify(window.SysOneNative.hello())),
+   {v: 1, methods: ['hello', 'context']});
+ assert.deepEqual(JSON.parse(JSON.stringify(window.SysOneNative.context())), context);
+ assert.ok(Object.isFrozen(window.SysOneNative.context()));
+ assert.equal(Object.getOwnPropertyDescriptor(window, 'SysOneNative').writable, false);
+
+ const child = {top: window};
+ const external = {};
+ external.top = external;
+ runInNewContext(script, {window: child, location: {origin}});
+ runInNewContext(script, {window: external, location: {origin: 'https://example.test'}});
+ assert.equal(child.SysOneNative, undefined);
+ assert.equal(external.SysOneNative, undefined);
+ const host = read('desktop/ProjectOne/Shell/NativeWebRuntime.cs');
+ assert.match(host, /IsWebMessageEnabled = false/);
+ assert.match(host, /await core.AddScriptToExecuteOnDocumentCreatedAsync\(WebProductContext.Script/);
 });
 
 test('Per-game SDK uses fixed product/account, no arbitrary routes or provider credentials',()=>{

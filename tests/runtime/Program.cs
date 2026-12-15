@@ -218,12 +218,20 @@ class Suite
         var codecTarget = Environment.GetEnvironmentVariable("SYSONE_QA_AVI");
         if (codecSource != null && codecTarget != null)
         {
+            var frame = File.ReadAllBytes(codecSource);
             using (var avi = new MotionJpeg(codecTarget, 64, 48, 8))
             {
                 for (int i = 0; i < 16; i++)
-                    avi.Frame(File.ReadAllBytes(codecSource));
+                    avi.Frame(frame);
             }
-            Pass("16 JPEG frames into finalized MJPEG AVI");
+            var abandoned = codecTarget + ".discarded.avi";
+            using (var avi = new MotionJpeg(abandoned, 64, 48, 8))
+            {
+                avi.Frame(frame);
+                avi.Discard();
+            }
+            Check(File.Exists(codecTarget) && !File.Exists(abandoned) && !File.Exists(abandoned + ".partial"));
+            Pass("MJPEG finalizes recorded frames and discards abandoned output");
         }
         string root = Path.Combine(
             Path.GetTempPath(),

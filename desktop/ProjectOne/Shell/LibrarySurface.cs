@@ -300,6 +300,9 @@ internal sealed class LibrarySurface : Grid
         SwitchButton.Visibility = canSwitch ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    public void ReportSwitchUnavailable() =>
+        status.Text = "Windows could not bring that product window forward. Use Alt+Tab or the taskbar.";
+
     public void RestoreProductFocus(string? product)
     {
         if (product != null && Visibility == Visibility.Visible && queueButtons.TryGetValue(product, out var row))

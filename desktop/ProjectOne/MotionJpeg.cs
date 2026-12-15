@@ -170,5 +170,18 @@ namespace SysOne.ProjectOne
             else
                 File.Move(partial, path);
         }
+
+        internal void Discard()
+        {
+            if (closed)
+                return;
+            closed = true;
+            try { writer.Dispose(); }
+            finally
+            {
+                stream.Dispose();
+                File.Delete(partial);
+            }
+        }
     }
 }

@@ -55,6 +55,7 @@ internal sealed class NativeCanvasRuntime : IDisposable
     public void Start(InstalledLaunch prepared)
     {
         if (window != null) throw new InvalidOperationException("A canvas is already running.");
+        launch = prepared;
         var original = Read(prepared.Entry);
         var save = Path.Combine(prepared.SaveDirectory, prepared.Product + ".json");
         state = File.Exists(save) ? Read(save) : original;
@@ -117,11 +118,10 @@ internal sealed class NativeCanvasRuntime : IDisposable
                 canvas = null;
                 state = null;
             };
-            launch = prepared;
             window = candidate;
             candidate.Activate();
             Draw();
-            ProductTools.AddCaptureControls(bar, prepared, () => window == candidate, Capture);
+            ProductTools.AddCaptureControls(candidate, bar, prepared, () => window == candidate, Capture);
         }
         catch
         {

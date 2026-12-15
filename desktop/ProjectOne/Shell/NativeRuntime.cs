@@ -28,7 +28,11 @@ internal sealed class NativeRuntime(NativePackages packages, Account account) : 
         }
     }
     public bool CanSaveAndExit => !saving && host?.CanSaveAndExit == true;
-    public bool CanSwitch => web?.Running == true || canvas?.Running == true;
+    public bool CanSwitch => web?.Running == true || canvas?.Running == true ||
+        host is { } exe && exe.GameWindow != IntPtr.Zero;
+    public bool IsExe => host != null;
+    public System.Collections.Generic.IReadOnlyList<(IntPtr Handle, string Title)> ProductWindows =>
+        host?.ProductWindows() ?? Array.Empty<(IntPtr, string)>();
     public string? ExitDiagnostic { get; private set; }
 
     public async Task Start(OwnedProduct product, string accountId, CancellationToken token,
@@ -138,10 +142,13 @@ internal sealed class NativeRuntime(NativePackages packages, Account account) : 
         return false;
     }
 
-    public void SwitchToProduct()
+    public bool SwitchToProduct(IntPtr? selection = null)
     {
+        if (host is { } exe) return exe.RestoreProductWindow(selection ?? exe.GameWindow);
+        if (!CanSwitch) return false;
         web?.Activate();
         canvas?.Activate();
+        return true;
     }
 
     public async Task<bool> SaveAndExit(CancellationToken token)
