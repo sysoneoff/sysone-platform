@@ -1980,7 +1980,9 @@ body:not(.contrast) .storeObsidian .storeLibraryLink:hover{background:#ffffff18}
 #page.ownerV2Page>.pane{max-width:none;width:100%;padding:0;margin:0}
 .ownerV2{display:grid;grid-template-columns:208px minmax(0,1fr);gap:18px;width:100%;max-width:1680px;margin:auto;align-items:start}
 .ownerV2Side{position:sticky;top:0;min-width:0;display:grid;gap:16px;max-height:calc(100dvh - 112px);overflow:auto;scrollbar-width:thin}
-.ownerV2Brand{padding:12px;display:grid;gap:4px;letter-spacing:.12em}
+.ownerV2Brand{padding:12px;display:flex;align-items:center;gap:10px;letter-spacing:.12em}
+.ownerV2Brand img{object-fit:contain;flex:none}
+.ownerV2Brand>div{display:grid;gap:4px}
 .ownerV2Brand strong{font-size:18px}.ownerV2Brand small{font-size:10px;color:var(--muted)}
 .ownerV2Rail{display:grid;gap:10px}
 .ownerV3NavGroup{display:grid;gap:2px;min-width:0}
@@ -1995,7 +1997,15 @@ body:not(.contrast) .storeObsidian .storeLibraryLink:hover{background:#ffffff18}
 .ownerV3OverviewActions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
 #page .ownerV3OverviewActions button{display:flex;align-items:center;text-align:left;justify-content:flex-start;min-height:48px;gap:10px;padding:10px;white-space:normal;width:100%}
 .ownerV3OverviewActions .glyph{width:18px;height:18px;flex:none}
-.ownerV3OverviewHead{font-size:14px;margin:2px 0;font-weight:600}
+.ownerV3OverviewLayout{display:grid;gap:12px;align-items:start}
+.ownerV3OverviewLayout>*{min-width:0}
+.ownerV3OverviewHead{font-size:14px;margin:0 0 10px;font-weight:600}
+.ownerV3OverviewActions button>span:not(.glyph){min-width:0;overflow-wrap:anywhere}
+.ownerV3OverviewActions button>.glyph:last-child{width:14px;height:14px;margin-inline-start:auto}
+@container(min-width:860px){
+ .ownerV3OverviewLayout{grid-template-columns:minmax(0,1fr) 244px}
+ .ownerV3OverviewLayout .ownerMetricSections{align-items:start}
+}
 .ownerV3AdminGrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
 .ownerV3AdminGrid>section{min-width:0;display:grid;gap:10px}
 .ownerV3AdminGrid form{min-width:0}

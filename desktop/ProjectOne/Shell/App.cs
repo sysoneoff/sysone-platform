@@ -93,8 +93,7 @@ internal sealed class Home
     private bool shellForeground = true;
     private bool libraryOpen;
     private bool libraryMutationActive;
-    private readonly Button settings = new() { Content = new SymbolIcon(Symbol.Setting), Width = 48, Height = 48,
-        IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom };
+    private readonly Button settings = new() { IsEnabled = false };
     private Border? headerSurface;
     private StackPanel? heroSurface;
     private readonly CancellationTokenSource lifetime = new();
@@ -107,13 +106,13 @@ internal sealed class Home
     private readonly Button gamingTab = new() { Content = "Gaming", MinWidth = 92 };
     private readonly Button programmingTab = new() { Content = "Programming", MinWidth = 130 };
     private int sectionIndex;
-    private readonly Button reload = new() { Content = new SymbolIcon(Symbol.Refresh), Width = 48, Height = 48,
-        VerticalAlignment = VerticalAlignment.Bottom };
+    private readonly Button reload = new() { Content = new SymbolIcon(Symbol.Refresh), Width = 36, Height = 36, Padding = new Thickness(0),
+        VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock heroKicker = new() { Text = "SYSONE · GAMING", FontSize = 13, Opacity = 0.75 };
-    private readonly TextBlock heroHeading = new() { Text = "Welcome to SysOne", FontSize = 42,
+    private readonly TextBlock heroHeading = new() { Text = "Welcome to SysOne", FontSize = 36,
         FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly TextBox search = new() { PlaceholderText = "Search", MaxLength = 120, Width = 184, VerticalAlignment = VerticalAlignment.Bottom };
+    private readonly TextBox search = new() { PlaceholderText = "Search", MaxLength = 120, Width = 176, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button back = new() { Content = "← Back" };
     private readonly Button homeButton = new() { Content = new SymbolIcon(Symbol.Home) };
     private readonly TextBlock title = new() { FontSize = 28, TextWrapping = TextWrapping.Wrap };
@@ -152,16 +151,15 @@ internal sealed class Home
             sound.StartMusic();
         };
         transition.QualityChanged += UpdateMaterials;
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        controls.Children.Add(new Image
+        var navigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        navigation.Children.Add(new Image
         {
             Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///brand.png")),
-            Width = 48, Height = 48
+            Width = 36, Height = 36
         });
-        controls.Children.Add(new TextBlock { Text = "SYSONE", FontSize = 18,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-        controls.Children.Add(gamingTab);
-        controls.Children.Add(programmingTab);
+        navigation.Children.Add(gamingTab);
+        navigation.Children.Add(programmingTab);
         gamingTab.Click += (_, _) => ChooseSection(0);
         programmingTab.Click += (_, _) => ChooseSection(1);
         UpdateTabs();
@@ -175,8 +173,7 @@ internal sealed class Home
         controls.Children.Add(reload);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(reload, "Refresh");
         ToolTipService.SetToolTip(reload, "Refresh catalog");
-        var library = new Button { Content = new SymbolIcon(Symbol.Library), Width = 48, Height = 48,
-            VerticalAlignment = VerticalAlignment.Bottom };
+        var library = new Button();
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(library, "Library");
         ToolTipService.SetToolTip(library, "Library");
         var panel = new LibraryPanel(account, View, lifetime.Token, sound);
@@ -220,8 +217,8 @@ internal sealed class Home
                     p.Free == product.Free) == true)
                 await OpenLibrary(product.Free == true ? product : null);
         };
-        var profile = new Button { Content = new SymbolIcon(Symbol.Contact), Width = 48, Height = 48,
-            VerticalAlignment = VerticalAlignment.Bottom };
+        var profile = new Button { Content = new SymbolIcon(Symbol.Contact), Width = 36, Height = 36, Padding = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(profile, "Profile");
         ToolTipService.SetToolTip(profile, "Profile");
         profile.Click += async (_, _) =>
@@ -255,17 +252,13 @@ internal sealed class Home
             finally { if (!lifetime.IsCancellationRequested) profile.IsEnabled = true; }
         };
         controls.Children.Add(profile);
-        var storeButton = new Button { Content = new SymbolIcon(Symbol.Shop), Width = 48, Height = 48,
-            VerticalAlignment = VerticalAlignment.Bottom };
+        var storeButton = new Button();
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(storeButton, "Open Store");
         ToolTipService.SetToolTip(storeButton, "Store");
-        controls.Children.Add(storeButton);
-        controls.Children.Add(library);
-        controls.Children.Add(settings);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(settings, "Settings");
         ToolTipService.SetToolTip(settings, "Settings");
-        var center = new Button { Content = new SymbolIcon(Symbol.More), Width = 48, Height = 48,
-            VerticalAlignment = VerticalAlignment.Bottom };
+        var center = new Button { Content = new SymbolIcon(Symbol.More), Width = 36, Height = 36, Padding = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(center, "Control Center");
         ToolTipService.SetToolTip(center, "Control Center");
         center.Click += async (_, _) =>
@@ -844,8 +837,8 @@ internal sealed class Home
             }
         }
         void CloseOverlay(Action? after = null) => CloseSettings(() => CloseStore(() => CloseLibrarySurface(after)));
-        var commands = new Button { Content = new SymbolIcon(Symbol.Keyboard), Width = 48, Height = 48,
-            VerticalAlignment = VerticalAlignment.Bottom };
+        var commands = new Button { Content = new SymbolIcon(Symbol.Keyboard), Width = 36, Height = 36, Padding = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(commands, "Commands");
         ToolTipService.SetToolTip(commands, "Ctrl+K");
         controls.Children.Add(commands);
@@ -1068,19 +1061,44 @@ internal sealed class Home
         products.IsItemClickEnabled = true;
         products.ItemClick += (_, e) => { if (e.ClickedItem is Product current) OpenProduct(current, products, home); };
         storeSurface.ProductOpened += current => OpenProduct(current, storeSurface.Products, storeSurface);
-        var headerScroll = new ScrollViewer { Content = controls, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+        var headerContent = new Grid { ColumnSpacing = 12 };
+        headerContent.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        headerContent.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        headerContent.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        headerContent.Children.Add(navigation);
+        Grid.SetColumn(controls, 2);
+        headerContent.Children.Add(controls);
+        var headerScroll = new ScrollViewer { Content = headerContent, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Enabled,
             VerticalScrollMode = ScrollMode.Disabled };
+        headerScroll.SizeChanged += (_, e) => headerContent.MinWidth = e.NewSize.Width;
         var header = new Border { Child = headerScroll, Padding = new Thickness(8), CornerRadius = new CornerRadius(12),
             Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 33, 50)) };
         headerSurface = header;
-        var hero = new StackPanel { Spacing = 10, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 760,
+
+        var shortcuts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        AddShortcut(storeButton, Symbol.Shop, "Store");
+        AddShortcut(library, Symbol.Library, "Library");
+        AddShortcut(settings, Symbol.Setting, "Settings");
+        void AddShortcut(Button button, Symbol symbol, string label)
+        {
+            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            content.Children.Add(new SymbolIcon(symbol));
+            content.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+            button.Content = content;
+            button.MinHeight = 40;
+            shortcuts.Children.Add(button);
+        }
+        var shortcutScroll = new ScrollViewer { Content = shortcuts, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Enabled,
+            VerticalScrollMode = ScrollMode.Disabled };
+        var hero = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 620,
             HorizontalAlignment = HorizontalAlignment.Left };
         heroSurface = hero;
         hero.Children.Add(heroKicker);
         hero.Children.Add(heroHeading);
         hero.Children.Add(details);
-        foreach (var element in new FrameworkElement[] { header, hero, products, status })
+        foreach (var element in new FrameworkElement[] { header, shortcutScroll, hero, products, status })
         {
             Grid.SetRow(element, home.RowDefinitions.Count);
             home.RowDefinitions.Add(new RowDefinition { Height = element == hero ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
@@ -1088,7 +1106,7 @@ internal sealed class Home
         }
         products.ItemsPanel = (ItemsPanelTemplate)Application.Current.Resources["RailPanel"];
         products.ItemTemplate = (DataTemplate)Application.Current.Resources["HomeProductTile"];
-        products.Height = 196;
+        products.Height = 152;
         products.VerticalAlignment = VerticalAlignment.Bottom;
         ScrollViewer.SetHorizontalScrollMode(products, ScrollMode.Enabled);
         ScrollViewer.SetHorizontalScrollBarVisibility(products, ScrollBarVisibility.Auto);
@@ -1103,7 +1121,7 @@ internal sealed class Home
                 highlightedTile = null;
                 heroKicker.Text = "SYSONE · " + (sectionIndex == 1 ? "PROGRAMMING" : "GAMING");
                 heroHeading.Text = sectionIndex == 1 ? "Programming" : "Gaming";
-                details.Text = "No published products in this section.";
+                details.Text = "";
                 return;
             }
             if (search.Text.Length == 0) selection[current.Kind] = current.ProductId;
@@ -1206,6 +1224,18 @@ internal sealed class Home
         var surface = highContrast
             ? background : Windows.UI.Color.FromArgb(255, 13, 25, 41);
         View.Background = new SolidColorBrush(background);
+        if (highContrast) home.Background = null;
+        else
+        {
+            var backdrop = new LinearGradientBrush
+            {
+                StartPoint = new Windows.Foundation.Point(0, 1),
+                EndPoint = new Windows.Foundation.Point(1, 0)
+            };
+            backdrop.GradientStops.Add(new GradientStop { Color = background, Offset = 0 });
+            backdrop.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(255, 20, 38, 61), Offset = 1 });
+            home.Background = backdrop;
+        }
         storeSurface.Background = new SolidColorBrush(surface);
         settingsSurface.Background = new SolidColorBrush(surface);
         librarySurface.Background = new SolidColorBrush(surface);

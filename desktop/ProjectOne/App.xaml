@@ -29,19 +29,17 @@
                 </Border>
             </DataTemplate>
             <DataTemplate x:Key="HomeProductTile">
-                <Border Width="150" Height="160" Padding="12" CornerRadius="12"
+                <Border Width="132" Height="116" Padding="12" CornerRadius="10"
                         Background="#17283C" BorderBrush="#456078" BorderThickness="1">
-                    <Grid RowSpacing="8">
+                    <Grid RowSpacing="6">
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Text="{Binding Kind}" FontSize="11" Opacity="0.8"/>
-                        <TextBlock Grid.Row="1" Text="{Binding Name}" FontSize="17" FontWeight="SemiBold"
-                                   VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="3"
+                        <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="2"
                                    TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Grid.Row="2" Text="{Binding Compatibility}" FontSize="12"
+                        <TextBlock Grid.Row="1" Text="{Binding Compatibility}" FontSize="12"
                                    TextTrimming="CharacterEllipsis" Opacity="0.85"/>
                     </Grid>
                 </Border>

@@ -608,8 +608,33 @@ export async function owner(go,params={}){
  if(!state.me.elevated&&state.me.scopes.some(s=>s!=='catalog.write'))rail.append(btn([glyph('adminShield'),el('span',{},'Vakolatni tasdiqlash')],()=>go('owner',{section:'verify'}),{class:'ownerV2Nav'}));
  const labels={publisher:'Mahsulotlar va nashr', 'legacy-catalog':'Ichki paketlar',achievements:'Yutuqlar',multiplayer:'Integratsiyalar',billing:'To‘lovlar',design:'Interfeys va brend','design-history':'Nashrlar tarixi',tickets:'Murojaatlar'};
  const subnav=active?.[4].length?el('nav',{class:'ownerV3Subnav',ariaLabel:'Ichki bo‘limlar'},[[active[0],'Umumiy'],...active[4].map(id=>[id,labels[id]])].map(([id,label])=>btn(label,()=>openSection(id),{'aria-current':section===id?'page':undefined}))):null;
- const overview=section==='overview'?el('section',{class:'ownerV3Overview'},el('h2',{class:'ownerV3OverviewHead'},'Tezkor boshqaruv'),el('div',{class:'ownerV3OverviewActions'},entries.filter(n=>n[0]!=='overview').map(n=>btn([glyph(n[2]),el('span',{},n[1]),glyph('right')],()=>openSection(n[0]))))):null;
- return el('section',{class:'ownerV2'},el('aside',{class:'ownerV2Side'},el('div',{class:'ownerV2Brand'},el('strong',{},'SYSONE'),el('small',{},state.me.scopes.includes('owner')?'OWNER CENTER':'ADMIN CENTER')),rail),el('div',{class:'ownerV2Body'},el('header',{class:'ownerV2Top'},el('div',{},el('nav',{class:'ownerV3Crumb',ariaLabel:'Joylashuv'},btn('Boshqaruv',()=>openSection('overview')),section!=='overview'?el('span',{},' / '+(active?.[1]||'Bo‘lim')):null),el('h1',{},labels[section]||active?.[1]||'Boshqaruv')),el('div',{class:'ownerV3Account'},el('span',{class:'ownerV2Account'},glyph('profile'),state.me.profile?.name||'Akkaunt'),el('small',{},state.me.scopes.includes('owner')?'Owner':'Admin'))),subnav,content,overview));
+ const shortcuts=section==='overview'?el('section',{class:'ownerV3Overview'},
+  el('h2',{class:'ownerV3OverviewHead'},'Tezkor boshqaruv'),
+  el('div',{class:'ownerV3OverviewActions'},entries.filter(n=>n[0]!=='overview').map(n=>
+   btn([glyph(n[2]),el('span',{},n[1]),glyph('right')],()=>openSection(n[0]))
+  ))
+ ):null;
+ const isOwner=state.me.scopes.includes('owner');
+ const brand=el('div',{class:'ownerV2Brand'},
+  el('img',{src:'../assets/brand/white.svg',alt:'',width:32,height:32}),
+  el('div',{},el('strong',{},'SYSONE'),el('small',{},isOwner?'OWNER CENTER':'ADMIN CENTER'))
+ );
+ const header=el('header',{class:'ownerV2Top'},
+  el('div',{},el('nav',{class:'ownerV3Crumb',ariaLabel:'Joylashuv'},
+   btn('Boshqaruv',()=>openSection('overview')),
+   section!=='overview'?el('span',{},' / '+(active?.[1]||'Bo‘lim')):null
+  ),el('h1',{},labels[section]||active?.[1]||'Boshqaruv')),
+  el('div',{class:'ownerV3Account'},
+   el('span',{class:'ownerV2Account'},glyph('profile'),state.me.profile?.name||'Akkaunt'),
+   el('small',{},isOwner?'Owner':'Admin')
+  )
+ );
+ return el('section',{class:'ownerV2'},
+  el('aside',{class:'ownerV2Side'},brand,rail),
+  el('div',{class:'ownerV2Body'},header,subnav,
+   shortcuts?el('div',{class:'ownerV3OverviewLayout'},content,shortcuts):content
+  )
+ );
 }
 async function ownerUsers(){
  const root=el('section',{class:'sectionArticle ownerV2Users'}),rows=el('div',{class:'list'}),status=el('p',{role:'status',class:'muted'}),search=el('input',{type:'search',maxLength:80,placeholder:'Ism, email yoki ID',ariaLabel:'Foydalanuvchini qidirish'});
