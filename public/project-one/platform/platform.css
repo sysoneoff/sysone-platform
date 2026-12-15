@@ -2350,7 +2350,10 @@ body:not(.contrast) .downloadCentered .launcherReleaseActions button{font-size:1
  body:not(.contrast) #page .ownerV2 .sectionArticle .sectionArticle{background:transparent!important;border:0!important;border-radius:0!important;padding:0}
  body:not(.contrast) #page .ownerV2 :is(.sectionArticle,.ownerV3AdminGrid) .item{border-color:#27384e}
  body:not(.contrast) #page .ownerV3Subnav button[aria-current=page]{background:#183c68!important;color:#fff!important}
+ body:not(.contrast) #page .ownerV2Rail .ownerV2Nav[aria-current=page]{box-shadow:inset 3px 0 #69adff}
+ body:not(.contrast) #page .ownerV2 :is(.ownerV2Nav,.ownerV3Subnav button,.ownerV3OverviewActions button):focus-visible{outline:2px solid #8dc2ff;outline-offset:2px}
+ body:not(.contrast) #page .ownerV3Subnav{overflow-x:auto;scrollbar-width:thin}
  body:not(.contrast) #page .ownerV2 :is(input:not([type=checkbox]):not([type=radio]),select,textarea){max-width:100%;min-width:0}
  @media(max-width:1000px){body:not(.contrast) #page .ownerV2{grid-template-columns:180px minmax(0,1fr)}}
- @media(max-width:720px){body:not(.contrast) #page .ownerV2{grid-template-columns:minmax(0,1fr);gap:12px}}
+ @media(max-width:720px){body:not(.contrast) #page .ownerV2{grid-template-columns:minmax(0,1fr);gap:12px}body:not(.contrast) #page .ownerV2Rail{max-width:100%;padding:2px 2px 6px}body:not(.contrast) #page .ownerV3Subnav{flex-wrap:nowrap}body:not(.contrast) #page .ownerV3Subnav button{flex:none}}
 }

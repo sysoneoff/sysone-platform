@@ -2,6 +2,9 @@
 
 ## Visual finishing · R02 candidate
 
+- R02 continuation: Owner navigation now has a non-color active marker, visible keyboard focus and horizontally scrollable compact subnavigation on narrow screens. Linux static checks: `npm run platform:assets` verified 46 assets; `node --check public/project-one/platform/owner.mjs`, App.xaml XML parsing and `git diff --check` passed. No matching Windows CI or manual visual acceptance is claimed. Product-Publisher.cmd's raw SHA256 remains `79ac576849b8c01157cfebb7973d9f5cbe37ddda1edf0fd18744fff5c88fbc7d`, matching HEAD despite its pre-existing status.
+- Next: route native catalog imagery to a tier covering URL validation, bounded network/image decoding and cache design: the current public catalog cache explicitly excludes URLs, and native Home does not project media. Then run Windows CI on router-submitted source and complete Owner Windows visual acceptance, including motion modes and reverse transitions.
+
 - Current worktree continuation: existing Owner operational sections, admin panels, Studio and publisher surfaces use the same bounded opaque navy treatment as the overview; form widths and current subnavigation are aligned. `npm run platform:assets` verified 46 assets; `node --check public/project-one/platform/owner.mjs` and XML parsing of `desktop/ProjectOne/App.xaml` passed on Linux. These checks do not establish Windows compilation or visual acceptance.
 - Next: implement validated native catalog wallpaper/cover projection and bounded image caching, then run Windows CI on the router-submitted source and complete Owner Windows visual acceptance for Home and Owner Center, including motion modes and reverse transitions. No matching Windows CI has been run for this worktree.
 
