@@ -107,6 +107,11 @@ namespace SysOne.ProjectOne
                 if(!CreateProcess(exe,new StringBuilder("\""+exe+"\""),IntPtr.Zero,IntPtr.Zero,false,CreateSuspended|UnicodeEnvironment,env,Path.GetDirectoryName(exe),ref si,out pi))throw LastError("EXE ishga tushmadi.");
                 if(!AssignProcessToJobObject(job,pi.process)){var error=LastError("Jarayonni boshqaruvga biriktirib bo‘lmadi.");TerminateProcess(pi.process,1);throw error;}
                 process=Process.GetProcessById((int)pi.processId);
+                // Retain the process handle until disposal so
+                // cooperative exit can verify its actual exit code.
+                if(process.Handle==IntPtr.Zero)
+                    throw new InvalidOperationException("Process handle unavailable.");
+
                 if(ResumeThread(pi.thread)==uint.MaxValue)throw LastError("Jarayonni davom ettirib bo‘lmadi.");
                 launchedAt=DateTime.UtcNow;
             }finally{Marshal.FreeHGlobal(env);if(pi.thread!=IntPtr.Zero)CloseHandle(pi.thread);if(pi.process!=IntPtr.Zero)CloseHandle(pi.process);}
