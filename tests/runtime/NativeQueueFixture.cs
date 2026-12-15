@@ -84,7 +84,7 @@ internal static class NativeQueueFixture
             await queue.ForgetCompleted(first.Product);
             Check(queue.Snapshot().All(job => job.product != first.Product), "Completed uninstall history remains");
 
-            var blockedFile = Path.Combine(folder, "blocked.json");
+            var blockedFile = Path.Combine(folder, "blocked-case", "blocked.json");
             Directory.CreateDirectory(blockedFile);
             using (var blocked = new NativeDownloadQueue("fixture", blockedFile,
                 (_, _, _) => throw new InvalidOperationException("An unsaved job was installed")))
