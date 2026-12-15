@@ -2327,3 +2327,22 @@ body:not(.contrast) .downloadCentered .launcherReleaseActions button{font-size:1
  body:not(.contrast) #commandDock{width:calc(100vw - 16px);padding:12px}
  body:not(.contrast) #commandDock .dockItem{width:65px;height:60px}
 }
+
+/* Owner Center: compact, opaque operational surfaces; floating dialogs retain their own materials. */
+@media(forced-colors:none){
+ body:not(.contrast) #page.ownerV2Page{background:#0b1018}
+ body:not(.contrast) #page .ownerV2{grid-template-columns:224px minmax(0,1fr);gap:20px}
+ body:not(.contrast) #page .ownerV2Side{background:#101925;border:1px solid #27384e;border-radius:10px;padding:8px}
+ body:not(.contrast) #page .ownerV2Brand{padding:12px 10px;border-bottom:1px solid #27384e}
+ body:not(.contrast) #page .ownerV2Rail .ownerV2Nav[aria-current=page]{background:#183c68!important;border-color:#3285ed!important;color:#fff}
+ body:not(.contrast) #page .ownerV2Top{min-height:56px;padding:0 0 12px;border-bottom:1px solid #27384e}
+ body:not(.contrast) #page .ownerV2 .ownerMetricGroup,
+ body:not(.contrast) #page .ownerV2 .ownerModule,
+ body:not(.contrast) #page .ownerV3Overview{background:#141c28!important;border:1px solid #27384e!important;border-radius:10px!important;padding:14px}
+ body:not(.contrast) #page .ownerV2 .ownerMetric{background:#192536;border:1px solid #27384e;border-radius:7px;padding:10px}
+ body:not(.contrast) #page .ownerV3OverviewActions{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px}
+ body:not(.contrast) #page .ownerV3OverviewActions button{min-height:40px;padding:8px;background:#192536!important;border-color:#30435b!important}
+ body:not(.contrast) #page .ownerV3OverviewActions button:hover{background:#213650!important;border-color:#3285ed!important}
+ @media(max-width:1000px){body:not(.contrast) #page .ownerV2{grid-template-columns:180px minmax(0,1fr)}}
+ @media(max-width:720px){body:not(.contrast) #page .ownerV2{grid-template-columns:minmax(0,1fr);gap:12px}}
+}

@@ -1,5 +1,10 @@
 # SysOne production checkpoint · 2026-12-12 UTC
 
+## Visual finishing · R02 candidate
+
+- Native Home uses a more compact header and dedicated horizontal tile template; existing Store/Settings/Library transitions and boot asset are unchanged. Owner Center uses compact opaque navy panels, a blue current-section indicator and puts real overview metrics before existing authorized shortcuts. The web shell asset manifest was regenerated. Linux static checks: `node --check public/project-one/platform/owner.mjs`, XML parse of `desktop/ProjectOne/App.xaml`, `npm run platform:assets` (46 assets), and `git diff --check` passed. No Windows CI or visual acceptance is claimed for this candidate.
+- Next: implement product-specific Home wallpaper/cover presentation using validated existing catalog media and bounded caching; the native catalog currently does not project media. Then run Windows CI on the router-submitted source and inspect Home, Owner Center, focus, resize, motion and reverse transitions on Owner Windows hardware. Manual visual acceptance remains open.
+
 Development only. Branch development/native-platform-2.0 tracks its matching remote on sysoneoff/sysone-platform. No PR, promotion, deployment, data changes, release tag or update feed. Real payments disabled in development. The deployed service has not been changed. All Owner acceptance rows are pending.
 
 ## Baseline and evidence

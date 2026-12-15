@@ -119,7 +119,7 @@ internal sealed class Home
     private readonly TextBlock title = new() { FontSize = 28, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock description = new() { TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel hub = new() { Spacing = 20, Padding = new Thickness(32) };
-    private readonly Grid home = new() { Padding = new Thickness(32), RowSpacing = 16 };
+    private readonly Grid home = new() { Padding = new Thickness(24), RowSpacing = 12 };
     private bool unavailable;
     private DateTimeOffset? cachedAt;
     private TimeSpan? lastCatalogRequest;
@@ -1071,10 +1071,11 @@ internal sealed class Home
         var headerScroll = new ScrollViewer { Content = controls, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Enabled,
             VerticalScrollMode = ScrollMode.Disabled };
-        var header = new Border { Child = headerScroll, Padding = new Thickness(12), CornerRadius = new CornerRadius(12),
+        var header = new Border { Child = headerScroll, Padding = new Thickness(8), CornerRadius = new CornerRadius(12),
             Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 33, 50)) };
         headerSurface = header;
-        var hero = new StackPanel { Spacing = 14, VerticalAlignment = VerticalAlignment.Center };
+        var hero = new StackPanel { Spacing = 10, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 760,
+            HorizontalAlignment = HorizontalAlignment.Left };
         heroSurface = hero;
         hero.Children.Add(heroKicker);
         hero.Children.Add(heroHeading);
@@ -1086,8 +1087,8 @@ internal sealed class Home
             home.Children.Add(element);
         }
         products.ItemsPanel = (ItemsPanelTemplate)Application.Current.Resources["RailPanel"];
-        products.ItemTemplate = (DataTemplate)Application.Current.Resources["ProductTile"];
-        products.Height = 230;
+        products.ItemTemplate = (DataTemplate)Application.Current.Resources["HomeProductTile"];
+        products.Height = 196;
         products.VerticalAlignment = VerticalAlignment.Bottom;
         ScrollViewer.SetHorizontalScrollMode(products, ScrollMode.Enabled);
         ScrollViewer.SetHorizontalScrollBarVisibility(products, ScrollBarVisibility.Auto);

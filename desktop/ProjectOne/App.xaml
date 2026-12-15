@@ -28,6 +28,24 @@
                     </Grid>
                 </Border>
             </DataTemplate>
+            <DataTemplate x:Key="HomeProductTile">
+                <Border Width="150" Height="160" Padding="12" CornerRadius="12"
+                        Background="#17283C" BorderBrush="#456078" BorderThickness="1">
+                    <Grid RowSpacing="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="{Binding Kind}" FontSize="11" Opacity="0.8"/>
+                        <TextBlock Grid.Row="1" Text="{Binding Name}" FontSize="17" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="3"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Grid.Row="2" Text="{Binding Compatibility}" FontSize="12"
+                                   TextTrimming="CharacterEllipsis" Opacity="0.85"/>
+                    </Grid>
+                </Border>
+            </DataTemplate>
         </ResourceDictionary>
     </Application.Resources>
 </Application>
