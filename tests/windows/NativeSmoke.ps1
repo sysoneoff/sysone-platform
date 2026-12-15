@@ -40,6 +40,20 @@ function Invoke-SysOneButton {
     $button = Wait-SysOneControl $Name
     $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
+function Send-SysOneKey {
+    param([string]$Key)
+    [System.Windows.Forms.SendKeys]::SendWait($Key)
+    Start-Sleep -Milliseconds 450
+}
+function Assert-SysOneControlGone {
+    param([string]$Name)
+    $condition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::NameProperty, $Name)
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
+    if ($null -ne $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)) {
+        throw "$Name remained visible after keyboard Back"
+    }
+}
 try {
     $search = Wait-SysOneControl 'Search this section' 40
     if ($process.MainWindowTitle -cne "SysOne $([char]0xB7) Staging") { throw 'Unexpected preview window' }
@@ -57,12 +71,24 @@ try {
     [void](Wait-SysOneControl 'Store status')
     $storeBack = Wait-SysOneControl 'Store Back'
     $storeBack.SetFocus()
-    [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
-    Start-Sleep -Milliseconds 450
+    Send-SysOneKey '{ESC}'
+    Assert-SysOneControlGone 'Store Back'
+    Invoke-SysOneButton 'Open Store'
+    $storeBack = Wait-SysOneControl 'Store Back'
+    $storeBack.SetFocus()
+    Send-SysOneKey '{BACKSPACE}'
+    Assert-SysOneControlGone 'Store Back'
+    Invoke-SysOneButton 'Open Store'
+    $storeBack = Wait-SysOneControl 'Store Back'
+    $storeBack.SetFocus()
+    Send-SysOneKey '%{LEFT}'
+    Assert-SysOneControlGone 'Store Back'
     Invoke-SysOneButton 'Library'
     [void](Wait-SysOneControl 'Owned products')
-    Invoke-SysOneButton 'Library Back'
-    Start-Sleep -Milliseconds 450
+    $libraryBack = Wait-SysOneControl 'Library Back'
+    $libraryBack.SetFocus()
+    Send-SysOneKey '{ESC}'
+    Assert-SysOneControlGone 'Library Back'
     [void](Wait-SysOneControl 'Search this section')
     Invoke-SysOneButton 'Commands'
     [void](Wait-SysOneControl 'Find an action')

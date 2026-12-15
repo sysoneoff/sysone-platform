@@ -9,9 +9,12 @@ namespace SysOne.ProjectOne;
 internal sealed class StoreSurface : Grid
 {
     private Product[]? catalog;
-    private readonly TextBox query = new() { PlaceholderText = "Search Store", MaxLength = 120, Width = 240 };
-    private readonly ComboBox access = new() { Header = "Access", ItemsSource = new[] { "All", "Free", "Product Key" }, SelectedIndex = 0 };
-    private readonly ComboBox order = new() { Header = "Order", ItemsSource = new[] { "Name", "Price ↑", "Price ↓" }, SelectedIndex = 0 };
+    private readonly TextBox query = new() { PlaceholderText = "Search Store", MaxLength = 120, Width = 240,
+        MinWidth = 160 };
+    private readonly ComboBox access = new() { Header = "Access", ItemsSource = new[] { "All", "Free", "Product Key" }, SelectedIndex = 0,
+        MinWidth = 132 };
+    private readonly ComboBox order = new() { Header = "Order", ItemsSource = new[] { "Name", "Price ↑", "Price ↓" }, SelectedIndex = 0,
+        MinWidth = 132 };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.8 };
     private string catalogState = "";
     public Grid Body { get; } = new() { Padding = new Thickness(32), RowSpacing = 20 };
@@ -58,6 +61,7 @@ internal sealed class StoreSurface : Grid
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(status, "Store status");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(status,
             Microsoft.UI.Xaml.Automation.AutomationLiveSetting.Polite);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(heading, "Store catalog");
         query.TextChanged += (_, _) => Filter();
         access.SelectionChanged += (_, _) => Filter();
         order.SelectionChanged += (_, _) => Filter();

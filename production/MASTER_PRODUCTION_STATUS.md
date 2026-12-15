@@ -48,7 +48,7 @@ Linux Node 24.22.3, npm 11.19.1, .NET 10.0.116. Local checks limited to configur
 
 ## Focused shell finishing · R01
 
-- Store status now retains offline/cache context while reporting filter counts and empty results, has a screen-reader name and polite live announcements. Windows smoke now checks that status element and sends Escape from Store to exercise keyboard Back. `git diff --check` passed; Windows automation/build awaits the router's CI check. No Windows result is claimed here. Next action: review the matching Windows run, then Owner Windows keyboard and screen-reader acceptance.
+- Store keeps offline/cache context with filter counts and empty results, exposes named controls plus a polite live status, and uses compact minimum widths for its filters. Windows smoke now exercises Escape, Backspace and Alt+Left from Store plus Escape from Library. Static source and diff checks are pending for this checkpoint; no Windows result is claimed. Next action: review the Windows run for this commit, then Owner Windows keyboard and screen-reader acceptance.
 
 ## Product Key batch continuation · 13 December 2026
 
