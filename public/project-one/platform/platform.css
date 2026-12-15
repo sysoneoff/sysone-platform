@@ -2343,6 +2343,14 @@ body:not(.contrast) .downloadCentered .launcherReleaseActions button{font-size:1
  body:not(.contrast) #page .ownerV3OverviewActions{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px}
  body:not(.contrast) #page .ownerV3OverviewActions button{min-height:40px;padding:8px;background:#192536!important;border-color:#30435b!important}
  body:not(.contrast) #page .ownerV3OverviewActions button:hover{background:#213650!important;border-color:#3285ed!important}
+ /* Keep the existing operational sections in the same visual system as the overview. */
+ body:not(.contrast) #page .ownerV2 :is(.sectionArticle,.ownerV3AdminGrid>section,.ownerStudioBody,.ownerStudioRail,.publisherRail,.publisherMain){
+  min-width:0;background:#141c28!important;border:1px solid #27384e!important;border-radius:10px!important;padding:14px
+ }
+ body:not(.contrast) #page .ownerV2 .sectionArticle .sectionArticle{background:transparent!important;border:0!important;border-radius:0!important;padding:0}
+ body:not(.contrast) #page .ownerV2 :is(.sectionArticle,.ownerV3AdminGrid) .item{border-color:#27384e}
+ body:not(.contrast) #page .ownerV3Subnav button[aria-current=page]{background:#183c68!important;color:#fff!important}
+ body:not(.contrast) #page .ownerV2 :is(input:not([type=checkbox]):not([type=radio]),select,textarea){max-width:100%;min-width:0}
  @media(max-width:1000px){body:not(.contrast) #page .ownerV2{grid-template-columns:180px minmax(0,1fr)}}
  @media(max-width:720px){body:not(.contrast) #page .ownerV2{grid-template-columns:minmax(0,1fr);gap:12px}}
 }

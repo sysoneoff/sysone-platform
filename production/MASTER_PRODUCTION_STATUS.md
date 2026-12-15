@@ -2,6 +2,9 @@
 
 ## Visual finishing · R02 candidate
 
+- Current worktree continuation: existing Owner operational sections, admin panels, Studio and publisher surfaces use the same bounded opaque navy treatment as the overview; form widths and current subnavigation are aligned. `npm run platform:assets` verified 46 assets; `node --check public/project-one/platform/owner.mjs` and XML parsing of `desktop/ProjectOne/App.xaml` passed on Linux. These checks do not establish Windows compilation or visual acceptance.
+- Next: implement validated native catalog wallpaper/cover projection and bounded image caching, then run Windows CI on the router-submitted source and complete Owner Windows visual acceptance for Home and Owner Center, including motion modes and reverse transitions. No matching Windows CI has been run for this worktree.
+
 - Native Home uses a more compact header and dedicated horizontal tile template; existing Store/Settings/Library transitions and boot asset are unchanged. Owner Center uses compact opaque navy panels, a blue current-section indicator and puts real overview metrics before existing authorized shortcuts. The web shell asset manifest was regenerated. Linux static checks: `node --check public/project-one/platform/owner.mjs`, XML parse of `desktop/ProjectOne/App.xaml`, `npm run platform:assets` (46 assets), and `git diff --check` passed. No Windows CI or visual acceptance is claimed for this candidate.
 - Next: implement product-specific Home wallpaper/cover presentation using validated existing catalog media and bounded caching; the native catalog currently does not project media. Then run Windows CI on the router-submitted source and inspect Home, Owner Center, focus, resize, motion and reverse transitions on Owner Windows hardware. Manual visual acceptance remains open.
 
