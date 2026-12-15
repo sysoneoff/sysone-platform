@@ -1,0 +1,114 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using SysOne.ProjectOne;
+
+internal static class NativeQueueFixture
+{
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+
+    public static async Task Run()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "sysone-queue-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var file = Path.Combine(folder, "downloads.json");
+            var first = new OwnedProduct("new-install", "First install", "web/1");
+            var manual = new OwnedProduct("manual", "Manual pause", "web/1");
+            File.WriteAllText(file, JsonSerializer.Serialize(new[]
+            {
+                new NativeDownloadJob { product = manual.Product, state = "running" }
+            }));
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var drained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            int attempts = 0;
+            using var queue = new NativeDownloadQueue("fixture", file, async (product, progress, token) =>
+            {
+                Check(product == first.Product, "Manually paused job restarted");
+                if (Interlocked.Increment(ref attempts) == 1)
+                {
+                    progress.Report(new PackageProgress(64, 128, "download", "1.2.3", 32));
+                    started.SetResult();
+                    try { await Task.Delay(Timeout.Infinite, token); }
+                    finally
+                    {
+                        stopping.SetResult();
+                        await drained.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                    }
+                }
+            });
+            queue.Changed += () =>
+            {
+                if (queue.Snapshot().Any(job => job.product == first.Product && job.state == "completed"))
+                    completed.TrySetResult();
+            };
+
+            Check(queue.Snapshot().Single().state == "paused", "Interrupted job was not restored paused");
+            try
+            {
+                using var competing = new NativeDownloadQueue("fixture", file, (_, _, _) => Task.CompletedTask);
+                throw new InvalidOperationException("Another queue can mutate the same account state");
+            }
+            catch (IOException) { }
+
+            await queue.Enqueue(first);
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await queue.Enqueue(first);
+            Check(queue.Snapshot().Single(job => job.product == first.Product) is
+                { state: "running", done: 64, total: 128, version: "1.2.3", reused: 32 },
+                "First install or verified progress missing");
+
+            using var cancelMove = new CancellationTokenSource();
+            var pause = queue.PauseAll(cancelMove.Token, policy: true);
+            await stopping.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            cancelMove.Cancel();
+            Check(!pause.IsCompleted, "Move cancellation released the queue while installation was still stopping");
+            drained.SetResult();
+            try { await pause; throw new InvalidOperationException("Move cancellation was ignored"); }
+            catch (OperationCanceledException) when (cancelMove.IsCancellationRequested) { }
+
+            await queue.ResumePolicyPaused();
+            await completed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Check(attempts == 2, "Tagged install did not resume exactly once");
+            Check(queue.Snapshot().Single(job => job.product == manual.Product).state == "paused",
+                "Storage move resumed the manual pause");
+            await queue.ForgetCompleted(first.Product);
+            Check(queue.Snapshot().All(job => job.product != first.Product), "Completed uninstall history remains");
+
+            var blockedFile = Path.Combine(folder, "blocked.json");
+            Directory.CreateDirectory(blockedFile);
+            using (var blocked = new NativeDownloadQueue("fixture", blockedFile,
+                (_, _, _) => throw new InvalidOperationException("An unsaved job was installed")))
+            {
+                try
+                {
+                    await blocked.Enqueue(first);
+                    throw new InvalidOperationException("Enqueue succeeded with an unwritable queue path");
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+                Check(blocked.Snapshot().Length == 0, "Unsaved enqueue changed visible state");
+            }
+
+            var oldRoot = Path.Combine(folder, "source", "Library");
+            var selected = Path.Combine(folder, "destination");
+            var oldCopy = Path.Combine(selected, "SysOneLibrary", "fixture");
+            Directory.CreateDirectory(oldCopy);
+            var destination = NativePackages.MoveTarget(selected, oldRoot, "fixture");
+            Check(Path.GetDirectoryName(destination) == Path.GetDirectoryName(oldCopy) &&
+                destination != oldCopy && destination != NativePackages.MoveTarget(selected, oldRoot, "fixture"),
+                "A move would reuse a stale recovery or cancelled destination");
+            Check(NativePackages.MoveTarget(selected, destination, "fixture") == destination,
+                "Selecting the current library location should be a no-op");
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+}

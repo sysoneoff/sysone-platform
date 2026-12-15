@@ -14,7 +14,8 @@ namespace SysOne.ProjectOne
         readonly PackageManifest manifest;
         readonly Action<int> received;
         readonly byte[] contentKey;
-        public DirectDownload(PackageManifest manifest,Action<int> received=null,byte[] contentKey=null){this.manifest=manifest;this.received=received;if(manifest.encryption!=null&&(contentKey==null||contentKey.Length!=64||PackageFormat.Digest(contentKey)!=manifest.encryption.keyCommitment))throw new InvalidDataException("Paket kaliti tasdiqlanmadi.");this.contentKey=contentKey;}
+        readonly Func<int,CancellationToken,Task> pace;
+        public DirectDownload(PackageManifest manifest,Action<int> received=null,byte[] contentKey=null,Func<int,CancellationToken,Task> pace=null){this.pace=pace;this.manifest=manifest;this.received=received;if(manifest.encryption!=null&&(contentKey==null||contentKey.Length!=64||PackageFormat.Digest(contentKey)!=manifest.encryption.keyCommitment))throw new InvalidDataException("Paket kaliti tasdiqlanmadi.");this.contentKey=contentKey;}
         public async Task<byte[]> Get(string hash,CancellationToken token)
         {
             var expected=manifest.files.SelectMany(f=>f.chunks).FirstOrDefault(c=>c.sha256==hash);
@@ -30,7 +31,7 @@ namespace SysOne.ProjectOne
                     try {
                         attempt.CancelAfter(TimeSpan.FromMinutes(5));
                         if(https){
-                            var wire=await HttpsObjectTransport.Get(repo,wireHash,wireSize,received,attempt.Token);
+                            var wire=await HttpsObjectTransport.Get(repo,wireHash,wireSize,received,attempt.Token,pace);
                             return encrypted?PackageFormat.DecryptPart(wire,expected,contentKey):wire;
                         }
                         var uri=new Uri("https://github.com/"+repo+"/releases/download/"+manifest.product+"-"+manifest.version+"-p"+wireHash[0]+"/"+wireHash);
@@ -52,6 +53,7 @@ namespace SysOne.ProjectOne
                                     byte[] buffer=new byte[65536];int n;
                                     while((n=await stream.ReadAsync(buffer,0,buffer.Length,attempt.Token))>0){
                                         if(data.Length+n>wireSize)throw new InvalidDataException("Bo‘lak hajmi limitdan oshdi.");
+                                        if(pace!=null)await pace(n,attempt.Token);
                                         data.Write(buffer,0,n);received?.Invoke(n);
                                     }
                                     var bytes=data.ToArray();

@@ -15,7 +15,7 @@ Expand-Archive -LiteralPath $Archive -DestinationPath $dir
 $binary = Join-Path $dir 'SysOne.exe'
 $process = Start-Process -FilePath $binary -WorkingDirectory $dir -PassThru
 function Wait-SysOneControl {
-    param([string]$Name, [int]$Timeout = 20)
+    param([string]$Name, [int]$Timeout = 20, [switch]$AllowDisabled)
     $condition = [System.Windows.Automation.PropertyCondition]::new(
         [System.Windows.Automation.AutomationElement]::NameProperty, $Name)
     $deadline = [DateTime]::UtcNow.AddSeconds($Timeout)
@@ -26,7 +26,7 @@ function Wait-SysOneControl {
             try {
                 $root = [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
                 $element = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
-                if ($null -ne $element -and $element.Current.IsEnabled) { return $element }
+                if ($null -ne $element -and ($AllowDisabled -or $element.Current.IsEnabled)) { return $element }
             } catch [System.Windows.Automation.ElementNotAvailableException] {
                 # The initial XAML visual tree may have changed.
             }
@@ -100,6 +100,9 @@ try {
     Invoke-SysOneButton 'Back'
     Invoke-SysOneButton 'Settings'
     [void](Wait-SysOneControl 'Keep a public catalog copy for seven days')
+    $update = Wait-SysOneControl 'Check signed updates' -AllowDisabled
+    if ($update.Current.IsEnabled) { throw 'Signed update check is enabled in the staging preview' }
+    [void](Wait-SysOneControl 'Signed updates are unavailable in this build.')
     $mute = Wait-SysOneControl 'Mute SysOne sounds'
     $toggle = $mute.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
     $before = $toggle.Current.ToggleState
@@ -116,7 +119,7 @@ try {
     if (!$process.CloseMainWindow() -or !$process.WaitForExit(10000) -or $process.ExitCode -ne 0) {
         throw 'Preview did not close cleanly'
     }
-    Write-Output "PASS WinUI startup, editable search, Command Center, Library and Refresh controls, Store navigation, Settings open/cancel, clean exit at $env:GITHUB_SHA"
+    Write-Output "PASS WinUI startup, editable search, Command Center, Library and Refresh controls, Store navigation, Settings persistence and staging update gate, clean exit at $env:GITHUB_SHA"
 } finally {
     if (!$process.HasExited) { $process.Kill() }
     $process.Dispose()

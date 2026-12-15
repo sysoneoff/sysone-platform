@@ -400,18 +400,20 @@ namespace SysOne.ProjectOne
                 {
                     long total=manifest.files.Sum(f=>f.bytes), done=0;
                     bool direct=manifest.runtime=="windows.exe/1";
+                    phase?.Invoke("planning");
+                    var unique = manifest.files.SelectMany(f => f.chunks).GroupBy(ch => ch.sha256)
+                        .Select(group => group.First()).ToArray();
+                    var missing = new Dictionary<string, Chunk>(StringComparer.Ordinal);
+                    foreach (var part in unique)
+                    {
+                        cancellation.ThrowIfCancellationRequested();
+                        if (CachedPart(chunks, part) == null) missing.Add(part.sha256, part);
+                    }
+                    var drive = new DriveInfo(Path.GetPathRoot(folder));
+                    var initiallyMissing = missing.Values.Sum(ch => (long)ch.bytes);
+                    if (drive.AvailableFreeSpace < total + initiallyMissing + 64L * 1024 * 1024)
+                        throw new IOException("Diskda o‘rnatish va yuklash keshi uchun yetarli joy yo‘q.");
                     if(direct){
-                        phase?.Invoke("planning");
-                        var unique=manifest.files.SelectMany(f=>f.chunks).GroupBy(ch=>ch.sha256).Select(g=>g.First()).ToArray();
-                        var missing=new Dictionary<string,Chunk>(StringComparer.Ordinal);
-                        foreach(var part in unique){
-                            cancellation.ThrowIfCancellationRequested();
-                            if(CachedPart(chunks,part)==null)missing.Add(part.sha256,part);
-                        }
-                        var drive=new DriveInfo(Path.GetPathRoot(folder));
-                        long initiallyMissing=missing.Values.Sum(ch=>(long)ch.bytes);
-                        if(drive.AvailableFreeSpace<total+initiallyMissing+64L*1024*1024)
-                            throw new IOException("Diskda o‘rnatish va yuklash keshi uchun yetarli joy yo‘q.");
                         RecoverParts(product,envelope,chunks,missing,cancellation);
                         var needed=missing.Values.ToArray();
                         long available=0,downloadTotal=needed.Sum(ch=>(long)ch.bytes);

@@ -85,17 +85,30 @@ internal sealed class Account : IDisposable
         return envelope;
     }
 
-    public async Task<byte[]> PackageObject(string product, string hash, CancellationToken token)
+    public async Task<byte[]> PackageObject(string product, string hash, CancellationToken token,
+        Func<int, CancellationToken, Task>? pace = null)
     {
         if (!PackageFormat.Id(product) || hash.Length != 64 ||
             hash.Any(c => c is not (>= '0' and <= '9' or >= 'a' and <= 'f')))
             throw new ArgumentException("Invalid package object.");
-        using var response = await http.GetAsync("packages/" + product + "/objects/" + hash, token).ConfigureAwait(false);
+        using var response = await http.GetAsync("packages/" + product + "/objects/" + hash,
+            HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        if (response.Content.Headers.ContentLength > 1_048_576) throw new JsonException();
-        var bytes = await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
-        if (bytes.Length > 1_048_576) throw new JsonException();
-        return bytes;
+        const int limit = 1_048_576;
+        if (response.Content.Headers.ContentLength > limit) throw new JsonException();
+        using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(http.Timeout);
+        using var output = new MemoryStream();
+        var buffer = new byte[65536];
+        int read;
+        while ((read = await stream.ReadAsync(buffer, timeout.Token).ConfigureAwait(false)) > 0)
+        {
+            if (output.Length + read > limit) throw new JsonException();
+            if (pace != null) await pace(read, timeout.Token).ConfigureAwait(false);
+            output.Write(buffer, 0, read);
+        }
+        return output.ToArray();
     }
 
     public async Task<byte[]> DistributionKey(string product, string account, string digest, CancellationToken token)

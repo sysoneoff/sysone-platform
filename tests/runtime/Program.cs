@@ -43,6 +43,8 @@ class Suite
     {
         await AccountFixture.Run();
         Pass("Staging origin, guest capabilities, private library, redemption and sign-out contract");
+        await NativeQueueFixture.Run();
+        Pass("Native queue first install, persisted pause, cancelled move drain, tagged resume and fresh destinations");
         await CatalogFixture.Run();
         Pass("Guest catalog compatibility, hidden themes, malformed payload and cancellation");
         await HttpsObjectFixture.Run();
@@ -275,6 +277,10 @@ class Suite
             try
             {
                 var moved = new PackageStore(moveFolder, key);
+                using (store.AcquireRuntimeLock(p))
+                    await Reject(() => store.CopyInstalledTo(moved));
+                Check(!File.Exists(Path.Combine(moveFolder, p, "active")) && store.Open(p, out _).version == "1");
+                Pass("Storage copy refuses a running product and preserves the source");
                 await store.CopyInstalledTo(moved);
                 Check(moved.Open(p, out _).version == "1");
                 moved.Rollback(p);
@@ -289,6 +295,10 @@ class Suite
             File.AppendAllText(Path.Combine(files, "index.html"), "x");
             await Reject(() => Task.Run(() => store.Open(p, out _)));
             Pass("Modified installed payload rejected");
+            await store.Install(p, first, _ => throw new InvalidOperationException("Repair should reuse the verified cache"));
+            Check(store.Open(p, out var repaired).version == "1" &&
+                File.ReadAllText(Path.Combine(repaired, "index.html")) == "abcdef");
+            Pass("Repair restores a damaged active payload from verified cached chunks");
             await Reject(() =>
                 store.Install(p, Make("3", "abcdef", "../outside.html"), h =>
                     Task.FromResult(Part(h))

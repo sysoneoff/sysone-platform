@@ -1,5 +1,13 @@
 # SysOne production checkpoint · 2026-12-12 UTC
 
+## Download, storage and update integration · R03 candidate
+
+- Native Library accepts first-time installs, shows per-product progress and retry status, and keeps an account-scoped queue lease. Install and Verify / Repair still use the signed package store. Settings can pace new download jobs across parallel object responses. Confirmed uninstall rechecks the account and queue, and preserves saves.
+- Library shows the selected location and free space. Cancelling a move waits for active downloads to stop before resuming jobs tagged by the move. Copies use a fresh destination and switch the account pointer after verified copy and account recheck. Earlier copies remain on disk for recovery.
+- Reviewed secure update candidate `df2bf07`. Settings shows the installed version, stable channel, preview availability, verified offer size and distinct connection/verification errors. The signed-check implementation and installer activation paths have no changes in this batch.
+- Linux evidence: Roslyn parsed 22 changed or fixture C# sources and reported zero semantic errors across the 18 runtime fixture sources without emitting a build. Project XML, existing Windows test wiring and `git diff --check` passed. Product-Publisher.cmd raw SHA256 remained `79ac576849b8c01157cfebb7973d9f5cbe37ddda1edf0fd18744fff5c88fbc7d`. Windows fixture and UI Automation results are pending.
+- Next: review both jobs of the router-submitted Windows run for the exact R03 SHA, then exercise W5 with signed products on Owner Windows, including disk removal, low space, denied writes and save retention. Independent section 10 gaps include partial-object Range resume, scheduled product updates, disk media classification, cache quotas and orphan preview/cleanup. Route launcher trust, secure upgrade, activation and rollback to R06.
+
 ## Visual finishing · R02 candidate
 
 - Native Home has a compact split header, labeled Store/Library/Settings shortcuts, a restrained navy backdrop and a denser lower product rail. Owner Center uses the approved SysOne mark and places its existing permission-filtered shortcuts beside real metrics on wide layouts and below them on narrow layouts. Boot and Composition transition handlers were preserved.

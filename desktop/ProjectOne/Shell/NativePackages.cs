@@ -7,7 +7,8 @@ using System.Threading.Tasks;
 
 namespace SysOne.ProjectOne;
 
-internal sealed record PackageProgress(long Done, long Total, string Phase);
+internal sealed record PackageProgress(long Done, long Total, string Phase, string? Version = null, long? Reused = null);
+internal sealed record LibraryStorage(string Path, long? FreeBytes);
 internal sealed record InstalledLaunch(string Entry, string Payload, string SaveDirectory, string Product, string Version,
     string Account, IDisposable Lease) : IDisposable
 {
@@ -15,7 +16,7 @@ internal sealed record InstalledLaunch(string Entry, string Payload, string Save
 }
 
 // Reuses the signed legacy package format and account-scoped storage, with no new trust key.
-internal sealed class NativePackages(Account account)
+internal sealed class NativePackages(Account account, Func<int> downloadLimit)
 {
     private static string KeyFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "SysOne", "ProjectOne", "Staging", "product-key.json");
@@ -64,6 +65,25 @@ internal sealed class NativePackages(Account account)
         return declared;
     }
 
+    private static FileStream LockLibrary(string accountId)
+    {
+        var folder = AccountFolder(accountId);
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "library.lock");
+        if (File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Library lock is redirected.");
+        return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+    }
+
+    private sealed class LaunchLease(IDisposable library, IDisposable product) : IDisposable
+    {
+        public void Dispose()
+        {
+            try { product.Dispose(); }
+            finally { library.Dispose(); }
+        }
+    }
+
     private static PublicKey TrustKey()
     {
         if (!File.Exists(KeyFile)) throw new InvalidOperationException("Signed package trust is unavailable on this device.");
@@ -82,11 +102,29 @@ internal sealed class NativePackages(Account account)
         return Root(accountId);
     }, token);
 
+    public Task<LibraryStorage> Storage(string accountId, CancellationToken token) => Task.Run(() =>
+    {
+        token.ThrowIfCancellationRequested();
+        var root = Root(accountId);
+        var drive = new DriveInfo(Path.GetPathRoot(root)!);
+        return new LibraryStorage(root, drive.IsReady ? drive.AvailableFreeSpace : null);
+    }, token);
+
+    internal static string MoveTarget(string selected, string oldRoot, string accountFolderName)
+    {
+        var parent = Path.Combine(selected, "SysOneLibrary");
+        if (string.Equals(Path.GetDirectoryName(oldRoot), parent, StringComparison.OrdinalIgnoreCase))
+            return oldRoot;
+        // A fresh destination prevents an old recovery copy from resurrecting removed packages.
+        return Path.Combine(parent, accountFolderName + "-" + Guid.NewGuid().ToString("N"));
+    }
+
     // Copy through PackageStore's verified chunk path, then atomically switch the account pointer.
     // The old library is retained as a local recovery copy until physical migration acceptance.
     public Task<string> MoveLibrary(string accountId, string selectedFolder, CancellationToken token) => Task.Run(async () =>
     {
         token.ThrowIfCancellationRequested();
+        using var lease = LockLibrary(accountId);
         var accountFolder = AccountFolder(accountId);
         var oldRoot = Root(accountId);
         var selected = Path.GetFullPath(selectedFolder);
@@ -95,17 +133,16 @@ internal sealed class NativePackages(Account account)
         var drive = new DriveInfo(Path.GetPathRoot(selected)!);
         if (!drive.IsReady || drive.DriveType is not (DriveType.Fixed or DriveType.Removable))
             throw new IOException("Select an available local disk.");
-        var target = Path.Combine(selected, "SysOneLibrary", Path.GetFileName(accountFolder));
+        var target = MoveTarget(Path.TrimEndingDirectorySeparator(selected), oldRoot, Path.GetFileName(accountFolder));
         NoReparse(target);
         if (string.Equals(oldRoot, target, StringComparison.OrdinalIgnoreCase)) return target;
         if (target.StartsWith(oldRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
             oldRoot.StartsWith(target + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             throw new IOException("Choose a library folder outside the current library.");
+        if (Encoding.UTF8.GetByteCount(target) > 1024)
+            throw new IOException("Select a shorter library path.");
+        if (Directory.Exists(target)) throw new IOException("The destination already exists.");
         var marker = Path.Combine(target, ".sysone-owner");
-        if (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any() &&
-            (!File.Exists(marker) || (File.GetAttributes(marker) & FileAttributes.ReparsePoint) != 0 ||
-             File.ReadAllText(marker) != Path.GetFileName(accountFolder)))
-            throw new IOException("The folder belongs to another library or contains other files.");
         Directory.CreateDirectory(target);
         NoReparse(target);
         WriteAtomic(marker, Path.GetFileName(accountFolder));
@@ -115,6 +152,9 @@ internal sealed class NativePackages(Account account)
             await new PackageStore(oldRoot, key).CopyInstalledTo(new PackageStore(target, key), token);
         }
         token.ThrowIfCancellationRequested();
+        var identity = await account.Me(token);
+        if (identity.Profile?.Id != accountId) throw new InvalidOperationException("Account changed.");
+        token.ThrowIfCancellationRequested();
         WriteAtomic(Path.Combine(accountFolder, "install-root.txt"), target);
         return target;
     }, token);
@@ -122,8 +162,9 @@ internal sealed class NativePackages(Account account)
     private static void WriteAtomic(string path, string content)
     {
         NoReparse(Path.GetDirectoryName(path)!);
-        if (File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-            throw new IOException("Library pointer is redirected.");
+        foreach (var destination in new[] { path, path + ".bak" })
+            if (File.Exists(destination) && (File.GetAttributes(destination) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Library pointer is redirected.");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var pending = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -154,8 +195,27 @@ internal sealed class NativePackages(Account account)
         await Task.Run(() =>
         {
             token.ThrowIfCancellationRequested();
+            using var lease = LockLibrary(accountId);
             PackageStore.UninstallAt(Root(accountId), product);
         }, token);
+    }
+
+    // A single budget covers all parallel object responses for this job.
+    private sealed class DownloadBudget(int mibPerSecond)
+    {
+        private readonly object gate = new();
+        private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+        private double next;
+
+        public Task Pace(int bytes, CancellationToken token)
+        {
+            lock (gate)
+            {
+                var now = clock.Elapsed.TotalSeconds;
+                next = Math.Max(now, next) + bytes / (mibPerSecond * 1024.0 * 1024);
+                return Task.Delay(TimeSpan.FromSeconds(next - now), token);
+            }
+        }
     }
 
     public async Task Install(OwnedProduct product, string accountId, IProgress<PackageProgress> progress,
@@ -165,7 +225,6 @@ internal sealed class NativePackages(Account account)
         var envelope = await account.PackageEnvelope(product.Product, token);
         if (envelope.account != accountId) throw new InvalidDataException("Package account does not match the active session.");
         var key = await Task.Run(TrustKey, token);
-        var store = await Task.Run(() => OpenStore(accountId, key), token);
         var manifest = PackageFormat.Verify(envelope, product.Product, key);
         byte[]? contentKey = null;
         try
@@ -177,18 +236,22 @@ internal sealed class NativePackages(Account account)
                 if (PackageFormat.Digest(contentKey) != manifest.encryption.keyCommitment)
                     throw new InvalidDataException("Package key commitment mismatch.");
             }
+            var limit = downloadLimit();
+            Func<int, CancellationToken, Task>? pace = limit > 0 ? new DownloadBudget(limit).Pace : null;
             using var direct = manifest.runtime == "windows.exe/1"
-                ? new DirectDownload(manifest, null, contentKey) : null;
-            progress.Report(new PackageProgress(0, 0, "authorizing"));
+                ? new DirectDownload(manifest, null, contentKey, pace) : null;
+            progress.Report(new PackageProgress(0, 0, "checking", manifest.version));
             await Task.Run(async () =>
             {
+                using var lease = LockLibrary(accountId);
+                var store = OpenStore(accountId, key);
                 await store.Install(product.Product, envelope,
-                    hash => direct != null ? direct.Get(hash, token) : account.PackageObject(product.Product, hash, token),
+                    hash => direct != null ? direct.Get(hash, token) : account.PackageObject(product.Product, hash, token, pace),
                     token,
-                    (done, total) => progress.Report(new PackageProgress(done, total, "download")),
-                    phase => progress.Report(new PackageProgress(0, 0, phase)));
+                    (done, total) => progress.Report(new PackageProgress(done, total, direct != null ? "download" : "assembling")),
+                    phase => progress.Report(new PackageProgress(0, 0, phase)),
+                    (_, reused) => progress.Report(new PackageProgress(0, 0, "planning", Reused: reused)));
             }, token);
-            progress.Report(new PackageProgress(1, 1, "installed"));
         }
         finally
         {
@@ -206,13 +269,15 @@ internal sealed class NativePackages(Account account)
         var authorized = PackageFormat.Verify(envelope, product.Product, key);
         if (authorized.runtime != runtime || runtime is not ("windows.exe/1" or "web/1" or "native.canvas/1"))
             throw new InvalidDataException("Installed runtime differs from current authorization.");
-        var store = await Task.Run(() => OpenStore(accountId, key), token);
         return await Task.Run(() =>
         {
+            IDisposable? libraryLease = null;
             IDisposable? lease = null;
             try
             {
                 token.ThrowIfCancellationRequested();
+                libraryLease = LockLibrary(accountId);
+                var store = OpenStore(accountId, key);
                 lease = store.AcquireRuntimeLock(product.Product);
                 var installed = store.OpenForAccount(product.Product, accountId, out var payload);
                 if (installed.runtime != authorized.runtime) throw new InvalidDataException("Installed runtime differs from current authorization.");
@@ -220,11 +285,11 @@ internal sealed class NativePackages(Account account)
                 var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "SysOne", "ProjectOne", "StagingAccounts", PackageFormat.Digest(Encoding.UTF8.GetBytes(accountId)));
                 var result = new InstalledLaunch(Path.Combine(payload, installed.entry), payload,
-                    Path.Combine(folder, "Saves", product.Product), product.Product, installed.version, accountId, lease);
-                lease = null;
+                    Path.Combine(folder, "Saves", product.Product), product.Product, installed.version, accountId, new LaunchLease(libraryLease, lease));
+                lease = libraryLease = null;
                 return result;
             }
-            finally { lease?.Dispose(); }
+            finally { try { lease?.Dispose(); } finally { libraryLease?.Dispose(); } }
         }, token);
     }
 }

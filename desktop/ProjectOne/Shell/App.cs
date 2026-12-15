@@ -139,7 +139,7 @@ internal sealed class Home
     {
         this.catalog = catalog;
         this.account = account;
-        nativePackages = new NativePackages(account);
+        nativePackages = new NativePackages(account, () => preferences.DownloadLimitMiB);
         nativeRuntime = new NativeRuntime(nativePackages, account);
         this.windowProvider = windowProvider;
         minimizeWindow = minimize;
@@ -418,8 +418,9 @@ internal sealed class Home
                         var snapshot = next.Snapshot();
                         if (librarySurface.Visibility == Visibility.Visible) librarySurface.ApplyQueue(snapshot);
                         foreach (var job in snapshot.Where(j => j.state != "completed")) seenCompleted.Remove(job.product);
-                        var completed = snapshot.Where(j => j.state == "completed")
-                            .Any(j => seenCompleted.Add(j.product));
+                        var completed = false;
+                        foreach (var job in snapshot.Where(j => j.state == "completed"))
+                            completed |= seenCompleted.Add(job.product);
                         if (completed)
                         {
                             sound.Play(Cue.Notification);
@@ -429,17 +430,28 @@ internal sealed class Home
                 }
                 var ownedTask = account.Library(token);
                 var installedTask = nativePackages.Installed(identity.Profile.Id, token);
-                await System.Threading.Tasks.Task.WhenAll(ownedTask, installedTask);
+                var storageTask = nativePackages.Storage(identity.Profile.Id, token);
+                string[] installed = Array.Empty<string>();
+                LibraryStorage? storage = null;
+                try { await System.Threading.Tasks.Task.WhenAll(installedTask, storageTask); }
+                catch (Exception error) when (error is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException)
+                {
+                    // Keep ownership visible while the selected disk is disconnected.
+                }
+                if (installedTask.IsCompletedSuccessfully) installed = installedTask.Result;
+                if (storageTask.IsCompletedSuccessfully) storage = storageTask.Result;
+                var owned = await ownedTask;
                 if (token.IsCancellationRequested || librarySurface.Visibility != Visibility.Visible) return;
-                librarySurface.Show(identity.Profile.Id, identity.Profile.Name, ownedTask.Result,
-                    installedTask.Result, nativePackages.TrustAvailable, preferences);
+                librarySurface.Show(identity.Profile.Id, identity.Profile.Name, owned,
+                    installed, nativePackages.TrustAvailable, storage, preferences);
                 if (downloadQueue != null) librarySurface.ApplyQueue(downloadQueue.Snapshot());
                 if (nativeRuntime.Running) librarySurface.SetRuntime(true, nativeRuntime.Product);
                 var requested = pendingDetailInstall;
                 var expectedAccount = pendingDetailAccountId;
                 pendingDetailInstall = pendingDetailAccountId = null;
-                if (requested != null && expectedAccount == identity.Profile.Id && downloadQueue is { } queue &&
-                    ownedTask.Result.FirstOrDefault(item => item.Product == requested) is { } pending)
+                if (storage != null && !libraryMutationActive && requested != null && expectedAccount == identity.Profile.Id &&
+                    downloadQueue is { } queue &&
+                    owned.FirstOrDefault(item => item.Product == requested) is { } pending)
                 {
                     try { await queue.Enqueue(pending); }
                     catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -448,7 +460,7 @@ internal sealed class Home
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException or
-                System.IO.IOException or UnauthorizedAccessException or System.Runtime.Serialization.SerializationException)
+                System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or System.Runtime.Serialization.SerializationException)
             {
                 if (!token.IsCancellationRequested && librarySurface.Visibility == Visibility.Visible)
                     librarySurface.Failure();
@@ -473,7 +485,7 @@ internal sealed class Home
         void CloseLibrarySurface(Action? after = null)
         {
             if (librarySurface.Visibility != Visibility.Visible) { after?.Invoke(); return; }
-            if (libraryClosing) return;
+            if (libraryClosing || libraryMutationActive) return;
             libraryClosing = true;
             libraryLoad?.Cancel();
             sound.Play(Cue.Back);
@@ -499,7 +511,7 @@ internal sealed class Home
         librarySurface.InstallRequested += async product =>
         {
             var queue = downloadQueue;
-            if (lifetime.IsCancellationRequested || queue == null) return;
+            if (lifetime.IsCancellationRequested || queue == null || libraryMutationActive || HasRunningProduct) return;
             try
             {
                 await queue.Enqueue(product);
@@ -515,10 +527,11 @@ internal sealed class Home
         };
         librarySurface.UninstallRequested += async product =>
         {
-            if (libraryMutationActive || runtimeStartTask != null || nativeRuntime.Running ||
-                downloadQueue?.Snapshot().Any(j => j.product == product.Product &&
-                    (j.state is "running" or "queued")) == true)
-                return;
+            var queue = downloadQueue;
+            if (queue == null || libraryMutationActive || HasRunningProduct) return;
+            bool HasPendingWork() => queue.Snapshot().Any(j => j.state is "running" or "queued" ||
+                (j.product == product.Product && j.state is ("paused" or "failed")));
+            if (HasPendingWork()) { librarySurface.UninstallBusy(); return; }
             var confirm = new ContentDialog
             {
                 XamlRoot = View.XamlRoot,
@@ -527,36 +540,47 @@ internal sealed class Home
                 PrimaryButtonText = "Uninstall",
                 CloseButtonText = "Cancel"
             };
-            if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+            if (await confirm.ShowAsync() != ContentDialogResult.Primary || lifetime.IsCancellationRequested ||
+                libraryMutationActive || HasRunningProduct || !ReferenceEquals(downloadQueue, queue)) return;
+            if (HasPendingWork()) { librarySurface.UninstallBusy(); return; }
             libraryMutationActive = true;
             librarySurface.SetRemoving(true, product.Name);
             try
             {
                 var identity = await account.Me(lifetime.Token);
-                if (identity.Profile is null || downloadQueue?.AccountId != identity.Profile.Id)
+                if (identity.Profile?.Id != queue.AccountId || !ReferenceEquals(downloadQueue, queue))
                     throw new InvalidOperationException("Account changed. Reopen Library.");
-                await nativePackages.Uninstall(product.Product, identity.Profile.Id, lifetime.Token);
-                await downloadQueue.ForgetCompleted(product.Product);
+                await nativePackages.Uninstall(product.Product, queue.AccountId, lifetime.Token);
+                await queue.ForgetCompleted(product.Product);
                 seenCompleted.Remove(product.Product);
                 if (!lifetime.IsCancellationRequested)
                 {
-                    librarySurface.SetRemoving(false, product.Name);
                     await RefreshLibrarySurface();
+                    if (!lifetime.IsCancellationRequested) librarySurface.SetRemoving(false, product.Name);
                 }
             }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
             catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
-                InvalidOperationException or System.Runtime.Serialization.SerializationException)
+                InvalidOperationException or HttpRequestException or JsonException or OperationCanceledException or
+                System.IO.InvalidDataException or System.Runtime.Serialization.SerializationException)
             {
                 sound.Play(Cue.Error);
-                if (!lifetime.IsCancellationRequested) librarySurface.RemoveFailed();
+                if (!lifetime.IsCancellationRequested)
+                {
+                    await RefreshLibrarySurface();
+                    if (!lifetime.IsCancellationRequested) librarySurface.RemoveFailed();
+                }
             }
-            finally { libraryMutationActive = false; }
+            finally
+            {
+                libraryMutationActive = false;
+                if (!lifetime.IsCancellationRequested) librarySurface.ApplyQueue(queue.Snapshot());
+            }
         };
         librarySurface.DownloadActionRequested += async (product, command) =>
         {
             var queue = downloadQueue;
-            if (queue == null || lifetime.IsCancellationRequested) return;
+            if (queue == null || lifetime.IsCancellationRequested || libraryMutationActive || HasRunningProduct) return;
             try { await queue.SetState(product, command); }
             catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException)
             {
@@ -612,6 +636,7 @@ internal sealed class Home
             var moveToken = moveCancel.Token;
             librarySurface.CancelMoveButton.IsEnabled = true;
             librarySurface.SetStorageMoving(true, allowCancel: true);
+            NativeDownloadQueue? pausedQueue = null;
             try
             {
                 var picker = new Windows.Storage.Pickers.FolderPicker();
@@ -624,33 +649,45 @@ internal sealed class Home
                 if (identity.Profile is null) throw new InvalidOperationException("Sign in required.");
                 if (downloadQueue?.AccountId != identity.Profile.Id)
                     throw new InvalidOperationException("Account changed. Reopen Library.");
-                if (downloadQueue is { } queue) await queue.PauseAll(moveToken, policy: true);
+                pausedQueue = downloadQueue;
+                if (pausedQueue != null) await pausedQueue.PauseAll(moveToken, policy: true);
                 if (nativeRuntime.Running || runtimeStartTask != null)
                     throw new InvalidOperationException("Close the product before moving its library.");
                 var target = await nativePackages.MoveLibrary(identity.Profile.Id, selected.Path, moveToken);
-                if (!lifetime.IsCancellationRequested) librarySurface.SetStorageMoving(false, target);
+                if (!lifetime.IsCancellationRequested)
+                {
+                    librarySurface.SetStorageMoving(false, target);
+                    LibraryStorage? storage = null;
+                    try { storage = await nativePackages.Storage(identity.Profile.Id, lifetime.Token); }
+                    catch (Exception error) when (error is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException) { }
+                    if (!lifetime.IsCancellationRequested) librarySurface.ShowStorage(storage);
+                }
             }
-            catch (OperationCanceledException) when (moveToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (moveToken.IsCancellationRequested || lifetime.IsCancellationRequested)
             {
                 if (!lifetime.IsCancellationRequested) librarySurface.CancelStorageMove();
             }
             catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
-                InvalidOperationException or ArgumentException or System.Runtime.Serialization.SerializationException or
-                System.Runtime.InteropServices.COMException)
+                InvalidOperationException or System.IO.InvalidDataException or ArgumentException or HttpRequestException or JsonException or OperationCanceledException or
+                System.Runtime.Serialization.SerializationException or System.Runtime.InteropServices.COMException)
             {
                 sound.Play(Cue.Error);
                 if (!lifetime.IsCancellationRequested) librarySurface.SetStorageMoving(false);
             }
             finally
             {
-                if (!lifetime.IsCancellationRequested) await ResumeOwnDownloads();
+                if (!lifetime.IsCancellationRequested && pausedQueue != null &&
+                    ReferenceEquals(downloadQueue, pausedQueue)) await ResumeOwnDownloads();
                 moveCancel?.Dispose();
                 moveCancel = null;
                 libraryMutationActive = false;
+                if (!lifetime.IsCancellationRequested && downloadQueue is { } queue)
+                    librarySurface.ApplyQueue(queue.Snapshot());
             }
         };
         void BeginNative(OwnedProduct product)
         {
+            if (libraryMutationActive) return;
             var profile = preferences.ProfileFor(downloadQueue?.AccountId ?? "", product.Product);
             if (downloadQueue?.Snapshot().Any(j => j.state is "running" or "queued") == true &&
                 !SireProfile.PauseDownloads(profile, preferences))
@@ -773,19 +810,29 @@ internal sealed class Home
         settingsSurface.SaveButton.Click += async (_, _) => await SaveSettings();
         settingsSurface.UpdateButton.Click += async (_, _) =>
         {
+            if (!NativeUpdate.Available)
+            {
+                settingsSurface.UpdateStatus.Text = "Signed updates are unavailable in this build.";
+                settingsSurface.UpdateButton.IsEnabled = false;
+                return;
+            }
             settingsSurface.UpdateButton.IsEnabled = false;
+            settingsSurface.UpdateStatus.Text = "Checking the stable update channel…";
             try
             {
                 var offer = await NativeUpdate.Check(lifetime.Token);
                 if (!lifetime.IsCancellationRequested)
-                    settingsSurface.Status.Text = offer == null ? "No newer signed stable release." :
-                        "Signed release " + offer.version + " is available. Native installer upgrade is awaiting release acceptance.";
+                    settingsSurface.UpdateStatus.Text = offer == null ? "No newer signed stable release." :
+                        $"Signed stable release {offer.version} is available ({offer.bytes / (1024.0 * 1024):F1} MiB). " +
+                        "Installation will be available after release acceptance.";
             }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-            catch (Exception error) when (error is HttpRequestException or System.IO.IOException or UnauthorizedAccessException or
-                System.Security.Cryptography.CryptographicException or FormatException or
+            catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
+            { settingsSurface.UpdateStatus.Text = "The update service is unreachable. Check your connection and try again."; }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
+                System.Security.Cryptography.CryptographicException or FormatException or System.IO.InvalidDataException or
                 System.Runtime.Serialization.SerializationException or ArgumentException)
-            { settingsSurface.Status.Text = "Signed update check failed. Current installation was not changed."; }
+            { settingsSurface.UpdateStatus.Text = "The signed update could not be verified."; }
             finally { if (!lifetime.IsCancellationRequested) settingsSurface.UpdateButton.IsEnabled = NativeUpdate.Available; }
         };
         async System.Threading.Tasks.Task SaveSettings()

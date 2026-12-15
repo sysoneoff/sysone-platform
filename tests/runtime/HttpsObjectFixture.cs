@@ -24,6 +24,12 @@ static class HttpsObjectFixture
         string hash=PackageFormat.Digest(body);
         Task<byte[]> Read(string header,string data="test")=>HttpsObjectTransport.ReadObject(new MemoryStream(Encoding.ASCII.GetBytes(header+data)),4,hash,null,CancellationToken.None);
         Check((await Read("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n")).SequenceEqual(body));
+        var paced = 0;
+        var wire = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\ntest");
+        using (var stream = new MemoryStream(wire))
+            Check((await HttpsObjectTransport.ReadObject(stream, 4, hash, null, CancellationToken.None,
+                (count, token) => { paced += count; return Task.CompletedTask; })).SequenceEqual(body));
+        Check(paced == body.Length);
         foreach(string header in new[]{"HTTP/1.1 302 Found\r\nContent-Length: 4\r\n\r\n","HTTP/1.1 200 OK\r\n\r\n","HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n","HTTP/1.1 200 OK\r\nContent-Length: 4\r\nContent-Length: 4\r\n\r\n","HTTP/1.1 200 OK\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\n\r\n","HTTP/1.1 200 OK\r\nContent-Length: 4\r\nContent-Encoding: gzip\r\n\r\n","HTTP/1.1 200 OK\r\nX-Large: "+new string('a',17000)+"\r\nContent-Length: 4\r\n\r\n"})await Reject(()=>Read(header));
         await Reject(()=>Read("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n","bad!"));
         await Reject(()=>Read("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n","te"));

@@ -28,12 +28,12 @@ internal sealed class NativeDownloadJob
 // One account-scoped worker. Running jobs recover as paused; verified chunks survive cancellation.
 internal sealed class NativeDownloadQueue : IDisposable
 {
-    private readonly Account account;
-    private readonly NativePackages packages;
+    private readonly Func<string, IProgress<PackageProgress>, CancellationToken, Task> install;
     private readonly string accountId;
     private readonly string file;
+    private readonly FileStream queueLease;
     private readonly object gate = new();
-    private readonly List<NativeDownloadJob> jobs;
+    private List<NativeDownloadJob> jobs;
     private CancellationTokenSource? active;
     private NativeDownloadJob? activeJob;
     private string? stopState;
@@ -43,12 +43,39 @@ internal sealed class NativeDownloadQueue : IDisposable
     public string AccountId => accountId;
 
     public NativeDownloadQueue(Account account, NativePackages packages, string accountId)
+        : this(accountId, Path.Combine(NativePackages.AccountFolder(accountId), "downloads.json"),
+            async (id, progress, token) =>
+            {
+                var identity = await account.Me(token);
+                if (identity.Profile?.Id != accountId) throw new InvalidOperationException("Account changed.");
+                var owned = await account.Library(token);
+                var product = owned.FirstOrDefault(p => p.Product == id)
+                    ?? throw new InvalidOperationException("Product is not owned.");
+                await packages.Install(product, accountId, progress, token);
+            })
     {
-        this.account = account;
-        this.packages = packages;
+    }
+
+    internal NativeDownloadQueue(string accountId, string file,
+        Func<string, IProgress<PackageProgress>, CancellationToken, Task> install)
+    {
         this.accountId = accountId;
-        file = Path.Combine(NativePackages.AccountFolder(accountId), "downloads.json");
-        jobs = Load();
+        this.file = file;
+        this.install = install;
+        var folder = Path.GetDirectoryName(file)!;
+        NativePackages.NoReparse(folder);
+        Directory.CreateDirectory(folder);
+        var leasePath = Path.Combine(folder, "downloads.lock");
+        if (File.Exists(leasePath) && (File.GetAttributes(leasePath) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Download queue lock is redirected.");
+        queueLease = new FileStream(leasePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        try { jobs = Load(); }
+        catch { queueLease.Dispose(); throw; }
+    }
+
+    private sealed class JobProgress(Action<PackageProgress> report) : IProgress<PackageProgress>
+    {
+        public void Report(PackageProgress value) => report(value);
     }
 
     private List<NativeDownloadJob> Load()
@@ -66,19 +93,25 @@ internal sealed class NativeDownloadQueue : IDisposable
         {
             if (job.state is "running" or "queued") job.state = "paused";
             job.speed = 0;
-            job.done = Math.Max(0, job.done);
             job.total = Math.Max(0, job.total);
+            job.done = Math.Clamp(job.done, 0, job.total);
         }
         return result;
     }
 
-    private void Save()
+    private void Save(List<NativeDownloadJob>? updated = null)
     {
+        NativePackages.NoReparse(Path.GetDirectoryName(file)!);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        foreach (var path in new[] { file, file + ".bak" })
+            if (File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Download queue file is redirected.");
         var pending = file + "." + Guid.NewGuid().ToString("N") + ".part";
         try
         {
-            File.WriteAllText(pending, JsonSerializer.Serialize(jobs));
+            var persisted = (updated ?? jobs).Select(job => job == activeJob && stopState != null
+                ? Stopped(job, stopState, job.policyPaused) : job);
+            File.WriteAllText(pending, JsonSerializer.Serialize(persisted));
             if (File.Exists(file)) File.Replace(pending, file, file + ".bak");
             else File.Move(pending, file);
         }
@@ -99,19 +132,18 @@ internal sealed class NativeDownloadQueue : IDisposable
         {
             if (disposed) return;
             var job = jobs.FirstOrDefault(j => j.product == product.Product);
-            if (job == activeJob || job?.state == "queued") return;
-            if (job == null)
+            if (job != null && (job == activeJob || job.state == "queued")) return;
+            var updated = jobs.Where(item => item != job).ToList();
+            if (updated.Count >= 100)
             {
-                if (jobs.Count >= 100) throw new InvalidOperationException("Download history is full.");
-                job = new NativeDownloadJob { product = product.Product };
-                jobs.Add(job);
+                var oldest = updated.Where(item => item.state is "completed" or "cancelled")
+                    .OrderBy(item => item.updated, StringComparer.Ordinal).FirstOrDefault();
+                if (oldest == null) throw new InvalidOperationException("Download queue is full.");
+                updated.Remove(oldest);
             }
-            job.state = "queued";
-            job.policyPaused = false;
-            job.phase = "waiting";
-            job.error = null;
-            job.updated = DateTime.UtcNow.ToString("o");
-            Save();
+            updated.Add(Ready(job ?? new NativeDownloadJob { product = product.Product }));
+            Save(updated);
+            jobs = updated;
             StartPump();
         }
         Notify();
@@ -124,27 +156,56 @@ internal sealed class NativeDownloadQueue : IDisposable
             if (disposed) return;
             var job = jobs.FirstOrDefault(j => j.product == product)
                 ?? throw new InvalidOperationException("Download not found.");
-            if (action == "resume" && (job.state is "paused" or "failed"))
+            var updated = new List<NativeDownloadJob>(jobs);
+            var index = updated.IndexOf(job);
+            if (action == "resume" && job.state is ("paused" or "failed"))
             {
-                job.state = "queued";
-                job.policyPaused = false;
-                job.phase = "waiting";
-                job.error = null;
-                StartPump();
+                updated.RemoveAt(index);
+                updated.Add(Ready(job));
+                Save(updated);
+                jobs = updated;
             }
-            else if (action is "pause" or "cancel")
+            else if ((action == "pause" && job.state is ("queued" or "running")) ||
+                     (action == "cancel" && job.state is ("queued" or "running" or "paused" or "failed")))
             {
                 var target = action == "pause" ? "paused" : "cancelled";
-                if (job == activeJob) { stopState = target; active?.Cancel(); }
-                else job.state = target;
-                job.policyPaused = false;
+                if (job == activeJob && stopState == "cancelled") return;
+                updated[index] = Stopped(job, target, policy: false);
+                Save(updated);
+                if (job == activeJob)
+                {
+                    stopState = target;
+                    job.policyPaused = false;
+                    active?.Cancel();
+                }
+                else jobs = updated;
             }
             else throw new InvalidOperationException("Download action is unavailable.");
-            job.updated = DateTime.UtcNow.ToString("o");
-            Save();
+            if (action == "resume") StartPump();
         }
         Notify();
     });
+
+    private static NativeDownloadJob Ready(NativeDownloadJob previous)
+    {
+        var job = previous.Copy();
+        job.state = "queued";
+        job.phase = "waiting";
+        job.error = null;
+        job.policyPaused = false;
+        job.updated = DateTime.UtcNow.ToString("o");
+        return job;
+    }
+
+    private static NativeDownloadJob Stopped(NativeDownloadJob previous, string state, bool policy)
+    {
+        var job = previous.Copy();
+        job.state = state;
+        job.phase = "stopped";
+        job.policyPaused = policy;
+        job.updated = DateTime.UtcNow.ToString("o");
+        return job;
+    }
 
     private void StartPump()
     {
@@ -160,21 +221,25 @@ internal sealed class NativeDownloadQueue : IDisposable
         {
             lock (gate)
             {
-                if (disposed) return;
-                stopState = "paused";
-                if (activeJob != null) activeJob.policyPaused = policy;
-                active?.Cancel();
-                foreach (var job in jobs.Where(j => j.state == "queued"))
+                if (disposed || (activeJob == null && !jobs.Any(job => job.state == "queued"))) return;
+                var updated = jobs.Select(job => job.state == "queued" || (job == activeJob && stopState == null)
+                    ? Stopped(job, "paused", policy) : job).ToList();
+                Save(updated);
+                if (activeJob != null && stopState == null)
                 {
-                    job.state = "paused";
-                    job.policyPaused = policy;
+                    stopState = "paused";
+                    activeJob.policyPaused = policy;
+                    updated[jobs.IndexOf(activeJob)] = activeJob;
+                    active?.Cancel();
                 }
+                jobs = updated;
                 running = pumpTask;
-                Save();
             }
             Notify();
         }, token);
-        if (running != null) await running.WaitAsync(token);
+        // Once paused, wait for cancellation to settle before callers restore tagged jobs.
+        if (running != null) await running;
+        token.ThrowIfCancellationRequested();
     }
 
     public Task ResumePolicyPaused() => Task.Run(() =>
@@ -182,17 +247,10 @@ internal sealed class NativeDownloadQueue : IDisposable
         lock (gate)
         {
             if (disposed) return;
-            var changed = false;
-            foreach (var job in jobs.Where(j => j.policyPaused && j.state == "paused"))
-            {
-                job.state = "queued";
-                job.phase = "waiting";
-                job.policyPaused = false;
-                job.updated = DateTime.UtcNow.ToString("o");
-                changed = true;
-            }
-            if (!changed) return;
-            Save();
+            if (!jobs.Any(job => job.policyPaused && job.state == "paused")) return;
+            var updated = jobs.Select(job => job.policyPaused && job.state == "paused" ? Ready(job) : job).ToList();
+            Save(updated);
+            jobs = updated;
             StartPump();
         }
         Notify();
@@ -205,8 +263,9 @@ internal sealed class NativeDownloadQueue : IDisposable
             if (disposed) return;
             var job = jobs.FirstOrDefault(j => j.product == product && j.state == "completed");
             if (job == null) return;
-            jobs.Remove(job);
-            Save();
+            var updated = jobs.Where(item => item != job).ToList();
+            Save(updated);
+            jobs = updated;
         }
         Notify();
     });
@@ -230,41 +289,54 @@ internal sealed class NativeDownloadQueue : IDisposable
                     job.phase = "authorize";
                     job.done = job.total = 0;
                     job.speed = 0;
+                    job.reused = 0;
+                    job.version = null;
                     job.updated = DateTime.UtcNow.ToString("o");
                     Save();
                 }
                 Notify();
                 string result;
+                string? error = null;
                 try
                 {
-                    var identity = await account.Me(token);
-                    if (identity.Profile?.Id != accountId) throw new InvalidOperationException("Account changed.");
-                    var owned = await account.Library(token);
-                    var product = owned.FirstOrDefault(p => p.Product == job.product)
-                        ?? throw new InvalidOperationException("Product is not owned.");
-                    var progress = new Progress<PackageProgress>(value =>
+                    var progress = new JobProgress(value =>
                     {
                         lock (gate)
                         {
                             if (disposed || activeJob != job) return;
                             job.phase = value.Phase;
-                            job.done = Math.Max(job.done, value.Done);
+                            job.done = Math.Clamp(value.Done, job.done, Math.Max(job.done, value.Total));
                             job.total = Math.Max(job.total, value.Total);
+                            job.version = value.Version ?? job.version;
+                            if (value.Reused is long reused) job.reused = reused;
                         }
                         Notify();
                     });
-                    await packages.Install(product, accountId, progress, token);
+                    await install(job.product, progress, token);
                     result = "completed";
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
-                    result = stopState ?? "paused";
+                    result = "paused";
                 }
-                catch (Exception) { result = "failed"; }
+                catch (Exception failure)
+                {
+                    result = "failed";
+                    error = failure switch
+                    {
+                        System.Net.Http.HttpRequestException or OperationCanceledException => "Connection or authorization failed. Retry when online.",
+                        UnauthorizedAccessException => "Windows denied access to package storage.",
+                        InvalidDataException => "Package data could not be verified.",
+                        IOException => "Check disk space, the library drive and your connection.",
+                        _ => "Check your account and package availability."
+                    };
+                }
                 lock (gate)
                 {
                     if (disposed) break;
+                    if (result != "completed" && stopState != null) result = stopState;
                     job.state = result;
+                    job.error = result == "failed" ? error : null;
                     if (result != "paused") job.policyPaused = false;
                     job.phase = result == "completed" ? "complete" : "stopped";
                     if (result == "completed") job.done = job.total;
@@ -273,7 +345,8 @@ internal sealed class NativeDownloadQueue : IDisposable
                     active?.Dispose();
                     active = null;
                     activeJob = null;
-                    Save();
+                    stopState = null;
+                    try { Save(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 }
                 Notify();
             }
@@ -286,6 +359,7 @@ internal sealed class NativeDownloadQueue : IDisposable
                 {
                     activeJob.state = "failed";
                     activeJob.phase = "stopped";
+                    activeJob.error = "Download queue could not be saved. Check storage permissions.";
                     try { Save(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 }
             }
@@ -310,14 +384,15 @@ internal sealed class NativeDownloadQueue : IDisposable
         {
             if (disposed) return;
             disposed = true;
-            stopState = "paused";
+            if (!pumping && jobs.Count == 0) { queueLease.Dispose(); return; }
             active?.Cancel();
             foreach (var job in jobs.Where(j => j.state is "running" or "queued"))
             {
-                job.state = "paused";
+                job.state = job == activeJob ? stopState ?? "paused" : "paused";
                 job.speed = 0;
             }
             try { Save(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            finally { queueLease.Dispose(); }
         }
     }
 }

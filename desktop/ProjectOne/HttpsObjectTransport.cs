@@ -40,7 +40,7 @@ namespace SysOne.ProjectOne
                 (a==198&&(c==18||c==19||(c==51&&d==100)))||
                 (a==203&&c==0&&d==113));
         }
-        public static async Task<byte[]> ReadObject(Stream stream,int size,string hash,Action<int> received,CancellationToken token)
+        public static async Task<byte[]> ReadObject(Stream stream,int size,string hash,Action<int> received,CancellationToken token,Func<int,CancellationToken,Task> pace=null)
         {
             if(size<1||size>PackageFormat.EncryptedSize(16777216)||hash==null||!Regex.IsMatch(hash,@"\A[0-9a-f]{64}\z"))throw new InvalidDataException("Invalid object identity.");
             // BufferedStream is provided by the caller; tests use an in-memory stream.
@@ -70,12 +70,13 @@ namespace SysOne.ProjectOne
             while(offset<size){
                 int n=await stream.ReadAsync(data,offset,Math.Min(65536,size-offset),token);
                 if(n==0)throw new InvalidDataException("Incomplete object.");
+                if(pace!=null)await pace(n,token);
                 offset+=n;received?.Invoke(n);
             }
             if(PackageFormat.Digest(data)!=hash)throw new InvalidDataException("Object checksum mismatch.");
             return data;
         }
-        public static async Task<byte[]> Get(string origin,string hash,int size,Action<int> received,CancellationToken token)
+        public static async Task<byte[]> Get(string origin,string hash,int size,Action<int> received,CancellationToken token,Func<int,CancellationToken,Task> pace=null)
         {
             if(!ValidOrigin(origin)||hash==null||!Regex.IsMatch(hash,@"\A[0-9a-f]{64}\z")||size<1||size>PackageFormat.EncryptedSize(16777216))throw new InvalidDataException("Invalid HTTPS target.");
             string host=origin.Substring(8);
@@ -96,7 +97,7 @@ namespace SysOne.ProjectOne
                         await tls.WriteAsync(request,0,request.Length,token);
                         await tls.FlushAsync(token);
                         using(var buffer=new BufferedStream(tls,65536))
-                            return await ReadObject(buffer,size,hash,received,token);
+                            return await ReadObject(buffer,size,hash,received,token,pace);
                     }
                 }catch(SocketException){token.ThrowIfCancellationRequested();}
                  catch(AuthenticationException){token.ThrowIfCancellationRequested();}
