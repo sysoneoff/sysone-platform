@@ -3,6 +3,7 @@ using System;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using SysOne.ProjectOne;
 
@@ -44,11 +45,11 @@ class Suite
         await AccountFixture.Run();
         Pass("Staging origin, guest capabilities, private library, redemption and sign-out contract");
         await NativeQueueFixture.Run();
-        Pass("Native queue first install, persisted pause, cancelled move drain, tagged resume and fresh destinations");
+        Pass("Native queue first install, move pause and resume, durable schedules and lease drain");
         await CatalogFixture.Run();
         Pass("Guest catalog compatibility, hidden themes, malformed payload and cancellation");
         await HttpsObjectFixture.Run();
-        Pass("HTTPS origin, public IPv4 policy, signed provider and bounded HTTP response fixture");
+        Pass("HTTPS origin, public IPv4 policy, signed provider and bounded Range retry");
         // Native signing uses only an ephemeral test key; no game or GitHub publication.
         string pubRoot=Path.Combine(Path.GetTempPath(),"sysone-native-publisher-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(pubRoot);
@@ -270,6 +271,17 @@ class Suite
             store.Rollback(p);
             Check(store.Open(p, out files).version == "1");
             Pass("Atomic update and rollback");
+            var abandoned = Path.Combine(root, p, "install-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(abandoned);
+            File.WriteAllText(Path.Combine(abandoned, "partial"), "partial");
+            var orphans = PackageStore.PreviewOrphans(root, CancellationToken.None);
+            Check(orphans.Length == 1 && orphans[0].Name == Path.GetFileName(abandoned) && orphans[0].Bytes == 7);
+            File.AppendAllText(Path.Combine(abandoned, "partial"), "!");
+            await Reject(() => Task.Run(() => PackageStore.RemoveOrphans(root, orphans, CancellationToken.None)));
+            Check(Directory.Exists(abandoned));
+            PackageStore.RemoveOrphans(root, PackageStore.PreviewOrphans(root, CancellationToken.None), CancellationToken.None);
+            Check(!Directory.Exists(abandoned) && store.Open(p, out _).version == "1");
+            Pass("Orphan preview rechecks changes and preserves active and rollback packages");
             var moveFolder = Path.Combine(
                 Path.GetTempPath(),
                 "sysone-move-" + Guid.NewGuid().ToString("N")
@@ -343,6 +355,13 @@ class Suite
                 Check(File.ReadAllText(Path.Combine(files,"game.exe"))=="abother");
                 Check(store.Open(p,out _).version=="direct1");
                 Pass("Cacheless storage migration preserves active and rollback payloads");
+                await moved.Install(p, direct2, _ => throw new InvalidOperationException("Installed payload should be reused"),
+                    retainedCacheBytes: 2);
+                Check(Directory.EnumerateFiles(Path.Combine(relocated, p, "chunks")).Sum(path => new FileInfo(path).Length) <= 2);
+                Check(moved.Open(p, out _).version == "direct2");
+                moved.Rollback(p);
+                Check(moved.Open(p, out _).version == "direct1");
+                Pass("Retained chunk cache quota preserves active and rollback payloads");
             }finally{if(Directory.Exists(relocated))Directory.Delete(relocated,true);}
         }
         finally

@@ -1,14 +1,18 @@
 using System;
+using System.Buffers.Binary;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Win32.SafeHandles;
 
 namespace SysOne.ProjectOne;
 
 internal sealed record PackageProgress(long Done, long Total, string Phase, string? Version = null, long? Reused = null);
-internal sealed record LibraryStorage(string Path, long? FreeBytes);
+internal sealed record LibraryStorage(string Path, long? FreeBytes, DriveType DriveType, bool? SeekPenalty);
+internal sealed record LibraryCleanup(string Root, PackageStore.Orphan[] Items);
 internal sealed record InstalledLaunch(string Entry, string Payload, string SaveDirectory, string Product, string Version,
     string Account, IDisposable Lease) : IDisposable
 {
@@ -16,7 +20,7 @@ internal sealed record InstalledLaunch(string Entry, string Payload, string Save
 }
 
 // Reuses the signed legacy package format and account-scoped storage, with no new trust key.
-internal sealed class NativePackages(Account account, Func<int> downloadLimit)
+internal sealed class NativePackages(Account account, Func<int> downloadLimit, Func<int> retainedChunkCache)
 {
     private static string KeyFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "SysOne", "ProjectOne", "Staging", "product-key.json");
@@ -107,8 +111,64 @@ internal sealed class NativePackages(Account account, Func<int> downloadLimit)
         token.ThrowIfCancellationRequested();
         var root = Root(accountId);
         var drive = new DriveInfo(Path.GetPathRoot(root)!);
-        return new LibraryStorage(root, drive.IsReady ? drive.AvailableFreeSpace : null);
+        var ready = drive.IsReady;
+        return new LibraryStorage(root, ready ? drive.AvailableFreeSpace : null, drive.DriveType,
+            ready ? ReadSeekPenalty(drive) : null);
     }, token);
+
+    private static bool? ReadSeekPenalty(DriveInfo drive)
+    {
+        if (!OperatingSystem.IsWindows() || drive.DriveType is not (DriveType.Fixed or DriveType.Removable) ||
+            drive.Name.Length != 3 || drive.Name[1] != ':') return null;
+        const uint shareReadWriteDelete = 7, openExisting = 3, queryStorageProperty = 0x002d1400;
+        const int storageDeviceSeekPenaltyProperty = 7;
+        using var volume = CreateFileW(@"\\.\" + drive.Name[..2], 0, shareReadWriteDelete, IntPtr.Zero,
+            openExisting, 0, IntPtr.Zero);
+        if (volume.IsInvalid) return null;
+        var query = new byte[12]; // STORAGE_PROPERTY_QUERY, PropertyStandardQuery
+        BinaryPrimitives.WriteInt32LittleEndian(query, storageDeviceSeekPenaltyProperty);
+        var descriptor = new byte[12];
+        return DeviceIoControl(volume, queryStorageProperty, query, query.Length, descriptor,
+            descriptor.Length, out var returned, IntPtr.Zero) && returned <= descriptor.Length
+            ? DecodeSeekPenalty(descriptor.AsSpan(0, returned)) : null;
+    }
+
+    internal static bool? DecodeSeekPenalty(ReadOnlySpan<byte> descriptor)
+    {
+        if (descriptor.Length < 9 || BinaryPrimitives.ReadUInt32LittleEndian(descriptor) < 9 ||
+            BinaryPrimitives.ReadUInt32LittleEndian(descriptor[4..]) < 9) return null;
+        return descriptor[8] switch { 0 => false, 1 => true, _ => null };
+    }
+
+    [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    private static extern SafeFileHandle CreateFileW(string path, uint access, uint share, IntPtr security,
+        uint disposition, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeviceIoControl(SafeFileHandle device, uint code, byte[] query, int querySize,
+        [Out] byte[] output, int outputSize, out int returned, IntPtr overlapped);
+
+    public Task<LibraryCleanup> PreviewCleanup(string accountId, CancellationToken token) => Task.Run(() =>
+    {
+        using var lease = LockLibrary(accountId);
+        var root = Root(accountId);
+        return new LibraryCleanup(root, PackageStore.PreviewOrphans(root, token));
+    }, token);
+
+    public async Task CleanOrphans(string accountId, LibraryCleanup preview, CancellationToken token)
+    {
+        if ((await account.Me(token)).Profile?.Id != accountId)
+            throw new InvalidOperationException("Account changed.");
+        await Task.Run(() =>
+        {
+            using var lease = LockLibrary(accountId);
+            var root = Root(accountId);
+            if (!string.Equals(root, preview.Root, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Library location changed.");
+            PackageStore.RemoveOrphans(root, preview.Items, token);
+        }, token);
+    }
 
     internal static string MoveTarget(string selected, string oldRoot, string accountFolderName)
     {
@@ -237,20 +297,22 @@ internal sealed class NativePackages(Account account, Func<int> downloadLimit)
                     throw new InvalidDataException("Package key commitment mismatch.");
             }
             var limit = downloadLimit();
+            var cacheLimit = retainedChunkCache();
             Func<int, CancellationToken, Task>? pace = limit > 0 ? new DownloadBudget(limit).Pace : null;
-            using var direct = manifest.runtime == "windows.exe/1"
-                ? new DirectDownload(manifest, null, contentKey, pace) : null;
             progress.Report(new PackageProgress(0, 0, "checking", manifest.version));
             await Task.Run(async () =>
             {
                 using var lease = LockLibrary(accountId);
                 var store = OpenStore(accountId, key);
+                using var direct = manifest.runtime == "windows.exe/1"
+                    ? new DirectDownload(manifest, null, contentKey, pace, store.ChunkCacheFolder(product.Product)) : null;
                 await store.Install(product.Product, envelope,
                     hash => direct != null ? direct.Get(hash, token) : account.PackageObject(product.Product, hash, token, pace),
                     token,
                     (done, total) => progress.Report(new PackageProgress(done, total, direct != null ? "download" : "assembling")),
                     phase => progress.Report(new PackageProgress(0, 0, phase)),
-                    (_, reused) => progress.Report(new PackageProgress(0, 0, "planning", Reused: reused)));
+                    (_, reused) => progress.Report(new PackageProgress(0, 0, "planning", Reused: reused)),
+                    retainedCacheBytes: cacheLimit > 0 ? cacheLimit * 1048576L : null);
             }, token);
         }
         finally

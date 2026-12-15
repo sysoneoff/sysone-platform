@@ -22,6 +22,7 @@ namespace SysOne.ProjectOne
         public long reused { get; set; }
         public bool deltaPlanned { get; set; }
         public string updated { get; set; }
+        public string notBefore { get; set; }
         internal long NetworkBytes;
         internal long SampleBytes;
         internal DateTime SampleTime;
@@ -64,7 +65,7 @@ namespace SysOne.ProjectOne
             if(File.Exists(file)){
                 if(new FileInfo(file).Length>262144)throw new InvalidDataException("Yuklama tarixi hajmi noto‘g‘ri.");
                 restored=(queueJson.Deserialize<List<DownloadJob>>(File.ReadAllText(file))??new List<DownloadJob>())
-                    .Where(j=>j!=null&&PackageFormat.Id(j.product)&&new[]{"queued","running","paused","completed","failed","cancelled"}.Contains(j.state)).GroupBy(j=>j.product).Select(g=>g.First()).Take(100).ToList();
+                    .Where(j=>j!=null&&PackageFormat.Id(j.product)&&new[]{"queued","running","paused","completed","failed","cancelled","scheduled"}.Contains(j.state)).GroupBy(j=>j.product).Select(g=>g.First()).Take(100).ToList();
                 foreach(var j in restored){if(j.state=="running"||j.state=="queued")j.state="paused";j.speed=0;}
             }
             jobs=restored;queueAccount=account;
@@ -124,12 +125,12 @@ namespace SysOne.ProjectOne
                         if(productPanel!=null)throw new InvalidOperationException("Avval faol mahsulotni yoping.");
                         if(productBusy&&!queuePumping)throw new InvalidOperationException("Boshqa amal davom etmoqda.");
                         if(job==null){if(action=="resume")throw new InvalidOperationException("Yuklama topilmadi.");if(jobs.Count>=100)throw new InvalidOperationException("Tarix to‘lgan. Yakunlangan yozuvlarni tozalang.");job=new DownloadJob{product=id};jobs.Add(job);}
-                        job.state="queued";job.phase="waiting";job.error=null;job.speed=0;job.updated=DateTime.UtcNow.ToString("o");jobs.Remove(job);jobs.Add(job);
+                        job.state="queued";job.phase="waiting";job.error=null;job.speed=0;job.updated=DateTime.UtcNow.ToString("o");job.notBefore=null;jobs.Remove(job);jobs.Add(job);
                     }else if(action=="pause"||action=="cancel"){
                         if(job==null)throw new InvalidOperationException("Yuklama topilmadi.");
                         var target=action=="pause"?"paused":"cancelled";
                         if(job==activeJob){job.StopState=target;queueCancel?.Cancel();}
-                        else if(job.state=="queued"||job.state=="paused"||job.state=="failed"){job.state=target;job.speed=0;job.updated=DateTime.UtcNow.ToString("o");}
+                        else if(job.state=="queued"||job.state=="paused"||job.state=="failed"||job.state=="scheduled"){job.state=target;job.speed=0;job.updated=DateTime.UtcNow.ToString("o");job.notBefore=null;}
                     }else if(action=="prioritize"){
                         if(job==null||job.state!="queued")throw new InvalidOperationException("Faqat navbatdagi mahsulotni oldinga surish mumkin.");
                         jobs.Remove(job);jobs.Insert(0,job);

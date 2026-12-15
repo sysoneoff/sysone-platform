@@ -22,6 +22,7 @@ internal sealed class NativeDownloadJob
     public bool deltaPlanned { get; set; }
     public string updated { get; set; } = "";
     public bool policyPaused { get; set; }
+    public DateTimeOffset? notBefore { get; set; }
     public NativeDownloadJob Copy() => (NativeDownloadJob)MemberwiseClone();
 }
 
@@ -87,7 +88,8 @@ internal sealed class NativeDownloadQueue : IDisposable
         var restored = JsonSerializer.Deserialize<List<NativeDownloadJob>>(File.ReadAllText(file)) ?? new();
         var valid = new HashSet<string>(StringComparer.Ordinal);
         var result = restored.Where(j => j != null && PackageFormat.Id(j.product) &&
-            (j.state is "queued" or "running" or "paused" or "completed" or "failed" or "cancelled") &&
+            ((j.state is "queued" or "running" or "paused" or "completed" or "failed" or "cancelled") ||
+                (j.state == "scheduled" && j.notBefore.HasValue)) &&
             valid.Add(j.product)).Take(100).ToList();
         foreach (var job in result)
         {
@@ -125,7 +127,7 @@ internal sealed class NativeDownloadQueue : IDisposable
 
     private void Notify() => Changed?.Invoke();
 
-    public Task Enqueue(OwnedProduct product) => Task.Run(() =>
+    public Task Enqueue(OwnedProduct product, DateTimeOffset? notBefore = null) => Task.Run(() =>
     {
         if (!PackageFormat.Id(product.Product)) throw new InvalidDataException("Invalid product ID.");
         lock (gate)
@@ -141,7 +143,13 @@ internal sealed class NativeDownloadQueue : IDisposable
                 if (oldest == null) throw new InvalidOperationException("Download queue is full.");
                 updated.Remove(oldest);
             }
-            updated.Add(Ready(job ?? new NativeDownloadJob { product = product.Product }));
+            var next = Ready(job ?? new NativeDownloadJob { product = product.Product });
+            if (notBefore is { } time)
+            {
+                next.state = "scheduled";
+                next.notBefore = time.ToUniversalTime();
+            }
+            updated.Add(next);
             Save(updated);
             jobs = updated;
             StartPump();
@@ -158,7 +166,7 @@ internal sealed class NativeDownloadQueue : IDisposable
                 ?? throw new InvalidOperationException("Download not found.");
             var updated = new List<NativeDownloadJob>(jobs);
             var index = updated.IndexOf(job);
-            if (action == "resume" && job.state is ("paused" or "failed"))
+            if (action == "resume" && job.state is ("paused" or "failed" or "scheduled"))
             {
                 updated.RemoveAt(index);
                 updated.Add(Ready(job));
@@ -166,7 +174,7 @@ internal sealed class NativeDownloadQueue : IDisposable
                 jobs = updated;
             }
             else if ((action == "pause" && job.state is ("queued" or "running")) ||
-                     (action == "cancel" && job.state is ("queued" or "running" or "paused" or "failed")))
+                     (action == "cancel" && job.state is ("queued" or "running" or "paused" or "failed" or "scheduled")))
             {
                 var target = action == "pause" ? "paused" : "cancelled";
                 if (job == activeJob && stopState == "cancelled") return;
@@ -193,6 +201,7 @@ internal sealed class NativeDownloadQueue : IDisposable
         job.phase = "waiting";
         job.error = null;
         job.policyPaused = false;
+        job.notBefore = null;
         job.updated = DateTime.UtcNow.ToString("o");
         return job;
     }
@@ -203,6 +212,7 @@ internal sealed class NativeDownloadQueue : IDisposable
         job.state = state;
         job.phase = "stopped";
         job.policyPaused = policy;
+        job.notBefore = null;
         job.updated = DateTime.UtcNow.ToString("o");
         return job;
     }
@@ -255,6 +265,27 @@ internal sealed class NativeDownloadQueue : IDisposable
         }
         Notify();
     });
+
+    public bool HasDueUpdates(DateTimeOffset now)
+    {
+        lock (gate) return !disposed && jobs.Any(job => IsDue(job, now));
+    }
+
+    public Task StartDueUpdates(DateTimeOffset now) => Task.Run(() =>
+    {
+        lock (gate)
+        {
+            if (disposed || !jobs.Any(job => IsDue(job, now))) return;
+            var updated = jobs.Select(job => IsDue(job, now) ? Ready(job) : job).ToList();
+            Save(updated);
+            jobs = updated;
+            StartPump();
+        }
+        Notify();
+    });
+
+    private static bool IsDue(NativeDownloadJob job, DateTimeOffset now) =>
+        job.state == "scheduled" && job.notBefore <= now;
 
     public Task ForgetCompleted(string product) => Task.Run(() =>
     {
@@ -373,7 +404,8 @@ internal sealed class NativeDownloadQueue : IDisposable
                 active = null;
                 activeJob = null;
                 pumping = false;
-                if (!disposed && jobs.Any(j => j.state == "queued")) StartPump();
+                if (disposed) queueLease.Dispose();
+                else if (jobs.Any(j => j.state == "queued")) StartPump();
             }
         }
     }
@@ -384,15 +416,22 @@ internal sealed class NativeDownloadQueue : IDisposable
         {
             if (disposed) return;
             disposed = true;
-            if (!pumping && jobs.Count == 0) { queueLease.Dispose(); return; }
             active?.Cancel();
             foreach (var job in jobs.Where(j => j.state is "running" or "queued"))
             {
                 job.state = job == activeJob ? stopState ?? "paused" : "paused";
                 job.speed = 0;
             }
-            try { Save(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            finally { queueLease.Dispose(); }
+            try { if (jobs.Count != 0) Save(); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            finally { if (!pumping) queueLease.Dispose(); }
         }
+    }
+
+    public Task Stop()
+    {
+        Dispose();
+        lock (gate) return pumpTask ?? Task.CompletedTask;
     }
 }

@@ -13,6 +13,7 @@ internal sealed class LibrarySurface : Grid
     public Button BackButton { get; } = new() { Content = "← Back" };
     public Button ActionButton { get; } = new() { Content = "Sign in" };
     public Button MoveButton { get; } = new() { Content = "Move library", Visibility = Visibility.Collapsed };
+    public Button CleanupButton { get; } = new() { Content = "Review unused package files", Visibility = Visibility.Collapsed };
     public Button CancelMoveButton { get; } = new() { Content = "Cancel move", Visibility = Visibility.Collapsed };
     public Button StopButton { get; } = new() { Content = "Close product", Visibility = Visibility.Collapsed };
     private readonly TextBlock heading = new() { Text = "Library", FontSize = 42,
@@ -21,6 +22,7 @@ internal sealed class LibrarySurface : Grid
     private readonly TextBlock storage = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ListView products = new() { SelectionMode = ListViewSelectionMode.None };
     public event Action<OwnedProduct>? InstallRequested;
+    public event Action<OwnedProduct>? ScheduleRequested;
     public event Action<OwnedProduct>? UninstallRequested;
     public event Action<OwnedProduct>? OpenRequested;
     public event Action<string, string>? DownloadActionRequested;
@@ -30,7 +32,7 @@ internal sealed class LibrarySurface : Grid
     private bool storageMoving;
     private bool storageAvailable;
     private readonly List<ComboBox> profileChoices = new();
-    private readonly Dictionary<string, (Button Action, Button Cancel, Button Repair, Button Uninstall, TextBlock Progress, string Name, bool CanRepair, string DefaultAction, string DefaultLabel)> queueButtons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (Button Action, Button Cancel, Button Repair, Button Schedule, Button Uninstall, TextBlock Progress, string Name, bool CanRepair, string DefaultAction, string DefaultLabel)> queueButtons = new(StringComparer.Ordinal);
 
     public LibrarySurface()
     {
@@ -50,6 +52,7 @@ internal sealed class LibrarySurface : Grid
         intro.Children.Add(heading);
         intro.Children.Add(status);
         intro.Children.Add(storage);
+        intro.Children.Add(CleanupButton);
         Grid.SetRow(intro, 1);
         Grid.SetRow(products, 2);
         Body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -74,6 +77,7 @@ internal sealed class LibrarySurface : Grid
         storage.Text = "";
         ActionButton.IsEnabled = false;
         MoveButton.Visibility = Visibility.Collapsed;
+        CleanupButton.Visibility = Visibility.Collapsed;
     }
 
     public void Guest()
@@ -87,6 +91,7 @@ internal sealed class LibrarySurface : Grid
         ActionButton.Content = "Sign in";
         ActionButton.IsEnabled = true;
         MoveButton.Visibility = Visibility.Collapsed;
+        CleanupButton.Visibility = Visibility.Collapsed;
     }
 
     public void Show(string accountId, string name, OwnedProduct[] owned, string[] installed, bool trustAvailable,
@@ -142,6 +147,11 @@ internal sealed class LibrarySurface : Grid
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(repair, "Verify or repair " + product.Name);
             repair.Click += (_, _) => InstallRequested?.Invoke(product);
             row.Children.Add(repair);
+            var schedule = new Button { Content = "Schedule update", Visibility = repair.Visibility,
+                IsEnabled = repair.IsEnabled };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(schedule, "Schedule update for " + product.Name);
+            schedule.Click += (_, _) => ScheduleRequested?.Invoke(product);
+            row.Children.Add(schedule);
             var uninstall = new Button { Content = "Uninstall", IsEnabled = hasPackage && !runtimeActive && !storageMoving,
                 Visibility = hasPackage ? Visibility.Visible : Visibility.Collapsed };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(uninstall, "Uninstall " + product.Name);
@@ -151,7 +161,7 @@ internal sealed class LibrarySurface : Grid
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(cancel, "Cancel " + product.Name + " download");
             cancel.Click += (_, _) => DownloadActionRequested?.Invoke(product.Product, "cancel");
             row.Children.Add(cancel);
-            queueButtons[product.Product] = (action, cancel, repair, uninstall, productStatus, product.Name, trustAvailable,
+            queueButtons[product.Product] = (action, cancel, repair, schedule, uninstall, productStatus, product.Name, trustAvailable,
                 action.Tag as string ?? "disabled", action.Content.ToString()!);
             item.Children.Add(new ScrollViewer { Content = row, HorizontalScrollMode = ScrollMode.Enabled,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollMode = ScrollMode.Disabled });
@@ -162,6 +172,7 @@ internal sealed class LibrarySurface : Grid
         ActionButton.Content = "Manage Library / Redeem Code";
         ActionButton.IsEnabled = true;
         MoveButton.Visibility = Visibility.Visible;
+        CleanupButton.Visibility = Visibility.Visible;
         MoveButton.IsEnabled = storageAvailable && !runtimeActive && !storageMoving;
     }
 
@@ -177,6 +188,7 @@ internal sealed class LibrarySurface : Grid
             pair.Action.IsEnabled = !runtimeActive && !storageMoving && pair.DefaultAction != "disabled";
             pair.Cancel.Visibility = Visibility.Collapsed;
             pair.Repair.IsEnabled = pair.CanRepair && !runtimeActive && !storageMoving && pair.Repair.Visibility == Visibility.Visible;
+            pair.Schedule.IsEnabled = pair.Repair.IsEnabled;
             pair.Uninstall.IsEnabled = !runtimeActive && !storageMoving && pair.Uninstall.Visibility == Visibility.Visible;
         }
         foreach (var job in jobs)
@@ -194,6 +206,7 @@ internal sealed class LibrarySurface : Grid
                     _ => "Checking authorization and local package files…"
                 },
                 "queued" => "Queued",
+                "scheduled" => $"Update scheduled for {job.notBefore?.ToLocalTime():g}",
                 "paused" => "Paused",
                 "failed" => job.error ?? "Install or repair failed. Retry when ready.",
                 "completed" when pair.DefaultAction == "open" => "Installed" + version,
@@ -203,10 +216,15 @@ internal sealed class LibrarySurface : Grid
             if (job.state == "running" && job.reused > 0)
                 pair.Progress.Text += " · " + Size(job.reused) + " reused";
             pair.Progress.Visibility = pair.Progress.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-            if (job.state is "running" or "queued" or "paused" or "failed")
+            if (job.state is "running" or "queued" or "paused" or "failed" or "scheduled")
             {
                 var pause = job.state is "running" or "queued";
-                var label = pause ? "Pause" : job.state == "failed" ? "Retry" : "Resume";
+                var label = pause ? "Pause" : job.state switch
+                {
+                    "failed" => "Retry",
+                    "scheduled" => "Start now",
+                    _ => "Resume"
+                };
                 pair.Action.Content = label;
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pair.Action, label + " " + pair.Name);
                 pair.Action.Tag = pause ? "pause" : "resume";
@@ -214,6 +232,7 @@ internal sealed class LibrarySurface : Grid
                 pair.Cancel.Visibility = Visibility.Visible;
                 pair.Cancel.IsEnabled = !runtimeActive && !storageMoving;
                 pair.Repair.IsEnabled = false;
+                pair.Schedule.IsEnabled = false;
                 pair.Uninstall.IsEnabled = false;
             }
         }
@@ -225,10 +244,23 @@ internal sealed class LibrarySurface : Grid
     public void ShowStorage(LibraryStorage? value)
     {
         storageAvailable = value != null;
+        var drive = value?.DriveType switch
+        {
+            System.IO.DriveType.Fixed => " · Fixed drive",
+            System.IO.DriveType.Removable => " · Removable drive",
+            _ => ""
+        };
+        var media = value?.SeekPenalty switch
+        {
+            true => " · HDD-like seek behavior",
+            false => " · SSD-like seek behavior",
+            null => ""
+        };
         storage.Text = value == null ? "Library drive unavailable. Reconnect it and reopen Library."
-            : value.FreeBytes is long bytes ? $"{value.Path} · {bytes / (1024.0 * 1024 * 1024):F1} GiB free"
-            : value.Path + " · Free space unavailable";
+            : value.FreeBytes is long bytes ? $"{value.Path}{drive}{media} · {bytes / (1024.0 * 1024 * 1024):F1} GiB free"
+            : value.Path + drive + media + " · Free space unavailable";
         MoveButton.IsEnabled = value != null && !runtimeActive && !storageMoving;
+        CleanupButton.IsEnabled = MoveButton.IsEnabled;
     }
 
     public void SetRuntime(bool active, string? product = null)
@@ -236,6 +268,7 @@ internal sealed class LibrarySurface : Grid
         runtimeActive = active;
         foreach (var profile in profileChoices) profile.IsEnabled = !active && !storageMoving;
         MoveButton.IsEnabled = storageAvailable && !active && !storageMoving;
+        CleanupButton.IsEnabled = MoveButton.IsEnabled;
         StopButton.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
         if (active) status.Text = "Running · " + product + " in a separate Windows window.";
         foreach (var (_, pair) in queueButtons)
@@ -243,6 +276,7 @@ internal sealed class LibrarySurface : Grid
             pair.Action.IsEnabled = !active && !storageMoving && pair.Action.Tag is not "disabled";
             pair.Cancel.IsEnabled = !active && !storageMoving;
             pair.Repair.IsEnabled = pair.CanRepair && !active && !storageMoving && pair.Repair.Visibility == Visibility.Visible;
+            pair.Schedule.IsEnabled = pair.Repair.IsEnabled;
             pair.Uninstall.IsEnabled = !active && !storageMoving && pair.Uninstall.Visibility == Visibility.Visible;
         }
     }
@@ -252,12 +286,14 @@ internal sealed class LibrarySurface : Grid
         storageMoving = active;
         foreach (var profile in profileChoices) profile.IsEnabled = !active && !runtimeActive;
         MoveButton.IsEnabled = storageAvailable && !active && !runtimeActive;
+        CleanupButton.IsEnabled = MoveButton.IsEnabled;
         CancelMoveButton.Visibility = active && allowCancel ? Visibility.Visible : Visibility.Collapsed;
         foreach (var (_, pair) in queueButtons)
         {
             pair.Action.IsEnabled = !active && !runtimeActive && pair.Action.Tag is not "disabled";
             pair.Cancel.IsEnabled = !active && !runtimeActive;
             pair.Repair.IsEnabled = pair.CanRepair && !active && !runtimeActive && pair.Repair.Visibility == Visibility.Visible;
+            pair.Schedule.IsEnabled = pair.Repair.IsEnabled;
             pair.Uninstall.IsEnabled = !active && !runtimeActive && pair.Uninstall.Visibility == Visibility.Visible;
         }
         status.Text = active ? "Moving verified packages…" : path == null ? "Library move failed. Existing packages remain available." :
@@ -283,6 +319,7 @@ internal sealed class LibrarySurface : Grid
     }
 
     public void InstallFailed() => status.Text = "Install failed. Check your connection, disk space and package trust, then retry.";
+    public void CleanupStatus(string message) => status.Text = message;
     public void LaunchFailed() => status.Text = "Product could not start. Verify the installed package and your current license.";
     public void RuntimeExited() => status.Text = "Product session ended.";
     public void DownloadsBusy() => status.Text = "Pause or finish active downloads before opening a product.";
@@ -296,6 +333,7 @@ internal sealed class LibrarySurface : Grid
         queueButtons.Clear();
         profileChoices.Clear();
         storage.Text = "";
+        CleanupButton.Visibility = Visibility.Collapsed;
         ActionButton.Content = "Retry sign in";
         ActionButton.IsEnabled = true;
     }

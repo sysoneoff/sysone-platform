@@ -9,6 +9,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace SysOne.ProjectOne;
 
@@ -99,6 +100,8 @@ internal sealed class Home
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource? libraryLoad;
     private NativeDownloadQueue? downloadQueue;
+    private Task downloadQueueDrain = Task.CompletedTask;
+    private readonly SemaphoreSlim downloadQueueOpening = new(1);
     private readonly HashSet<string> seenCompleted = new(StringComparer.Ordinal);
     private CancellationTokenSource? runtimeStartCancel;
     private System.Threading.Tasks.Task? runtimeStartTask;
@@ -139,7 +142,8 @@ internal sealed class Home
     {
         this.catalog = catalog;
         this.account = account;
-        nativePackages = new NativePackages(account, () => preferences.DownloadLimitMiB);
+        nativePackages = new NativePackages(account, () => preferences.DownloadLimitMiB,
+            () => preferences.RetainedChunkCacheMiB);
         nativeRuntime = new NativeRuntime(nativePackages, account);
         this.windowProvider = windowProvider;
         minimizeWindow = minimize;
@@ -168,7 +172,11 @@ internal sealed class Home
         void UpdateClock() => clock.Text = DateTimeOffset.Now.ToString("HH:mm");
         UpdateClock();
         clockTimer.Interval = TimeSpan.FromMinutes(1);
-        clockTimer.Tick += (_, _) => UpdateClock();
+        clockTimer.Tick += async (_, _) =>
+        {
+            UpdateClock();
+            await StartScheduledUpdates();
+        };
         clockTimer.Start();
         controls.Children.Add(reload);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(reload, "Refresh");
@@ -395,19 +403,30 @@ internal sealed class Home
                 {
                     pendingDetailInstall = null;
                     pendingDetailAccountId = null;
-                    downloadQueue?.Dispose();
-                    downloadQueue = null;
+                    RetireDownloadQueue();
                     seenCompleted.Clear();
                     librarySurface.Guest();
                     return;
                 }
                 if (downloadQueue?.AccountId != identity.Profile.Id)
                 {
-                    var next = await System.Threading.Tasks.Task.Run(() =>
-                        new NativeDownloadQueue(account, nativePackages, identity.Profile.Id), token);
-                    if (token.IsCancellationRequested) { next.Dispose(); return; }
-                    downloadQueue?.Dispose();
-                    downloadQueue = next;
+                    await downloadQueueOpening.WaitAsync(token);
+                    NativeDownloadQueue next;
+                    try
+                    {
+                        token.ThrowIfCancellationRequested();
+                        RetireDownloadQueue();
+                        await downloadQueueDrain.WaitAsync(token);
+                        next = await Task.Run(() =>
+                            new NativeDownloadQueue(account, nativePackages, identity.Profile.Id), token);
+                        if (token.IsCancellationRequested)
+                        {
+                            await next.Stop();
+                            return;
+                        }
+                        downloadQueue = next;
+                    }
+                    finally { downloadQueueOpening.Release(); }
                     seenCompleted.Clear();
                     foreach (var job in next.Snapshot().Where(j => j.state == "completed")) seenCompleted.Add(job.product);
                     if (!nativeRuntime.Running && runtimeStartTask == null)
@@ -457,6 +476,7 @@ internal sealed class Home
                     catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException)
                     { librarySurface.InstallFailed(); }
                 }
+                await StartScheduledUpdates();
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException or
@@ -465,6 +485,26 @@ internal sealed class Home
                 if (!token.IsCancellationRequested && librarySurface.Visibility == Visibility.Visible)
                     librarySurface.Failure();
             }
+        }
+        void RetireDownloadQueue()
+        {
+            if (downloadQueue is not { } previous) return;
+            downloadQueue = null;
+            downloadQueueDrain = previous.Stop();
+        }
+        async Task StartScheduledUpdates()
+        {
+            var now = DateTimeOffset.UtcNow;
+            if (lifetime.IsCancellationRequested || libraryMutationActive || HasRunningProduct ||
+                downloadQueue is not { } queue || !queue.HasDueUpdates(now)) return;
+            libraryMutationActive = true;
+            try { await queue.StartDueUpdates(now); }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+            {
+                if (librarySurface.Visibility == Visibility.Visible)
+                    librarySurface.CleanupStatus("The scheduled update could not be queued. Check library storage permissions.");
+            }
+            finally { libraryMutationActive = false; }
         }
         void OpenLibrarySurface()
         {
@@ -525,12 +565,53 @@ internal sealed class Home
                 if (librarySurface.Visibility == Visibility.Visible) librarySurface.InstallFailed();
             }
         };
+        librarySurface.ScheduleRequested += async product =>
+        {
+            var queue = downloadQueue;
+            if (queue == null || libraryMutationActive || HasRunningProduct || lifetime.IsCancellationRequested) return;
+            var time = new TimePicker { Header = "Start after this local time", Time = DateTime.Now.AddHours(1).TimeOfDay };
+            var content = new StackPanel { Spacing = 12 };
+            content.Children.Add(time);
+            content.Children.Add(new TextBlock
+            {
+                Text = "The update will start after the next occurrence while your signed-in Library is loaded and no product is open.",
+                TextWrapping = TextWrapping.Wrap
+            });
+            var dialog = new ContentDialog
+            {
+                XamlRoot = View.XamlRoot,
+                Title = "Schedule update for " + product.Name,
+                Content = content,
+                PrimaryButtonText = "Schedule",
+                CloseButtonText = "Cancel"
+            };
+            try
+            {
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary ||
+                    lifetime.IsCancellationRequested || !ReferenceEquals(queue, downloadQueue) ||
+                    libraryMutationActive || HasRunningProduct) return;
+                var now = DateTime.Now;
+                var scheduled = now.Date.Add(time.Time);
+                if (scheduled <= now) scheduled = scheduled.AddDays(1);
+                if (TimeZoneInfo.Local.IsInvalidTime(scheduled))
+                {
+                    librarySurface.CleanupStatus("Choose a time outside the daylight saving change.");
+                    return;
+                }
+                await queue.Enqueue(product, new DateTimeOffset(scheduled));
+            }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
+                InvalidOperationException or System.Runtime.InteropServices.COMException)
+            {
+                librarySurface.CleanupStatus("The update schedule could not be saved.");
+            }
+        };
         librarySurface.UninstallRequested += async product =>
         {
             var queue = downloadQueue;
             if (queue == null || libraryMutationActive || HasRunningProduct) return;
             bool HasPendingWork() => queue.Snapshot().Any(j => j.state is "running" or "queued" ||
-                (j.product == product.Product && j.state is ("paused" or "failed")));
+                (j.product == product.Product && j.state is ("paused" or "failed" or "scheduled")));
             if (HasPendingWork()) { librarySurface.UninstallBusy(); return; }
             var confirm = new ContentDialog
             {
@@ -624,6 +705,67 @@ internal sealed class Home
         {
             librarySurface.CancelMoveButton.IsEnabled = false;
             moveCancel?.Cancel();
+        };
+        librarySurface.CleanupButton.Click += async (_, _) =>
+        {
+            var queue = downloadQueue;
+            if (queue == null || libraryMutationActive || HasRunningProduct) return;
+            if (queue.Snapshot().Any(job => job.state is "queued" or "running"))
+            {
+                librarySurface.CleanupStatus("Pause or finish active downloads before reviewing unused files.");
+                return;
+            }
+            libraryMutationActive = true;
+            librarySurface.SetStorageMoving(true);
+            librarySurface.CleanupStatus("Checking for unused package files…");
+            var message = "Unused package files were kept.";
+            try
+            {
+                var token = lifetime.Token;
+                var preview = await nativePackages.PreviewCleanup(queue.AccountId, token);
+                if (preview.Items.Length == 0)
+                {
+                    message = "No unused package folders found.";
+                    return;
+                }
+                if (!ReferenceEquals(queue, downloadQueue) || token.IsCancellationRequested) return;
+                var rows = preview.Items.Select(item =>
+                    $"{item.Product} / {item.Name} · {item.Bytes / 1048576.0:F1} MiB");
+                var confirm = new ContentDialog
+                {
+                    XamlRoot = View.XamlRoot,
+                    Title = $"Remove {preview.Items.Length} unused package folders?",
+                    Content = new ScrollViewer
+                    {
+                        MaxHeight = 280,
+                        Content = new TextBlock { Text = string.Join("\n", rows), TextWrapping = TextWrapping.Wrap }
+                    },
+                    PrimaryButtonText = "Remove listed folders",
+                    CloseButtonText = "Keep files"
+                };
+                if (await confirm.ShowAsync() != ContentDialogResult.Primary ||
+                    token.IsCancellationRequested || !ReferenceEquals(queue, downloadQueue)) return;
+                await nativePackages.CleanOrphans(queue.AccountId, preview, token);
+                message = "Removed the listed unused package folders.";
+                librarySurface.ShowStorage(await nativePackages.Storage(queue.AccountId, token));
+            }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            catch (Exception error) when (error is System.IO.IOException or System.IO.InvalidDataException or
+                UnauthorizedAccessException or InvalidOperationException or HttpRequestException or JsonException or
+                OperationCanceledException or System.Runtime.InteropServices.COMException)
+            {
+                message = "Cleanup stopped. Reopen Library to review the remaining folders.";
+            }
+            finally
+            {
+                libraryMutationActive = false;
+                if (!lifetime.IsCancellationRequested)
+                {
+                    librarySurface.SetStorageMoving(false);
+                    librarySurface.CleanupStatus(message);
+                    librarySurface.ApplyQueue(downloadQueue?.Snapshot() ?? Array.Empty<NativeDownloadJob>());
+                }
+            }
         };
         librarySurface.MoveStorageRequested += async () =>
         {
@@ -790,11 +932,13 @@ internal sealed class Home
                 () => home.Visibility = Visibility.Collapsed, settings);
             settingsSurface.BackButton.Focus(FocusState.Keyboard);
         }
+        CancellationTokenSource? updateCheck = null;
         void CloseSettings(Action? after = null)
         {
             if (settingsSurface.Visibility != Visibility.Visible) { after?.Invoke(); return; }
             if (settingsClosing) return;
             settingsClosing = true;
+            updateCheck?.Cancel();
             sound.Play(Cue.Back);
             home.Visibility = Visibility.Visible;
             transition.Page(settingsSurface, settingsSurface.Body, home, View, settingsOrigin, false, preferences.Motion, () =>
@@ -808,32 +952,51 @@ internal sealed class Home
         }
         settingsSurface.BackButton.Click += (_, _) => CloseSettings();
         settingsSurface.SaveButton.Click += async (_, _) => await SaveSettings();
+        settingsSurface.CancelUpdateButton.Click += (_, _) => updateCheck?.Cancel();
         settingsSurface.UpdateButton.Click += async (_, _) =>
         {
+            if (updateCheck != null) return;
             if (!NativeUpdate.Available)
             {
                 settingsSurface.UpdateStatus.Text = "Signed updates are unavailable in this build.";
                 settingsSurface.UpdateButton.IsEnabled = false;
                 return;
             }
+            using var check = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            updateCheck = check;
             settingsSurface.UpdateButton.IsEnabled = false;
+            settingsSurface.CancelUpdateButton.Visibility = Visibility.Visible;
             settingsSurface.UpdateStatus.Text = "Checking the stable update channel…";
             try
             {
-                var offer = await NativeUpdate.Check(lifetime.Token);
-                if (!lifetime.IsCancellationRequested)
+                var offer = await NativeUpdate.Check(check.Token);
+                if (!check.IsCancellationRequested)
                     settingsSurface.UpdateStatus.Text = offer == null ? "No newer signed stable release." :
                         $"Signed stable release {offer.version} is available ({offer.bytes / (1024.0 * 1024):F1} MiB). " +
                         "Installation will be available after release acceptance.";
             }
-            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            catch (OperationCanceledException) when (check.IsCancellationRequested) { }
             catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
             { settingsSurface.UpdateStatus.Text = "The update service is unreachable. Check your connection and try again."; }
             catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
                 System.Security.Cryptography.CryptographicException or FormatException or System.IO.InvalidDataException or
                 System.Runtime.Serialization.SerializationException or ArgumentException)
             { settingsSurface.UpdateStatus.Text = "The signed update could not be verified."; }
-            finally { if (!lifetime.IsCancellationRequested) settingsSurface.UpdateButton.IsEnabled = NativeUpdate.Available; }
+            finally
+            {
+                updateCheck = null;
+                if (!lifetime.IsCancellationRequested)
+                {
+                    if (check.IsCancellationRequested) settingsSurface.UpdateStatus.Text = "Update check cancelled.";
+                    if (settingsSurface.CancelUpdateButton.FocusState != FocusState.Unfocused && !settingsClosing)
+                    {
+                        settingsSurface.UpdateButton.IsEnabled = NativeUpdate.Available;
+                        settingsSurface.UpdateButton.Focus(FocusState.Keyboard);
+                    }
+                    settingsSurface.CancelUpdateButton.Visibility = Visibility.Collapsed;
+                    settingsSurface.UpdateButton.IsEnabled = NativeUpdate.Available;
+                }
+            }
         };
         async System.Threading.Tasks.Task SaveSettings()
         {

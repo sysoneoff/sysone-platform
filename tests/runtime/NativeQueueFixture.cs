@@ -108,6 +108,58 @@ internal static class NativeQueueFixture
                 "A move would reuse a stale recovery or cancelled destination");
             Check(NativePackages.MoveTarget(selected, destination, "fixture") == destination,
                 "Selecting the current library location should be a no-op");
+            var seekDescriptor = new byte[] { 12, 0, 0, 0, 12, 0, 0, 0, 1, 0, 0, 0 };
+            Check(NativePackages.DecodeSeekPenalty(seekDescriptor) == true, "Reported disk seek penalty was ignored");
+            seekDescriptor[8] = 0;
+            Check(NativePackages.DecodeSeekPenalty(seekDescriptor) == false, "Reported absence of seek penalty was ignored");
+            Check(NativePackages.DecodeSeekPenalty(seekDescriptor.AsSpan(0, 8)) == null,
+                "Truncated disk descriptor produced a media classification");
+
+            await queue.Stop();
+            var due = DateTimeOffset.UtcNow.AddHours(1);
+            using (var scheduling = new NativeDownloadQueue("fixture", file, (_, _, _) =>
+                throw new InvalidOperationException("A future update started early")))
+            {
+                await scheduling.Enqueue(first, due);
+                await scheduling.StartDueUpdates(due.AddSeconds(-1));
+                Check(scheduling.Snapshot().Any(job => job.product == first.Product && job.state == "scheduled"),
+                    "The future update did not remain scheduled");
+            }
+            var updateStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var updateCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var scheduled = new NativeDownloadQueue("fixture", file, async (product, _, token) =>
+            {
+                Check(product == first.Product, "Scheduled worker installed the wrong product");
+                updateStarted.SetResult();
+                try { await Task.Delay(Timeout.Infinite, token); }
+                finally
+                {
+                    updateCancelled.SetResult();
+                    await release.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                }
+            });
+            Check(!scheduled.HasDueUpdates(due.AddSeconds(-1)) && scheduled.HasDueUpdates(due),
+                "Update schedule did not survive restart");
+            await scheduled.StartDueUpdates(due);
+            await updateStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var stop = scheduled.Stop();
+            try
+            {
+                await updateCancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                Check(!stop.IsCompleted, "The retiring queue reported stopped before its worker drained");
+                try
+                {
+                    using var competing = new NativeDownloadQueue("fixture", file, (_, _, _) => Task.CompletedTask);
+                    throw new InvalidOperationException("Retiring queue released the account lease during install");
+                }
+                catch (IOException) { }
+            }
+            finally { release.TrySetResult(); }
+            await stop.WaitAsync(TimeSpan.FromSeconds(10));
+            using var recovered = new NativeDownloadQueue("fixture", file, (_, _, _) => Task.CompletedTask);
+            Check(recovered.Snapshot().Single(job => job.product == first.Product).state == "paused",
+                "Interrupted scheduled update did not recover as paused");
         }
         finally { Directory.Delete(folder, true); }
     }

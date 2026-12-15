@@ -33,6 +33,44 @@ static class HttpsObjectFixture
         foreach(string header in new[]{"HTTP/1.1 302 Found\r\nContent-Length: 4\r\n\r\n","HTTP/1.1 200 OK\r\n\r\n","HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n","HTTP/1.1 200 OK\r\nContent-Length: 4\r\nContent-Length: 4\r\n\r\n","HTTP/1.1 200 OK\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\n\r\n","HTTP/1.1 200 OK\r\nContent-Length: 4\r\nContent-Encoding: gzip\r\n\r\n","HTTP/1.1 200 OK\r\nX-Large: "+new string('a',17000)+"\r\nContent-Length: 4\r\n\r\n"})await Reject(()=>Read(header));
         await Reject(()=>Read("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n","bad!"));
         await Reject(()=>Read("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n","te"));
+        var transfer = new ObjectTransfer(body.Length, hash);
+        Task<byte[]> Retry(string header, string data) => HttpsObjectTransport.ReadResponse(
+            new MemoryStream(Encoding.ASCII.GetBytes(header + data)), transfer, null, CancellationToken.None);
+        const string full = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n";
+        const string tail = "HTTP/1.1 206 Partial Content\r\nContent-Length: 2\r\nContent-Range: bytes 2-3/4\r\n\r\n";
+        await Reject(() => Retry(tail, "st"));
+        await Reject(() => Retry(full, "te"));
+        Check(transfer.Offset == 2);
+        Check((await Retry(tail, "st")).SequenceEqual(body));
+        await Reject(() => Retry(full, "te"));
+        await Reject(() => Retry(tail.Replace("2-3/4", "1-2/4"), "st"));
+        Check(transfer.Offset == 0);
+        await Reject(() => Retry(full, "ba"));
+        await Reject(() => Retry(tail, "st"));
+        Check(transfer.Offset == 0);
+        await Reject(() => Retry(full, "ba"));
+        Check((await Retry(full, "test")).SequenceEqual(body));
+        await Reject(() => Retry(full, "te"));
+        await Reject(() => Retry("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Length: 0\r\n\r\n", ""));
+        Check(transfer.Offset == 0 && (await Retry(full, "test")).SequenceEqual(body));
+        var folder = Path.Combine(Path.GetTempPath(), "sysone-prefix-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            transfer = new ObjectTransfer(body.Length, hash, folder);
+            await Reject(() => Retry(full, "te"));
+            transfer.SavePrefix();
+            transfer = new ObjectTransfer(body.Length, hash, folder);
+            Check(transfer.Offset == 2);
+            Check((await Retry(tail, "st")).SequenceEqual(body));
+            transfer.SavePrefix();
+            Check(!Directory.EnumerateFileSystemEntries(folder).Any());
+            File.WriteAllText(Path.Combine(folder, hash + ".partial"), "ba");
+            transfer = new ObjectTransfer(body.Length, hash, folder);
+            await Reject(() => Retry(tail, "st"));
+            Check(transfer.Offset == 0 && !Directory.EnumerateFileSystemEntries(folder).Any());
+        }
+        finally { Directory.Delete(folder, true); }
         using(var rsa=RSA.Create(2048)){
             var p=rsa.ExportParameters(false);var key=new PublicKey{modulus=Convert.ToBase64String(p.Modulus),exponent=Convert.ToBase64String(p.Exponent)};
             var m=new PackageManifest{schema=1,product="fixture",version="1.0",runtime="windows.exe/1",entry="Game.exe",files=new[]{new PackageFile{path="Game.exe",bytes=4,sha256=hash,chunks=new[]{new Chunk{sha256=hash,bytes=4}}}},distribution=new DistributionSpec{provider="https-objects",origins=new[]{"https://game.example.com"}}};

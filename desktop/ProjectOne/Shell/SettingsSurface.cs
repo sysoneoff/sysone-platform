@@ -13,6 +13,9 @@ internal sealed class SettingsSurface : Grid
     private static readonly int[] DownloadLimits = { 0, 1, 4, 16 };
     private readonly ComboBox downloadLimit = new() { Header = "Download speed limit for new jobs",
         ItemsSource = new[] { "Unlimited", "1 MiB/s", "4 MiB/s", "16 MiB/s" } };
+    private static readonly int[] ChunkCacheLimits = { 0, 512, 2048 };
+    private readonly ComboBox chunkCache = new() { Header = "Chunk cache per product after install or repair",
+        ItemsSource = new[] { "Unlimited", "512 MiB", "2 GiB" } };
     private readonly CheckBox pauseDownloads = new() { Content = "Pause SysOne downloads when opening a product" };
     private readonly Slider master = Level("Master volume");
     private readonly Slider ui = Level("UI sounds");
@@ -23,6 +26,7 @@ internal sealed class SettingsSurface : Grid
     public Button BackButton { get; } = new() { Content = "← Back" };
     public Button SaveButton { get; } = new() { Content = "Save settings" };
     public Button UpdateButton { get; } = new() { Content = "Check signed updates", IsEnabled = NativeUpdate.Available };
+    public Button CancelUpdateButton { get; } = new() { Content = "Cancel update check", Visibility = Visibility.Collapsed };
     public TextBlock UpdateStatus { get; } = new() { TextWrapping = TextWrapping.Wrap };
     public TextBlock Status { get; } = new() { TextWrapping = TextWrapping.Wrap };
 
@@ -52,9 +56,11 @@ internal sealed class SettingsSurface : Grid
         form.Children.Add(mute);
         form.Children.Add(new TextBlock { Text = "Downloads & updates", FontSize = 24 });
         form.Children.Add(downloadLimit);
+        form.Children.Add(chunkCache);
         form.Children.Add(new TextBlock { Text = "Installed launcher " +
             typeof(SettingsSurface).Assembly.GetName().Version?.ToString(3) + " · Stable update channel" });
         form.Children.Add(UpdateButton);
+        form.Children.Add(CancelUpdateButton);
         form.Children.Add(UpdateStatus);
         UpdateStatus.Text = NativeUpdate.Available ? "Check for a signed stable release."
             : "Signed updates are unavailable in this build.";
@@ -75,6 +81,7 @@ internal sealed class SettingsSurface : Grid
     public void Load(Preferences preferences)
     {
         downloadLimit.SelectedIndex = Math.Max(0, Array.IndexOf(DownloadLimits, preferences.DownloadLimitMiB));
+        chunkCache.SelectedIndex = Math.Max(0, Array.IndexOf(ChunkCacheLimits, preferences.RetainedChunkCacheMiB));
         motion.SelectedIndex = Array.IndexOf(Modes, preferences.Motion);
         remember.IsChecked = preferences.RememberCatalog;
         pauseDownloads.IsChecked = preferences.PauseDownloadsForProduct;
@@ -90,5 +97,6 @@ internal sealed class SettingsSurface : Grid
     public Preferences Read(Preferences current) => new(Modes[Math.Clamp(motion.SelectedIndex, 0, Modes.Length - 1)],
         remember.IsChecked == true,
         new SoundPreferences(master.Value / 100, ui.Value / 100, mute.IsChecked == true,
-            notification.Value / 100, music.Value / 100), pauseDownloads.IsChecked == true, current.ProductProfiles, DownloadLimits[Math.Max(0, downloadLimit.SelectedIndex)]);
+            notification.Value / 100, music.Value / 100), pauseDownloads.IsChecked == true, current.ProductProfiles,
+        DownloadLimits[Math.Max(0, downloadLimit.SelectedIndex)], ChunkCacheLimits[Math.Max(0, chunkCache.SelectedIndex)]);
 }

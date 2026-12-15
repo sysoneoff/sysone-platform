@@ -1,12 +1,12 @@
 # SysOne production checkpoint · 2026-12-12 UTC
 
-## Download, storage and update integration · R03 candidate
+## Download, storage and update integration · R03
 
-- Native Library accepts first-time installs, shows per-product progress and retry status, and keeps an account-scoped queue lease. Install and Verify / Repair still use the signed package store. Settings can pace new download jobs across parallel object responses. Confirmed uninstall rechecks the account and queue, and preserves saves.
-- Library shows the selected location and free space. Cancelling a move waits for active downloads to stop before resuming jobs tagged by the move. Copies use a fresh destination and switch the account pointer after verified copy and account recheck. Earlier copies remain on disk for recovery.
-- Reviewed secure update candidate `df2bf07`. Settings shows the installed version, stable channel, preview availability, verified offer size and distinct connection/verification errors. The signed-check implementation and installer activation paths have no changes in this batch.
-- Linux evidence: Roslyn parsed 22 changed or fixture C# sources and reported zero semantic errors across the 18 runtime fixture sources without emitting a build. Project XML, existing Windows test wiring and `git diff --check` passed. Product-Publisher.cmd raw SHA256 remained `79ac576849b8c01157cfebb7973d9f5cbe37ddda1edf0fd18744fff5c88fbc7d`. Windows fixture and UI Automation results are pending.
-- Next: review both jobs of the router-submitted Windows run for the exact R03 SHA, then exercise W5 with signed products on Owner Windows, including disk removal, low space, denied writes and save retention. Independent section 10 gaps include partial-object Range resume, scheduled product updates, disk media classification, cache quotas and orphan preview/cleanup. Route launcher trust, secure upgrade, activation and rollback to R06.
+- Baseline `b43dffcae1e22eaeb904160ed84ad75153b7d5b7` passed Windows QA run 49591253183, including the package fixture step and WinUI UI Automation. [Windows job](https://github.com/sysoneoff/sysone-platform/actions/runs/49591253183/job/152708964192) · [Native job](https://github.com/sysoneoff/sysone-platform/actions/runs/49591253183/job/152708963709)
+- Follow-up holds the account queue lease through cancellation and persists product update times in the signed install queue. Direct downloads checkpoint object prefixes for validated Range retries after interruption and retain verified chunks across restarts. Library previews unused package folders and rechecks active and rollback pointers before cleanup. Settings can limit retained chunks per product after successful install or repair. Library displays fixed/removable drive type and reported seek behavior. [Windows storage query](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-ioctl_storage_query_property)
+- Reviewed `df2bf07`, the latest native signed stable feed candidate. Settings can cancel the existing availability check. Launcher trust, secure upgrade, installer activation and rollback are R06.
+- Follow-up Linux evidence. Roslyn parsed 23 sources and reported zero semantic errors in 18 runtime fixture sources without emitting a build. Project XML, Windows job wiring and scoped `git diff --check` passed. Product-Publisher.cmd raw SHA256 remained `79ac576849b8c01157cfebb7973d9f5cbe37ddda1edf0fd18744fff5c88fbc7d`.
+- Next action. Review both jobs of the Windows run for the exact router-submitted follow-up SHA, then exercise Owner W5 with signed packages, including Range fallback, restart and scheduling, cleanup, per-product cache limits, disk removal, low space, denied writes and save retention.
 
 ## Visual finishing · R02 candidate
 

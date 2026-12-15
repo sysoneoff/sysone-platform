@@ -276,6 +276,8 @@ namespace SysOne.ProjectOne
             return Path.Combine(root, product);
         }
 
+        internal string ChunkCacheFolder(string product) => Path.Combine(Folder(product), "chunks");
+
         static void CheckFile(string file, PackageFile expected)
         {
             using (var stream = File.OpenRead(file))
@@ -380,7 +382,8 @@ namespace SysOne.ProjectOne
             System.Threading.CancellationToken cancellation = default(System.Threading.CancellationToken),
             Action<long,long> progress = null,
             Action<string> phase = null,
-            Action<long,long> deltaPlan = null
+            Action<long,long> deltaPlan = null,
+            long? retainedCacheBytes = null
         )
         {
             var manifest = PackageFormat.Verify(envelope, product, key);
@@ -391,7 +394,7 @@ namespace SysOne.ProjectOne
             using (Lock(folder))
             {
                 var ready = Path.Combine(folder, digest);
-                var chunks = Path.Combine(folder, "chunks");
+                var chunks = ChunkCacheFolder(product);
                 Directory.CreateDirectory(chunks);
                 NoReparse(chunks);
                 bool rebuild = !Directory.Exists(ready);
@@ -498,7 +501,39 @@ namespace SysOne.ProjectOne
                 var pointer = Path.Combine(folder, "active");
                 if (!File.Exists(pointer) || File.ReadAllText(pointer) != digest)
                     Activate(folder, digest);
+                if (retainedCacheBytes is long limit && !cancellation.IsCancellationRequested)
+                    TrimChunkCache(chunks, Math.Max(0, limit));
             }
+        }
+
+        // Run only after verification and activation, under the product operation lock.
+        // A failed cache eviction must leave the completed install usable.
+        static void TrimChunkCache(string chunks, long limit)
+        {
+            try
+            {
+                NoReparse(chunks);
+                var parts = new DirectoryInfo(chunks).EnumerateFiles()
+                    .Where(file => Regex.IsMatch(file.Name, @"\A[0-9a-f]{64}(?:\.partial(?:\.[0-9a-f]{32}\.tmp)?)?\z") &&
+                        (file.Attributes & FileAttributes.ReparsePoint) == 0)
+                    .OrderBy(file => file.LastWriteTimeUtc).ThenBy(file => file.Name, StringComparer.Ordinal)
+                    .Select(file => new { File = file, Bytes = file.Length }).ToArray();
+                var total = parts.Sum(part => part.Bytes);
+                foreach (var part in parts)
+                {
+                    if (total <= limit) break;
+                    try
+                    {
+                        part.File.Delete();
+                        total -= part.Bytes;
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (InvalidDataException) { }
         }
 
         PackageManifest VerifyInstalled(string folder, string product)
@@ -659,6 +694,126 @@ namespace SysOne.ProjectOne
         public void Uninstall(string product)
         {
             UninstallAt(root, product);
+        }
+
+        internal sealed class Orphan
+        {
+            public readonly string Product, Name;
+            public readonly long Bytes;
+            public readonly DateTime Modified;
+
+            public Orphan(string product, string name, long bytes, DateTime modified)
+            {
+                Product = product;
+                Name = name;
+                Bytes = bytes;
+                Modified = modified;
+            }
+        }
+
+        internal static Orphan[] PreviewOrphans(string root, System.Threading.CancellationToken token)
+        {
+            var items = new List<Orphan>();
+            if (!Directory.Exists(root)) return items.ToArray();
+            NoReparse(root);
+            foreach (var folder in Directory.EnumerateDirectories(root).Take(4096))
+            {
+                token.ThrowIfCancellationRequested();
+                if (!PackageFormat.Id(Path.GetFileName(folder))) continue;
+                NoReparse(folder);
+                if (!File.Exists(Path.Combine(folder, "operation.lock"))) continue;
+                using (OpenCleanupLock(folder))
+                {
+                    var retained = RetainedVersions(folder);
+                    foreach (var path in Directory.EnumerateDirectories(folder).Take(4096))
+                    {
+                        if (!IsOrphan(Path.GetFileName(path), retained)) continue;
+                        items.Add(InspectOrphan(path, token));
+                        if (items.Count == 100) return items.ToArray();
+                    }
+                }
+            }
+            return items.ToArray();
+        }
+
+        internal static void RemoveOrphans(string root, Orphan[] items, System.Threading.CancellationToken token)
+        {
+            NoReparse(root);
+            foreach (var group in items.GroupBy(item => item.Product))
+            {
+                token.ThrowIfCancellationRequested();
+                if (!PackageFormat.Id(group.Key)) throw new InvalidDataException("Invalid cleanup product.");
+                var folder = Path.Combine(root, group.Key);
+                using (OpenCleanupLock(folder))
+                {
+                    var retained = RetainedVersions(folder);
+                    foreach (var item in group)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if (!IsOrphan(item.Name, retained)) throw new IOException("Package changed after cleanup preview.");
+                        var path = Path.Combine(folder, item.Name);
+                        var current = InspectOrphan(path, token);
+                        if (current.Bytes != item.Bytes || current.Modified != item.Modified)
+                            throw new IOException("Package changed after cleanup preview.");
+                        SafeDeleteTree(path);
+                    }
+                }
+            }
+        }
+
+        static FileStream OpenCleanupLock(string folder)
+        {
+            NoReparse(folder);
+            var path = Path.Combine(folder, "operation.lock");
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Package lock is redirected.");
+            return new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        }
+
+        static HashSet<string> RetainedVersions(string folder)
+        {
+            var retained = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var name in new[] { "active", "previous" })
+            {
+                var pointer = new FileInfo(Path.Combine(folder, name));
+                if (Directory.Exists(pointer.FullName))
+                    throw new InvalidDataException("Package pointer is invalid.");
+                if (!pointer.Exists) continue;
+                if (pointer.Length != 64 || (pointer.Attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException("Package pointer is invalid.");
+                var digest = File.ReadAllText(pointer.FullName);
+                if (!Regex.IsMatch(digest, @"\A[0-9a-f]{64}\z") ||
+                    !Directory.Exists(Path.Combine(folder, digest)))
+                    throw new InvalidDataException("Package pointer is invalid.");
+                retained.Add(digest);
+            }
+            return retained;
+        }
+
+        static bool IsOrphan(string name, HashSet<string> retained) => !retained.Contains(name) &&
+            Regex.IsMatch(name, @"\A(?:[0-9a-f]{64}|(?:install|damaged)-[0-9a-f]{32})\z");
+
+        static Orphan InspectOrphan(string path, System.Threading.CancellationToken token)
+        {
+            NoReparse(path);
+            var stack = new Stack<string>();
+            stack.Push(path);
+            long bytes = 0;
+            int entries = 0;
+            while (stack.Count > 0)
+            {
+                foreach (var entry in Directory.EnumerateFileSystemEntries(stack.Pop()))
+                {
+                    token.ThrowIfCancellationRequested();
+                    var attributes = File.GetAttributes(entry);
+                    if (++entries > 100000 || (attributes & FileAttributes.ReparsePoint) != 0)
+                        throw new InvalidDataException("Package cleanup inventory is unsafe.");
+                    if ((attributes & FileAttributes.Directory) != 0) stack.Push(entry);
+                    else bytes = checked(bytes + new FileInfo(entry).Length);
+                }
+            }
+            return new Orphan(Path.GetFileName(Path.GetDirectoryName(path)), Path.GetFileName(path),
+                bytes, Directory.GetLastWriteTimeUtc(path));
         }
 
         public static void UninstallAt(string root, string product)

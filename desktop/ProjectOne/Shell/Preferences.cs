@@ -12,7 +12,8 @@ internal sealed record SoundPreferences(double Master = 0.7, double Ui = 0.55, b
 
 internal sealed record Preferences(MotionMode Motion = MotionMode.Balanced, bool RememberCatalog = true,
     SoundPreferences? Sound = null, bool PauseDownloadsForProduct = false,
-    System.Collections.Generic.Dictionary<string, string>? ProductProfiles = null, int DownloadLimitMiB = 0)
+    System.Collections.Generic.Dictionary<string, string>? ProductProfiles = null, int DownloadLimitMiB = 0,
+    int RetainedChunkCacheMiB = 0)
 {
     public string ProfileFor(string accountId, string productId) =>
         ProductProfiles != null && ProductProfiles.TryGetValue(accountId + "/" + productId, out var value) &&
@@ -41,7 +42,8 @@ internal sealed record Preferences(MotionMode Motion = MotionMode.Balanced, bool
             if (result.ProductProfiles is { } profiles && (profiles.Count > 256 ||
                 System.Linq.Enumerable.Any(profiles, pair => pair.Key.Length > 180 || !SireProfile.Valid(pair.Value))))
                 return new(MotionMode.Off, false);
-            return result.DownloadLimitMiB is 0 or 1 or 4 or 16 ? result : result with { DownloadLimitMiB = 0 };
+            if (result.DownloadLimitMiB is not (0 or 1 or 4 or 16)) result = result with { DownloadLimitMiB = 0 };
+            return result.RetainedChunkCacheMiB is 0 or 512 or 2048 ? result : result with { RetainedChunkCacheMiB = 0 };
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return new(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
