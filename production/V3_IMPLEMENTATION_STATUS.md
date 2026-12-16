@@ -4,7 +4,7 @@ Authoritative design: SYSONE Master Concept v3.0 / SYSONE-v3/DECISIONS.md and FE
 |Batch|Scope|State|
 |---|---|---|
 |V3-01|A03–A06, A10, B01–B04, C01/C05 — native shell, unified Home, Help, Store category, bottom controls|CI PASS 49642665207 (259bcd2); Owner acceptance pending|
-|V3-02|A01/A02/A07–A09, B05–B06, C — Boot, profiles, artwork transitions, Smart Hub, product hub, Control Center cards|IN PROGRESS: V3-02a CI PASS; V3-02b source candidate|
+|V3-02|A01/A02/A07–A09, B05–B06, C — Boot, profiles, artwork transitions, Smart Hub, product hub, Control Center cards|IN PROGRESS: V3-02a/b CI PASS; V3-02c source candidate|
 |V3-03|B07–B10, D/K — Library collections, complete Store, Settings, input, accessibility, sound and motion|OPEN|
 |V3-04|E/F/G — runtime, SDK, capture, media, storage, downloads, updates and SIRE|OPEN|
 |V3-05|H/I/J — AEGIS, social, multiplayer, saves, family, companion|OPEN / provider gates|
@@ -26,3 +26,8 @@ The grouped batch list is sequencing, not a substitute for the 160 feature dossi
 - Scope remaining: full PS5-style context cards and activity feeds, persistent multi-account profile vault, live queue widget, dedicated audio/media controls, Spaces, trailer playback and further visual polish. CI/Owner acceptance pending; no production or staging deploy.
 
 - V3-02b CI 49703501465 (da311f1): Windows job passed; native compile and unsigned packaging passed, UI Automation failed because the preview exited normally after the test invoked the ambiguous "Close" name in the Switcher empty state. Most likely the native title-bar Close button was selected. Corrective candidate uses unique "Close switcher" action and verifies its dismissal before exercising Control Center. All prior assertions remain. Re-run exact-SHA Windows CI; no release acceptance yet. Local Owner terminal is now Linux Bash; WinUI validation still runs on Windows CI.
+
+## V3-02c
+- V3-02b corrective SHA 116048bc1ca49c8dd012004746d5235375f7d3f3 CI 49733767532 reported success by Owner. Linux Bash is the local terminal, native Windows CI remains mandatory.
+- A08 bounded profile-scoped Spaces: All, Gaming, Work, Education, Creative, Personal and custom named collections (max 12 spaces, 16 pins each), add/remove/reorder/reset, one rail with unchanged system tiles. Control Center and command access, no header category tabs. Guest layout session-only. Existing authenticated account is rechecked before storing account-scoped preference; sign-out clears active scope; no stored credentials or entitlement modification. Settings preserves the added preferences; 64 KiB file cap. Catalog unavailable IDs are not rendered as products.
+- Added pure projection/validation fixture and Control Center Spaces UIA discovery. Full multi-account welcome/token vault, wallpaper themes per space, authenticated cross-profile acceptance, dedicated reorder affordances on Home and remaining V3-02 work still open. No deployment, no modification of Product-Publisher.cmd, no router completion.

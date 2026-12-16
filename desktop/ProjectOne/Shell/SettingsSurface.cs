@@ -98,5 +98,5 @@ internal sealed class SettingsSurface : Grid
         remember.IsChecked == true,
         new SoundPreferences(master.Value / 100, ui.Value / 100, mute.IsChecked == true,
             notification.Value / 100, music.Value / 100), pauseDownloads.IsChecked == true, current.ProductProfiles,
-        DownloadLimits[Math.Max(0, downloadLimit.SelectedIndex)], ChunkCacheLimits[Math.Max(0, chunkCache.SelectedIndex)]);
+        DownloadLimits[Math.Max(0, downloadLimit.SelectedIndex)], ChunkCacheLimits[Math.Max(0, chunkCache.SelectedIndex)], current.HomeSpaces);
 }

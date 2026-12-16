@@ -79,6 +79,7 @@ try {
     [void](Wait-SysOneControl 'Download queue')
     [void](Wait-SysOneControl 'Sound preferences')
     [void](Wait-SysOneControl 'Catalog state')
+    [void](Wait-SysOneControl 'Spaces')
     $search = Wait-SysOneControl 'Search this section'
     if ($process.MainWindowTitle -cne "SysOne $([char]0xB7) Staging") { throw 'Unexpected preview window' }
     $value = $search.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)

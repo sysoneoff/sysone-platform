@@ -71,6 +71,16 @@ internal static class CatalogFixture
         if (rejected == null || rejected.Screenshots.Length != 0 || rejected.Minimum.Length != 0 || rejected.TrailerPublished)
             throw new Exception("Invalid product media accepted");
 
+        var layout = SpaceLayout.Default();
+        if (!SpaceLayout.Valid(layout) || SpaceLayout.Valid(layout with { Active = "missing" }) ||
+            SpaceLayout.Valid(layout with { Spaces = new[] { new HomeSpace("All", "all", new[] { "g", "g" }) } }))
+            throw new Exception("Space validation failed");
+        var work = HomeRailTile.Build(items, "", 176, layout.Spaces.Single(s => s.Name == "Work"));
+        if (work.Length != 5 || work[4].Product?.ProductId != "s")
+            throw new Exception("Work space did not filter published apps");
+        var pinned = HomeRailTile.Build(items, "", 176, new HomeSpace("Custom", "pins", new[] { "u", "missing", "g" }));
+        if (pinned.Length != 6 || pinned[4].Product?.ProductId != "u" || pinned[5].Product?.ProductId != "g")
+            throw new Exception("Pinned order or unavailable product filtering failed");
         var rail = HomeRailTile.Build(items, "");
         if (rail.Length != items.Length + 4 || rail[0].Key != "system:store" ||
             rail[1].Key != "system:help" || rail[2].Key != "system:library" ||

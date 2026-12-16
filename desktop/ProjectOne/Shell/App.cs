@@ -151,6 +151,9 @@ internal sealed class Home
     private ListViewItem? highlightedTile;
     private Windows.Foundation.Rect? detailOrigin;
     private bool homeCatalogReady;
+    private SpaceLayout homeSpaces = SpaceLayout.Default();
+    private string? spacesAccount;
+    private readonly TextBlock spaceLabel = new() { FontSize = 12, Opacity = 0.8, VerticalAlignment = VerticalAlignment.Center };
     private double railTileSize = 176;
     private Action? leaveFullscreen;
     private readonly HelpSurface helpSurface = new();
@@ -186,6 +189,7 @@ internal sealed class Home
         });
         navigation.Children.Add(new TextBlock { Text = "SYSONE", FontSize = 20,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        controls.Children.Add(spaceLabel);
         controls.Children.Add(clock);
         void UpdateClock() => clock.Text = DateTimeOffset.Now.ToString("HH:mm");
         UpdateClock();
@@ -216,6 +220,7 @@ internal sealed class Home
             if (HasRunningProduct || libraryMutationActive) return false;
             libraryMutationActive = true;
             accountEpoch++;
+            SetSpacesIdentity(null);
             try
             {
                 libraryLoad?.Cancel();
@@ -244,8 +249,15 @@ internal sealed class Home
             action.IsEnabled = false;
             libraryOpen = true;
             library.IsEnabled = settings.IsEnabled = false;
-            try { await panel.Open(claim); }
+            try
+            {
+                await panel.Open(claim);
+                var identity = await account.Me(lifetime.Token);
+                if (!lifetime.IsCancellationRequested) SetSpacesIdentity(identity.Profile?.Id);
+            }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException)
+            { if (!lifetime.IsCancellationRequested) SetSpacesIdentity(null); }
             finally
             {
                 libraryOpen = false;
@@ -281,6 +293,7 @@ internal sealed class Home
             {
                 var identity = await account.Me(lifetime.Token);
                 if (lifetime.IsCancellationRequested) return;
+                SetSpacesIdentity(identity.Profile?.Id);
                 var name = identity.Profile?.Name;
                 var panelText = new TextBlock
                 {
@@ -300,7 +313,7 @@ internal sealed class Home
             }
             catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException)
             {
-                if (!lifetime.IsCancellationRequested) status.Text = "Profile unavailable. Public catalog remains available.";
+                if (!lifetime.IsCancellationRequested) { SetSpacesIdentity(null); status.Text = "Profile unavailable. Public catalog remains available."; }
             }
             finally { if (!lifetime.IsCancellationRequested) profile.IsEnabled = true; }
         };
@@ -479,6 +492,7 @@ internal sealed class Home
             {
                 var identity = await account.Me(token);
                 if (token.IsCancellationRequested || librarySurface.Visibility != Visibility.Visible) return;
+                SetSpacesIdentity(identity.Profile?.Id);
                 if (identity.Profile is null)
                 {
                     pendingDetailInstall = null;
@@ -1254,7 +1268,7 @@ internal sealed class Home
         bool wasMaximized = false;
         Windows.Graphics.RectInt32? windowedRect = null;
         Action openControl = () => { };
-        var commandNames = new[] { "Home", "Store", "Help", "Library", "Smart Hub", "Settings", "Search", "Refresh", "Fullscreen", "Power" };
+        var commandNames = new[] { "Home", "Store", "Help", "Library", "Smart Hub", "Spaces", "Settings", "Search", "Refresh", "Fullscreen", "Power" };
         bool commandOpen = false;
         async System.Threading.Tasks.Task OpenCommands()
         {
@@ -1286,6 +1300,7 @@ internal sealed class Home
                     case "Home": NavigateHomeAction(() => products.Focus(FocusState.Keyboard)); break;
                     case "Help": NavigateHomeAction(OpenHelp); break;
                     case "Smart Hub": NavigateHomeAction(OpenSmartHub); break;
+                    case "Spaces": NavigateHomeAction(() => _ = EditSpaces()); break;
                     case "Store": if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseOverlay(OpenStore));
                         else if (storeSurface.Visibility == Visibility.Visible) OpenStore();
                         else CloseOverlay(OpenStore); break;
@@ -1622,6 +1637,7 @@ internal sealed class Home
             button.Click += (_, _) => { CloseControl(); action(); };
             centerActions.Children.Add(button);
         }
+        CenterAction("Spaces", () => _ = EditSpaces());
         CenterAction("Library", OpenLibrarySurface);
         CenterAction("Settings", EditSettings);
         CenterAction("Help", OpenHelp);
@@ -1759,7 +1775,8 @@ internal sealed class Home
         if (storeSurface.Visibility == Visibility.Visible) storeSurface.Show(items, unavailable, cachedAt != null);
         var query = search.Text.Trim();
         var previous = (products.SelectedItem as HomeRailTile)?.Key;
-        var rail = HomeRailTile.Build(items ?? Array.Empty<Product>(), query, railTileSize);
+        spaceLabel.Text = homeSpaces.Active == "All" ? "" : homeSpaces.Active;
+        var rail = HomeRailTile.Build(items ?? Array.Empty<Product>(), query, railTileSize, homeSpaces.Selected);
         var firstProduct = rail.FirstOrDefault(t => t.Product != null);
         var selected = !homeCatalogReady && firstProduct != null && (previous == null || previous == "system:store")
             ? firstProduct : rail.FirstOrDefault(t => t.Key == previous) ?? firstProduct ?? rail[0];
@@ -1773,7 +1790,66 @@ internal sealed class Home
             : unavailable ? "Catalog unavailable · Refresh to retry"
             : items == null ? "Loading catalog…"
             : count > 0 ? $"{count} " + (count == 1 ? "product" : "products")
-            : query.Length > 0 ? "No matching products" : "No published products";
+            : query.Length > 0 ? "No matching products" : homeSpaces.Active != "All" ? "No products in this space" : "No published products";
+    }
+
+    private void SetSpacesIdentity(string? id)
+    {
+        if (!SpaceLayout.ValidId(id)) id = null;
+        if (spacesAccount == id) return;
+        spacesAccount = id;
+        homeSpaces = id != null && preferences.HomeSpaces != null &&
+            preferences.HomeSpaces.TryGetValue(id, out var saved) && SpaceLayout.Valid(saved)
+                ? saved : SpaceLayout.Default();
+        ShowSection();
+    }
+
+    private bool spacesOpen;
+    private async Task EditSpaces()
+    {
+        if (spacesOpen || !preferencesLoaded || libraryOpen || libraryMutationActive || lifetime.IsCancellationRequested) return;
+        spacesOpen = true;
+        var token = lifetime.Token;
+        try
+        {
+            // Never load a saved profile collection on the strength of a local account hint.
+            string? id;
+            try { id = (await account.Me(token)).Profile?.Id; }
+            catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException)
+            { if (token.IsCancellationRequested) return; id = null; }
+            SetSpacesIdentity(id);
+            id = spacesAccount;
+            var selected = (products.SelectedItem as HomeRailTile)?.Product?.ProductId;
+            var edited = await SpacesDialog.Edit(View.XamlRoot, homeSpaces, items ?? Array.Empty<Product>(), selected, id != null);
+            if (edited == null || token.IsCancellationRequested) return;
+            if (id != null)
+            {
+                var confirmed = (await account.Me(token)).Profile?.Id;
+                if (confirmed != id || spacesAccount != id) { SetSpacesIdentity(null); return; }
+                await preferencesWrite.WaitAsync(token);
+                try
+                {
+                    var layouts = preferences.HomeSpaces == null
+                        ? new Dictionary<string, SpaceLayout>(StringComparer.Ordinal)
+                        : new Dictionary<string, SpaceLayout>(preferences.HomeSpaces, StringComparer.Ordinal);
+                    layouts[id] = edited;
+                    if (layouts.Count > SpaceLayout.MaxProfiles) throw new InvalidOperationException("Profile space limit.");
+                    var next = preferences with { HomeSpaces = layouts };
+                    await next.SaveAsync(token);
+                    preferences = next;
+                }
+                finally { preferencesWrite.Release(); }
+            }
+            if (token.IsCancellationRequested || spacesAccount != id) return;
+            homeSpaces = edited;
+            ShowSection();
+            products.Focus(FocusState.Keyboard);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException or
+            HttpRequestException or JsonException or OperationCanceledException)
+        { if (!token.IsCancellationRequested) { sound.Play(Cue.Error); status.Text = "Space could not be saved or verified."; } }
+        finally { spacesOpen = false; }
     }
 
     private void SizeRail()
