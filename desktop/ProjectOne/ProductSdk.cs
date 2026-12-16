@@ -89,7 +89,7 @@ namespace SysOne.ProjectOne
                 registered = true;
                 return new SdkSessionState
                 {
-                    resumeSlot = resumeSlot,
+                    resumeSlot = restored ? null : resumeSlot,
                     saveRequest = savedSlot == null && IsPending ? pending : null
                 };
             }
@@ -99,7 +99,7 @@ namespace SysOne.ProjectOne
         {
             lock (gate)
             {
-                if (!registered || pending != null) return false;
+                if (!registered || pending != null || (resumeSlot != null && !restored)) return false;
                 pending = Guid.NewGuid().ToString("N");
                 deadline = Stopwatch.StartNew();
                 return true;
