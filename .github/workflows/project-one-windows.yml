@@ -234,3 +234,45 @@ jobs:
         timeout-minutes: 3
         shell: powershell
         run: ./tests/windows/NativeSmoke.ps1 -Archive "$PWD/SysOne-staging.zip"
+
+  godot:
+    if: github.ref == 'refs/heads/development/native-platform-2.0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - name: Provision pinned Godot compatibility engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          engine_dir="$RUNNER_TEMP/sysone-godot"
+          mkdir -p "$engine_dir"
+          archive="$engine_dir/Godot_v4.5.1-stable_linux.x86_64.zip"
+          curl --fail --silent --show-error --location --retry 3 --connect-timeout 20 --max-time 180 \
+            --proto '=https' --proto-redir '=https' \
+            https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip \
+            --output "$archive"
+          printf '%s  %s\n' '02ec53d1cc7dbb9cc6355393c61b9ab43d1244751a124f10248a4802830788cd' "$archive" | sha256sum --check --strict
+          unzip -q "$archive" -d "$engine_dir"
+          engine="$engine_dir/Godot_v4.5.1-stable_linux.x86_64"
+          test -f "$engine"
+          chmod u+x "$engine"
+          version="$("$engine" --version)"
+          printf 'Godot engine: %s\n' "$version"
+          case "$version" in 4.5.1.stable.*) ;; *) exit 1 ;; esac
+          printf 'SYSONE_QA_GODOT=%s\n' "$engine" >> "$GITHUB_ENV"
+      - name: Run all Godot SDK headless fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 sdk/godot/tests/run.py --godot "$SYSONE_QA_GODOT"
+      - name: Run generated game kit fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 sdk/godot/tests/generated-kit.py --godot "$SYSONE_QA_GODOT"

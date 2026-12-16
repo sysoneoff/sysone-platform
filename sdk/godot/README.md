@@ -75,3 +75,6 @@ See ../../docs/platform/INDIVIDUAL-SDK-GENERATOR.md. The offline generator copie
 
 ### Cooperative checkpoint fixtures
 Run `python3 sdk/godot/tests/run.py --godot /path/to/godot --case checkpoint-flow --case checkpoint-invalid --case checkpoint-disconnect`. These headless client tests cover discovery, restore confirmation, readiness, save request, fixture file written before acknowledgement, empty fields, malformed slot, denied request and disconnect. The host is a test double; no real game save format, Windows license, or packaged-game acceptance is asserted.
+
+### Continuous compatibility QA
+The native-platform development branch's Windows release QA workflow includes an independent Ubuntu 24.04 job that downloads the official Godot 4.5.1 stable Linux engine with a pinned SHA-256, checks its version, runs the full SDK fixture suite and compiles/checks the four generated game kits. This version is a pinned compatibility target, not a replacement for the engine used by individual games. A failed download, checksum, parser, fixture or generated kit fails the job. A pass establishes the tested headless client behavior only; real signed Windows game integration and provisioned multiplayer/storage services require separate acceptance.
