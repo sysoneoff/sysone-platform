@@ -98,6 +98,12 @@ try {
     Invoke-SysOneButton 'Close downloads'
     Start-Sleep -Milliseconds 450
     Assert-SysOneControlGone 'Close downloads'
+    Invoke-SysOneButton 'Gallery'
+    [void](Wait-SysOneControl 'Gallery captures' 40)
+    [void](Wait-SysOneControl 'Open selected media' -AllowDisabled)
+    Invoke-SysOneButton 'Close gallery'
+    Start-Sleep -Milliseconds 450
+    Assert-SysOneControlGone 'Close gallery'
     Open-SysOneTile 'Store'
     [void](Wait-SysOneControl 'Store products')
     [void](Wait-SysOneControl 'Store access')

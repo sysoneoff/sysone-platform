@@ -1117,6 +1117,7 @@ internal sealed class Home
             finally { switcherOpen = false; }
         }
         librarySurface.SwitchButton.Click += async (_, _) => await SwitchProduct();
+        bool galleryOpen = false;
         bool achievementsOpen = false;
         async Task OpenAchievements()
         {
@@ -1147,6 +1148,54 @@ internal sealed class Home
             }
         }
         librarySurface.AchievementsButton.Click += async (_, _) => await OpenAchievements();
+        async Task OpenGallery()
+        {
+            if (galleryOpen || HasRunningProduct || libraryOpen || libraryMutationActive || lifetime.IsCancellationRequested) return;
+            galleryOpen = true;
+            var epoch = accountEpoch;
+            var token = lifetime.Token;
+            try
+            {
+                string? owner = null;
+                CaptureEntry[] entries = Array.Empty<CaptureEntry>();
+                string message = "Sign in through Profile to view your local captures.";
+                try
+                {
+                    var identity = await account.Me(token);
+                    if (identity.Profile is { } profile)
+                    {
+                        var owned = await account.Library(token);
+                        owner = profile.Id;
+                        var folder = CaptureIndex.Root(owner);
+                        entries = await Task.Run(() => CaptureIndex.Scan(folder, owned, token), token);
+                        message = entries.Length == 0 ? "No saved captures for your verified library." :
+                            $"{entries.Length} recent captures (up to 200 shown).";
+                    }
+                }
+                catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException or
+                    System.IO.IOException or UnauthorizedAccessException or InvalidOperationException)
+                {
+                    owner = null;
+                    entries = Array.Empty<CaptureEntry>();
+                    message = "Gallery unavailable. Verify your account and capture storage.";
+                }
+                if (token.IsCancellationRequested || epoch != accountEpoch) return;
+                async Task<bool> OpenCapture(CaptureEntry entry, CancellationToken actionToken)
+                {
+                    if (owner == null || epoch != accountEpoch || HasRunningProduct || libraryMutationActive) return false;
+                    var identity = await account.Me(actionToken);
+                    if (identity.Profile?.Id != owner) return false;
+                    var owned = await account.Library(actionToken);
+                    var path = await Task.Run(() => CaptureIndex.Resolve(CaptureIndex.Root(owner), entry, owned), actionToken);
+                    if (path == null || epoch != accountEpoch || actionToken.IsCancellationRequested || HasRunningProduct) return false;
+                    var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
+                    if (epoch != accountEpoch || actionToken.IsCancellationRequested || HasRunningProduct) return false;
+                    return await Windows.System.Launcher.LaunchFileAsync(file);
+                }
+                await GalleryDialog.Show(View.XamlRoot, entries, message, OpenCapture, token);
+            }
+            finally { galleryOpen = false; }
+        }
         librarySurface.StopButton.Click += async (_, _) =>
         {
             librarySurface.StopButton.IsEnabled = false;
@@ -1319,7 +1368,7 @@ internal sealed class Home
         bool wasMaximized = false;
         Windows.Graphics.RectInt32? windowedRect = null;
         Action openControl = () => { };
-        var commandNames = new[] { "Home", "Store", "Help", "Library", "Smart Hub", "Spaces", "Settings", "Search", "Refresh", "Fullscreen", "Power" };
+        var commandNames = new[] { "Home", "Store", "Help", "Library", "Smart Hub", "Spaces", "Gallery", "Settings", "Search", "Refresh", "Fullscreen", "Power" };
         bool commandOpen = false;
         async System.Threading.Tasks.Task OpenCommands()
         {
@@ -1352,6 +1401,7 @@ internal sealed class Home
                     case "Help": NavigateHomeAction(OpenHelp); break;
                     case "Smart Hub": NavigateHomeAction(OpenSmartHub); break;
                     case "Spaces": NavigateHomeAction(() => _ = EditSpaces()); break;
+                    case "Gallery": NavigateHomeAction(() => _ = OpenGallery()); break;
                     case "Store": if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseOverlay(OpenStore));
                         else if (storeSurface.Visibility == Visibility.Visible) OpenStore();
                         else CloseOverlay(OpenStore); break;
@@ -1649,6 +1699,8 @@ internal sealed class Home
         fullscreen.Click += (_, _) => ToggleFullscreen();
         var switcher = IconButton(new Button(), "\uE7C4", "Switcher");
         switcher.Click += async (_, _) => await SwitchProduct();
+        var gallery = IconButton(new Button(), "\uEB9F", "Gallery");
+        gallery.Click += (_, _) => NavigateHomeAction(() => _ = OpenGallery());
         var achievements = IconButton(new Button(), "\uECA7", "Achievements");
         achievements.Click += async (_, _) => await OpenAchievements();
         var downloads = IconButton(new Button(), "\uE896", "Downloads");
@@ -1705,7 +1757,7 @@ internal sealed class Home
         downloads.Click += (_, _) => NavigateHomeAction(() => _ = OpenDownloads());
         var audio = IconButton(new Button(), "\uE767", "Audio settings");
         audio.Click += (_, _) => NavigateHomeAction(OpenAudioSettings);
-        foreach (var button in new[] { goHome, switcher, achievements, downloads, audio,
+        foreach (var button in new[] { goHome, switcher, achievements, gallery, downloads, audio,
             searchButton, IconButton(commands, "\uE92E", "Commands"),
             IconButton(reload, "\uE72C", "Refresh"), IconButton(profile, "\uE77B", "Profile"),
             IconButton(settings, "\uE713", "Settings"), fullscreen,
@@ -1764,6 +1816,7 @@ internal sealed class Home
             centerActions.Children.Add(button);
         }
         CenterAction("Spaces", () => _ = EditSpaces());
+        CenterAction("Gallery", () => _ = OpenGallery());
         CenterAction("Library", OpenLibrarySurface);
         CenterAction("Settings", EditSettings);
         CenterAction("Help", OpenHelp);

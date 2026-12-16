@@ -119,6 +119,24 @@ internal static class CatalogFixture
             HomeRailTile.Build(Array.Empty<Product>(), "missing").Length != 4 ||
             HomeRailTile.Build(items, "", 120)[0].Size != 120)
             throw new Exception("Unified Home rail contract failed");
+        var gallery = Directory.CreateTempSubdirectory("sysone-gallery-");
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(gallery.FullName, "g")).FullName;
+            var video = Guid.NewGuid().ToString("N") + ".avi";
+            using (var writer = new MotionJpeg(Path.Combine(folder, video), 32, 32, 4))
+                writer.Frame(new byte[] {255,216,255,217});
+            File.WriteAllText(Path.Combine(folder, Guid.NewGuid().ToString("N") + ".avi.partial"), "partial");
+            File.WriteAllText(Path.Combine(folder, Guid.NewGuid().ToString("N") + ".png"), "not a PNG");
+            var captures = CaptureIndex.Scan(gallery.FullName, owned, default);
+            if (captures.Length != 1 || !captures[0].IsVideo || captures[0].FileName != video ||
+                CaptureIndex.Resolve(gallery.FullName, captures[0], owned) == null ||
+                CaptureIndex.Resolve(gallery.FullName, captures[0], Array.Empty<OwnedProduct>()) != null ||
+                CaptureIndex.Resolve(gallery.FullName, captures[0] with { FileName = "../file.avi" }, owned) != null ||
+                CaptureIndex.Scan(gallery.FullName, Array.Empty<OwnedProduct>(), default).Length != 0)
+                throw new Exception("Capture index ownership or file boundary failed");
+        }
+        finally { gallery.Delete(true); }
         var root = Directory.CreateTempSubdirectory("sysone-catalog-");
         try
         {

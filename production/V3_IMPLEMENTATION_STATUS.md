@@ -6,7 +6,7 @@ Authoritative design: SYSONE Master Concept v3.0 / SYSONE-v3/DECISIONS.md and FE
 |V3-01|A03–A06, A10, B01–B04, C01/C05 — native shell, unified Home, Help, Store category, bottom controls|CI PASS 49642665207 (259bcd2); Owner acceptance pending|
 |V3-02|A01/A02/A07–A09, B05–B06, C — Boot, profiles, artwork transitions, Smart Hub, product hub, Control Center cards|IN PROGRESS: V3-02a/b/c CI PASS; remaining subfeatures open|
 |V3-03|B07–B10, D/K — Library collections, complete Store, Settings, input, accessibility, sound and motion|IN PROGRESS: V3-03a/b/c CI PASS; hardware and remaining subfeatures open|
-|V3-04|E/F/G — runtime, SDK, capture, media, storage, downloads, updates and SIRE|IN PROGRESS: V3-04a/b CI PASS; V3-04c source candidate|
+|V3-04|E/F/G — runtime, SDK, capture, media, storage, downloads, updates and SIRE|IN PROGRESS: V3-04a/b/c CI PASS; V3-04d source candidate|
 |V3-05|H/I/J — AEGIS, social, multiplayer, saves, family, companion|OPEN / provider gates|
 |V3-06|L/M/N/O — all 25 Owner modules, commerce locked, shared API, infrastructure|OPEN|
 |V3-07|P + QA_MATRIX/DEPLOYMENT_RUNBOOK — signed release, staging, recovery, device QA, production|BLOCKED pending gates|
@@ -63,3 +63,8 @@ The grouped batch list is sequencing, not a substitute for the 160 feature dossi
 - Cooperative Quick Resume metadata: bounded validated version/slot, optional save timestamp and unique generation for newly acknowledged checkpoints. Existing legacy metadata remains readable. Re-read full metadata and reauthorize installed package after user choice; changed generation rejected. No arbitrary process suspension and no save deletion. Pure fixture tests legacy, invalid slot/version/generation, byte cap and round-trip.
 - Active session manager in Switcher: runtime type, measured monotonic elapsed session time, existing EXE metrics, known checkpoint capability, eligible window selection, return or close through existing confirmed close flow. Session-specific identity prevents stale dialog action against a replacement product. Library and Control Center show current session summary. Idle Switcher retains existing UIA behavior. No synthetic metrics or new authorization paths.
 - Physical signed cooperative product save/restore, window-switch, resize and crash recovery tests remain required. Full SDK, capture, media, updater, version vault, SAPE/SIRE and remaining earlier subfeatures open. No web/production deployment. CI pending.
+
+## V3-04d
+- V3-04c exact SHA eb9e39e0f5c5d2a86fdf6abbca303eb0db981d2b CI 49762301462: native 153299972563 and windows 153299972028 verified success.
+- Native Gallery from dock, Control Center and commands. Online-verified account and owned library restrict account-scoped Captures folders. Read-only bounded index (128 products, 4096 inspected entries, 200 shown), GUID-named completed PNG/AVI only, size/header and reparse checks, newest first, screenshot/video filter, explicit open in installed Windows viewer with identity/ownership and file metadata revalidation. No upload, deletion, sharing or generic external EXE capture. Basic header checks are not a full media authenticity/codec guarantee. Existing hosted capture controls, silent MJPEG and limits preserved. Runtime fixture covers finalized AVI, partial/corrupt file rejection and owned/path boundary; native smoke covers Gallery open/close. CI pending.
+- Remaining: in-app thumbnails/playback, export/share/delete, authenticated physical captures, generic EXE/audio/replay capture, other runtime and SDK work. No production or web deployment.
