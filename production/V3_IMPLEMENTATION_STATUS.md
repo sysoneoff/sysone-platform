@@ -84,3 +84,9 @@ The grouped batch list is sequencing, not a substitute for the 160 feature dossi
 - V3-04f.1 exact SHA eaae3db8a8f075b3b86566b53a663cabb899eb03 CI 49765766392: native 153311665825 and windows 153311666328 passed (Owner terminal log).
 - Save-and-exit requires an authorized poll within the last eight seconds, no pending save and confirmed requested restore. Eligibility is evaluated under the existing session lock with a monotonic clock; existing 15-second save deadline and request-ID checks remain. Host also rejects save eligibility during normal close. No background timer, protocol bump or save deletion.
 - Deterministic fixture exercises expiry, recovery, pending save and completion; guides updated. CI and real product acceptance pending. Remaining V3-04f and earlier scope open. No Codex, deploy, router or publisher changes.
+
+## V3-04f.3 — bounded runtime recovery diagnostics
+- V3-04f.2 exact SHA 85c7c2ad03684ec0a5e55c60d6402255ed42610c CI 49766796778: native 153315172467 and windows 153315173195 passed (Owner terminal log).
+- Session Switcher shows actual cooperative checkpoint state: unregistered, restore unconfirmed, ready, pending or inactive; not a general SDK/process-health guarantee. Save eligibility and protocol unchanged. Runtime fixture asserts these states.
+- Preserve observed EXE exit diagnostic on requested close, distinguish unknown exit code from nonzero exit, and propagate WebView2 process failure to Library when session ends. Reject closed web startup, stale EXE close/save continuation cannot dispose or write checkpoint for a replaced session. Explicit newly authorized relaunch only; no automatic restart or unsaved-data recovery claim. No crash dumps, server or publisher changes.
+- CI and physical failure/relaunch tests pending. Remaining V3-04f scope and prior open gates retained. No Codex, web or production deploy.

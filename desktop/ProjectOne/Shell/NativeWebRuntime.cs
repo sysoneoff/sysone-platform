@@ -17,10 +17,12 @@ internal sealed class NativeWebRuntime : IDisposable
     private bool closing;
     private bool confirming;
     public bool Running => window != null;
+    public string? ExitDiagnostic { get; private set; }
 
     public async Task Start(InstalledLaunch prepared, CancellationToken token)
     {
         if (window != null) throw new InvalidOperationException("A web product is already running.");
+        ExitDiagnostic = null;
         var web = new WebView2();
         var panel = new Grid();
         panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -73,7 +75,11 @@ internal sealed class NativeWebRuntime : IDisposable
             core.ProcessFailed += (_, _) => candidate.DispatcherQueue.TryEnqueue(() =>
             {
                 ready.TrySetResult(false);
-                if (window == candidate) CloseConfirmed();
+                if (window == candidate)
+                {
+                    ExitDiagnostic = "Web runtime process failed. Reopen the product from Library; unsaved work may be lost.";
+                    CloseConfirmed();
+                }
             });
             var relative = Path.GetRelativePath(prepared.Payload, prepared.Entry).Replace('\\', '/');
             if (relative.StartsWith("../", StringComparison.Ordinal) || relative == ".." || Path.IsPathRooted(relative))
@@ -135,6 +141,7 @@ internal sealed class NativeWebRuntime : IDisposable
             {
                 if (window == candidate) core.NavigationCompleted -= NavigationCompleted;
             }
+            if (window != candidate) throw new InvalidOperationException("The web runtime closed during startup.");
             close.IsEnabled = true;
             ProductTools.AddCaptureControls(candidate, bar, prepared, () => window == candidate, async () =>
             {

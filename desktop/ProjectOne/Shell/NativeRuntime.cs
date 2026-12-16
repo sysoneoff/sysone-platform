@@ -46,6 +46,7 @@ internal sealed class NativeRuntime(NativePackages packages, Account account) : 
         }
     }
     public bool CanSaveAndExit => !saving && host?.CanSaveAndExit == true;
+    public string CheckpointStatus => host?.CheckpointStatus ?? "The product manages its own saves.";
     public bool CanSwitch => web?.Running == true || canvas?.Running == true ||
         host is { } exe && exe.GameWindow != IntPtr.Zero;
     public bool IsExe => host != null;
@@ -154,9 +155,11 @@ internal sealed class NativeRuntime(NativePackages packages, Account account) : 
     {
         if (canvas != null) return canvas.RequestClose();
         if (web != null) return web.CloseConfirmed();
-        if (host == null) return true;
-        if (await host.RequestClose())
+        if (host is not { } current) return true;
+        if (await current.RequestClose())
         {
+            if (!ReferenceEquals(host, current)) return !HasSession;
+            RecordExeExit(current);
             Dispose();
             return true;
         }
@@ -179,7 +182,7 @@ internal sealed class NativeRuntime(NativePackages packages, Account account) : 
         try
         {
             var slot = await current.SaveAndExit(token);
-            if (slot == null) return false;
+            if (slot == null || !ReferenceEquals(host, current) || !ReferenceEquals(launch, prepared)) return false;
             RuntimeCheckpoint.Write(prepared, slot);
             Dispose();
             return true;
@@ -191,12 +194,18 @@ internal sealed class NativeRuntime(NativePackages packages, Account account) : 
     {
         if (saving) return false;
         if (canvas != null && !canvas.Running) { Dispose(); return true; }
-        if (web != null && !web.Running) { Dispose(); return true; }
+        if (web != null && !web.Running) { ExitDiagnostic = web.ExitDiagnostic; Dispose(); return true; }
         if (host == null || host.Running) return false;
-        var code = host.ExitCodeDiagnostic;
-        if (code != "0") ExitDiagnostic = "Product exited unexpectedly (code " + code + ").";
+        RecordExeExit(host);
         Dispose();
         return true;
+    }
+
+    private void RecordExeExit(WindowsExeHost current)
+    {
+        var code = current.ExitCodeDiagnostic;
+        ExitDiagnostic = code == "0" ? null : code == "unknown" ? "Product exited; its exit code could not be read." :
+            "Product exited with code " + code + ".";
     }
 
     public void Dispose()

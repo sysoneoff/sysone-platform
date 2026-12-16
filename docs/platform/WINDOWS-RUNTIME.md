@@ -7,3 +7,6 @@ This is not a security sandbox or DRM: a native EXE runs with the current Window
 
 ## Acceptance
 Physical Windows CI checks the independent root and replacement windows remain top-level, graceful exit, launcher minimization and automatic restoration. Real-device testing must verify repeated Alt+Tab, cursor recapture, game close/relaunch, launcher tray access, account changes and save retention before public release.
+
+## Native recovery diagnostics
+The native session manager reports cooperative checkpoint-handler availability (not a general process-health or SDK connectivity guarantee). Stale polling disables save-and-exit without terminating the game. Windows exit codes are reported when available, including after a requested close; WebView2 process failure is distinguished from a normal product close. Restart remains an explicit, newly authorized Library launch. No automatic restart, crash dump collection, save deletion, or claim that unsaved progress is recoverable. Prior valid checkpoint metadata remains available unless replaced by a newly confirmed save. Physical Windows recovery acceptance remains required.

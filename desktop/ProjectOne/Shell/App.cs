@@ -1118,9 +1118,9 @@ internal sealed class Home
                 body.Children.Add(new TextBlock { Text = nativeRuntime.SessionSummary, TextWrapping = TextWrapping.Wrap });
                 if (nativeRuntime.Metrics is string metrics)
                     body.Children.Add(new TextBlock { Text = metrics, TextWrapping = TextWrapping.Wrap });
-                body.Children.Add(new TextBlock { Text = nativeRuntime.CanSaveAndExit ?
-                    "Quick Resume supported. Save and exit is available through Close product." :
-                    "The product manages its own saves. Process suspension is not supported.",
+                body.Children.Add(new TextBlock { Text = nativeRuntime.CheckpointStatus + (nativeRuntime.CanSaveAndExit ?
+                    ". Save and exit is available through Close product." :
+                    ". Process suspension is not supported."),
                     TextWrapping = TextWrapping.Wrap });
                 var choices = new ListView { MaxHeight = 200, SelectionMode = ListViewSelectionMode.Single };
                 for (var i = 0; i < windows.Count; i++)
@@ -2344,7 +2344,7 @@ internal sealed class Home
             nativeRuntime.CheckExited();
             runtimeTimer.Stop();
             librarySurface.SetRuntime(false);
-            librarySurface.RuntimeExited();
+            librarySurface.RuntimeExited(nativeRuntime.ExitDiagnostic);
             sound.SetForeground(shellForeground);
             await ResumeOwnDownloads();
             return true;

@@ -98,7 +98,7 @@ namespace SysOne.ProjectOne
             GetWindowThreadProcessId(hwnd,out uint owner);return owner==(uint)process.Id;
         }
         public string ExitCodeDiagnostic {
-            get { try { return process!=null&&process.HasExited?process.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture):"unknown"; } catch(InvalidOperationException){return "unknown";} }
+            get { try { return process!=null&&process.HasExited?process.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture):"unknown"; } catch(InvalidOperationException){return "unknown";} catch(Win32Exception){return "unknown";} }
         }
         static Exception LastError(string message)=>new Win32Exception(Marshal.GetLastWin32Error(),message);
         static IntPtr EnvironmentBlock(string product,string save,ProductSdk sdk)
@@ -151,6 +151,8 @@ namespace SysOne.ProjectOne
             throw new InvalidOperationException("Mahsulot oynasi yoki SDK tayyorlik signali topilmadi. EXE va Runtime mosligini tekshiring.");
         }
         internal bool CanSaveAndExit => Running && !closing && session?.CanSave == true;
+        internal string CheckpointStatus => !Running ? "Product exited" : closing ? "Product closing" :
+            session?.SaveStatus ?? "Cooperative checkpoints unavailable";
         internal async Task<string> SaveAndExit(System.Threading.CancellationToken token)
         {
             if (!CanSaveAndExit || !session.BeginSave()) return null;

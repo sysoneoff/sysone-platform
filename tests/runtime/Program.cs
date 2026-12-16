@@ -172,7 +172,7 @@ class Suite
         poll.capability="save-exit/2";
         Check(!SessionCall().ok && !cooperative.Registered);
         poll.capability=CooperativeSession.Capability;
-        Check(SessionCall().session.resumeSlot=="previous" && !cooperative.BeginSave());
+        Check(SessionCall().session.resumeSlot=="previous" && !cooperative.BeginSave() && cooperative.SaveStatus=="Checkpoint restore unconfirmed");
         poll.method="session.restored";
         poll.slot="stale";
         Check(!SessionCall().ok && !cooperative.Restored && !cooperative.BeginSave());
@@ -211,14 +211,14 @@ class Suite
         Pass("SDK cooperative checkpoint requires opt-in, confirmed restore when requested, current request, valid slot and clean exit");
         long pollClock = 0;
         var livePolling = new CooperativeSession(null, () => pollClock);
-        Check(!livePolling.CanSave && !livePolling.BeginSave());
+        Check(!livePolling.CanSave && !livePolling.BeginSave() && livePolling.SaveStatus=="Checkpoint handler not registered");
         livePolling.Poll();
         pollClock = CooperativeSession.PollFreshnessMs - 1;
         Check(livePolling.CanSave);
         pollClock++;
-        Check(livePolling.Registered && !livePolling.CanSave && !livePolling.BeginSave());
+        Check(livePolling.Registered && !livePolling.CanSave && !livePolling.BeginSave() && livePolling.SaveStatus=="Checkpoint polling inactive");
         livePolling.Poll();
-        Check(livePolling.CanSave && livePolling.BeginSave() && !livePolling.CanSave);
+        Check(livePolling.CanSave && livePolling.SaveStatus=="Checkpoint handler ready" && livePolling.BeginSave() && !livePolling.CanSave && livePolling.SaveStatus=="Checkpoint request pending");
         pollClock += CooperativeSession.PollFreshnessMs;
         var outstanding = livePolling.Poll().saveRequest;
         Check(outstanding != null && livePolling.Acknowledge(outstanding, "fresh") && livePolling.FinishSave(true)=="fresh");

@@ -90,6 +90,19 @@ namespace SysOne.ProjectOne
         bool CanBeginSave => registered && pending == null && (resumeSlot == null || restored) &&
             monotonicMilliseconds() - lastPoll < PollFreshnessMs;
         internal bool CanSave { get { lock (gate) return CanBeginSave; } }
+        internal string SaveStatus
+        {
+            get
+            {
+                lock (gate)
+                {
+                    if (pending != null) return "Checkpoint request pending";
+                    if (!registered) return "Checkpoint handler not registered";
+                    if (resumeSlot != null && !restored) return "Checkpoint restore unconfirmed";
+                    return CanBeginSave ? "Checkpoint handler ready" : "Checkpoint polling inactive";
+                }
+            }
+        }
         internal bool Registered { get { lock (gate) return registered; } }
         internal bool Restored { get { lock (gate) return restored; } }
 
