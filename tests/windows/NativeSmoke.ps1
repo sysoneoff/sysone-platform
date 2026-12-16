@@ -68,7 +68,14 @@ function Assert-SysOneControlGone {
 }
 try {
     [void](Wait-SysOneControl 'Home carousel' 40)
+    Invoke-SysOneButton 'Switcher'
+    [void](Wait-SysOneControl 'No active product session.')
+    Invoke-SysOneButton 'Close'
     Invoke-SysOneButton 'Control Center'
+    [void](Wait-SysOneControl 'Current session')
+    [void](Wait-SysOneControl 'Download queue')
+    [void](Wait-SysOneControl 'Sound preferences')
+    [void](Wait-SysOneControl 'Catalog state')
     $search = Wait-SysOneControl 'Search this section'
     if ($process.MainWindowTitle -cne "SysOne $([char]0xB7) Staging") { throw 'Unexpected preview window' }
     $value = $search.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)

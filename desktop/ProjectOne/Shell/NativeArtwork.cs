@@ -27,6 +27,7 @@ public sealed class NativeArtwork : DependencyObject
     private sealed class Request
     {
         public CancellationTokenSource? Current;
+        public Action? Ready;
     }
     private static readonly ConditionalWeakTable<Image, Request> Requests = new();
     public static readonly DependencyProperty UrlProperty = DependencyProperty.RegisterAttached(
@@ -34,9 +35,10 @@ public sealed class NativeArtwork : DependencyObject
     public static string? GetUrl(DependencyObject element) => (string?)element.GetValue(UrlProperty);
     public static void SetUrl(DependencyObject element, string? value) => element.SetValue(UrlProperty, value);
 
-    private static void Changed(DependencyObject element, DependencyPropertyChangedEventArgs args)
+    internal static void SetReadyHandler(Image image, Action? handler) => EnsureRequest(image).Ready = handler;
+
+    private static Request EnsureRequest(Image image)
     {
-        if (element is not Image image) return;
         if (!Requests.TryGetValue(image, out var request))
         {
             request = Requests.GetValue(image, _ => new Request());
@@ -47,6 +49,13 @@ public sealed class NativeArtwork : DependencyObject
                 image.Source = null;
             };
         }
+        return request;
+    }
+
+    private static void Changed(DependencyObject element, DependencyPropertyChangedEventArgs args)
+    {
+        if (element is not Image image) return;
+        var request = EnsureRequest(image);
         request.Current?.Cancel();
         image.Source = null;
         if (image.IsLoaded) Load(image);
@@ -89,7 +98,11 @@ public sealed class NativeArtwork : DependencyObject
                     DecodePixelHeight = Math.Max(1, (int)(decoder.PixelHeight * scale))
                 };
                 await bitmap.SetSourceAsync(stream);
-                if (!token.IsCancellationRequested && image.IsLoaded && GetUrl(image) == url) image.Source = bitmap;
+                if (!token.IsCancellationRequested && image.IsLoaded && GetUrl(image) == url)
+                {
+                    image.Source = bitmap;
+                    request.Ready?.Invoke();
+                }
             }
             finally { Slots.Release(); }
         }

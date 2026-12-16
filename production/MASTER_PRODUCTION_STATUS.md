@@ -1,6 +1,10 @@
 # SysOne production checkpoint · 2026-12-12 UTC
 
-## V3-02a · Smart Hub, Product media and account transition candidate
+## V3-02b · Switcher, contextual cards and wallpaper transitions candidate
+
+- V3-02a CI 49644329855 passed both native and Windows jobs. V3-02b adds bounded two-layer wallpaper transitions, direct access to existing Switcher/Achievements/Library downloads/Settings audio and actual four-card Control Center snapshot. Existing runtime authorization and signed package checks retained. See V3_IMPLEMENTATION_STATUS for open items. CI and Owner acceptance pending; no deployment.
+
+## V3-02a · Smart Hub, Product media and account transition (CI passed; Owner acceptance pending)
 
 - V3-01 corrective SHA 259bcd24b7058dd5a90d485b93ccb23c3688affc: exact CI run 49642665207 passed native (152893524499) and Windows (152893525226), including UI Automation, physical package/codec, runtime and installer. Owner visual acceptance deferred to combined staging QA.
 - V3-02a source changes implement read-only real Smart Hub snapshot, validated screenshot/requirements projection, and guarded sign-out. Original BootOverlay retained. See V3_IMPLEMENTATION_STATUS for remaining work. No production/server deployment.

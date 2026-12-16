@@ -133,7 +133,7 @@ internal sealed class Home
     private readonly TextBlock description = new() { TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel hub = new() { Spacing = 20, Padding = new Thickness(32) };
     private readonly Grid home = new() { Padding = new Thickness(40, 20, 40, 16), RowSpacing = 12 };
-    private readonly Image wallpaper = new() { Stretch = Stretch.UniformToFill, IsHitTestVisible = false };
+    private readonly WallpaperSurface wallpaper = new();
     private readonly Border wallpaperShade = new() { IsHitTestVisible = false };
     private readonly Button productDetails = new() { Content = "Product details  →", MinHeight = 40,
         Padding = new Thickness(18, 8, 18, 8), CornerRadius = new CornerRadius(10),
@@ -1014,9 +1014,26 @@ internal sealed class Home
             sound.SetForeground(shellForeground);
             await ResumeOwnDownloads();
         };
-        librarySurface.SwitchButton.Click += async (_, _) =>
+        bool switcherOpen = false;
+        async Task SwitchProduct()
         {
-            IntPtr? selected = null;
+            if (switcherOpen || lifetime.IsCancellationRequested || libraryOpen || libraryMutationActive) return;
+            switcherOpen = true;
+            try
+            {
+                if (!nativeRuntime.CanSwitch)
+                {
+                    var message = new ContentDialog
+                    {
+                        XamlRoot = View.XamlRoot, Title = "Switcher",
+                        Content = new TextBlock { Text = HasRunningProduct ? "No switchable product window is available." :
+                            "No active product session.", TextWrapping = TextWrapping.Wrap },
+                        CloseButtonText = "Close"
+                    };
+                    await message.ShowAsync();
+                    return;
+                }
+                IntPtr? selected = null;
             var windows = nativeRuntime.ProductWindows;
             if (windows.Count > 1)
             {
@@ -1032,16 +1049,46 @@ internal sealed class Home
                 if (await picker.ShowAsync() != ContentDialogResult.Primary || choices.SelectedIndex < 0) return;
                 selected = windows[choices.SelectedIndex].Handle;
             }
-            if (!nativeRuntime.SwitchToProduct(selected) && nativeRuntime.IsExe)
-                librarySurface.ReportSwitchUnavailable();
-        };
-        librarySurface.AchievementsButton.Click += async (_, _) =>
+                if (lifetime.IsCancellationRequested) return;
+                if (!nativeRuntime.SwitchToProduct(selected))
+                {
+                    librarySurface.ReportSwitchUnavailable();
+                    status.Text = "Product window unavailable. Use Alt+Tab or the taskbar.";
+                }
+            }
+            finally { switcherOpen = false; }
+        }
+        librarySurface.SwitchButton.Click += async (_, _) => await SwitchProduct();
+        bool achievementsOpen = false;
+        async Task OpenAchievements()
         {
-            if (HasRunningProduct) return;
+            if (achievementsOpen || HasRunningProduct || libraryOpen || libraryMutationActive || lifetime.IsCancellationRequested) return;
+            achievementsOpen = true;
             librarySurface.AchievementsButton.IsEnabled = false;
-            try { await AchievementView.Show(account, View.XamlRoot, lifetime.Token); }
-            finally { librarySurface.AchievementsButton.IsEnabled = !HasRunningProduct; }
-        };
+            try
+            {
+                var identity = await account.Me(lifetime.Token);
+                if (lifetime.IsCancellationRequested) return;
+                if (identity.Profile == null)
+                {
+                    var guest = new ContentDialog { XamlRoot = View.XamlRoot, Title = "Achievements",
+                        Content = "Sign in through Profile or Library to see your achievements.", CloseButtonText = "Close" };
+                    await guest.ShowAsync();
+                    return;
+                }
+                await AchievementView.Show(account, View.XamlRoot, lifetime.Token);
+            }
+            catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException)
+            {
+                if (!lifetime.IsCancellationRequested) status.Text = "Achievements are unavailable. Try again when online.";
+            }
+            finally
+            {
+                achievementsOpen = false;
+                librarySurface.AchievementsButton.IsEnabled = !HasRunningProduct;
+            }
+        }
+        librarySurface.AchievementsButton.Click += async (_, _) => await OpenAchievements();
         librarySurface.StopButton.Click += async (_, _) =>
         {
             librarySurface.StopButton.IsEnabled = false;
@@ -1513,14 +1560,23 @@ internal sealed class Home
         searchButton.Click += (_, _) => openControl();
         var fullscreen = IconButton(new Button(), "\uE740", "Fullscreen (F11)");
         fullscreen.Click += (_, _) => ToggleFullscreen();
-        foreach (var button in new[] { goHome, searchButton, IconButton(commands, "\uE92E", "Commands"),
+        var switcher = IconButton(new Button(), "\uE7C4", "Switcher");
+        switcher.Click += async (_, _) => await SwitchProduct();
+        var achievements = IconButton(new Button(), "\uECA7", "Achievements");
+        achievements.Click += async (_, _) => await OpenAchievements();
+        var downloads = IconButton(new Button(), "\uE896", "Downloads");
+        downloads.Click += (_, _) => NavigateHomeAction(OpenLibrarySurface);
+        var audio = IconButton(new Button(), "\uE767", "Audio settings");
+        audio.Click += (_, _) => NavigateHomeAction(EditSettings);
+        foreach (var button in new[] { goHome, switcher, achievements, downloads, audio,
+            searchButton, IconButton(commands, "\uE92E", "Commands"),
             IconButton(reload, "\uE72C", "Refresh"), IconButton(profile, "\uE77B", "Profile"),
             IconButton(settings, "\uE713", "Settings"), fullscreen,
             IconButton(center, "\uE712", "Control Center"), IconButton(power, "\uE7E8", "Power") })
             icons.Children.Add(button);
         var dock = new Border { Padding = new Thickness(12, 6, 12, 6), CornerRadius = new CornerRadius(28),
             Background = new SolidColorBrush(Windows.UI.Color.FromArgb(220, 9, 16, 27)), Child = icons };
-        bottom.Children.Add(new ScrollViewer { Content = dock, MaxWidth = 540, HorizontalScrollMode = ScrollMode.Enabled,
+        bottom.Children.Add(new ScrollViewer { Content = dock, MaxWidth = 740, HorizontalScrollMode = ScrollMode.Enabled,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollMode = ScrollMode.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
         status.HorizontalAlignment = HorizontalAlignment.Center;
@@ -1530,6 +1586,32 @@ internal sealed class Home
         var centerBody = new StackPanel { Spacing = 12, TabFocusNavigation = Microsoft.UI.Xaml.Input.KeyboardNavigationMode.Cycle };
         centerBody.Children.Add(new TextBlock { Text = "Control Center", FontSize = 24, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         centerBody.Children.Add(centerText);
+        var cardGrid = new Grid { ColumnSpacing = 8, RowSpacing = 8 };
+        cardGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        cardGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        cardGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        cardGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        TextBlock ContextCard(string label, int row, int column, Action open)
+        {
+            var content = new StackPanel { Spacing = 6 };
+            content.Children.Add(new TextBlock { Text = label, FontSize = 12, Opacity = 0.8 });
+            var value = new TextBlock { FontSize = 15, TextWrapping = TextWrapping.Wrap, MaxLines = 3 };
+            content.Children.Add(value);
+            var button = new Button { Content = content, Padding = new Thickness(14), MinHeight = 78,
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                CornerRadius = new CornerRadius(12) };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, label);
+            button.Click += (_, _) => { CloseControl(true); open(); };
+            Grid.SetRow(button, row);
+            Grid.SetColumn(button, column);
+            cardGrid.Children.Add(button);
+            return value;
+        }
+        var sessionCard = ContextCard("Current session", 0, 0, () => _ = SwitchProduct());
+        var queueCard = ContextCard("Download queue", 0, 1, OpenLibrarySurface);
+        var audioCard = ContextCard("Sound preferences", 1, 0, EditSettings);
+        var catalogCard = ContextCard("Catalog state", 1, 1, OpenSmartHub);
+        centerBody.Children.Add(cardGrid);
         search.Width = double.NaN;
         search.PlaceholderText = "Search products";
         centerBody.Children.Add(search);
@@ -1550,7 +1632,7 @@ internal sealed class Home
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollMode = ScrollMode.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
         controlPanel = new Border { Child = new ScrollViewer { Content = centerBody, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-            Padding = new Thickness(24), CornerRadius = new CornerRadius(22), MaxWidth = 820, MaxHeight = 380,
+            Padding = new Thickness(24), CornerRadius = new CornerRadius(22), MaxWidth = 820, MaxHeight = 530,
             Margin = new Thickness(20, 12, 20, 24), VerticalAlignment = VerticalAlignment.Bottom,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 33, 50)) };
@@ -1562,6 +1644,14 @@ internal sealed class Home
             centerText.Text = (unavailable ? "Catalog offline" : items == null ? "Catalog loading" : "Catalog available") + " · Motion " + preferences.Motion +
                 (bootDuration is TimeSpan bootElapsed ? $" · Boot {bootElapsed.TotalMilliseconds:N0} ms" : "") +
                 $" · Shell private memory {process.PrivateMemorySize64 / 1048576:N0} MiB" + transition.CadenceSummary;
+            sessionCard.Text = nativeRuntime.Running ? "Product running" : HasRunningProduct ? "Session starting or closing" : "No active session";
+            var jobs = downloadQueue?.Snapshot();
+            queueCard.Text = jobs == null ? "Open Library to connect your queue" :
+                $"{jobs.Count(j => j.state == "running")} active · {jobs.Count(j => j.state == "queued" || j.state == "scheduled")} waiting · {jobs.Count(j => j.state == "paused")} paused";
+            var audioPreferences = preferences.Sound ?? new SoundPreferences();
+            audioCard.Text = audioPreferences.Muted ? "Muted" : $"Master {audioPreferences.Master:P0} · Music {audioPreferences.Music:P0}";
+            catalogCard.Text = unavailable ? "Offline / unavailable" : items == null ? "Loading" :
+                cachedAt != null ? "Saved catalog" : $"{items.Length} published products";
             controlOverlay.Visibility = Visibility.Visible;
             transition.GlassRise(controlPanel, preferences.Motion);
             search.Focus(FocusState.Keyboard);
@@ -1604,13 +1694,13 @@ internal sealed class Home
                 heroHeading.Text = "Welcome to SysOne";
                 details.Text = "";
                 productDetails.Visibility = Visibility.Collapsed;
-                NativeArtwork.SetUrl(wallpaper, null);
+                wallpaper.Show(null);
                 return;
             }
             var product = current.Product;
             productDetails.Visibility = Visibility.Visible;
             productDetails.Content = product == null ? "Open  →" : "Product details  →";
-            NativeArtwork.SetUrl(wallpaper, product?.WallpaperUrl);
+            wallpaper.Show(product?.WallpaperUrl);
             heroKicker.Text = product == null ? "SYSONE · SYSTEM" : "SYSONE · " + (product.Kind == "GAME" ? "GAME" : "APP");
             heroHeading.Text = current.Title;
             details.Text = current.Description;
@@ -1720,6 +1810,7 @@ internal sealed class Home
         var surface = highContrast
             ? background : Windows.UI.Color.FromArgb(255, 13, 25, 41);
         View.Background = new SolidColorBrush(background);
+        wallpaper.SetMotion(highContrast ? MotionMode.Off : transition.Effective(preferences.Motion));
         wallpaper.Visibility = wallpaperShade.Visibility = highContrast ? Visibility.Collapsed : Visibility.Visible;
         if (highContrast) home.Background = null;
         else
@@ -1827,6 +1918,7 @@ internal sealed class Home
         downloadQueue?.Dispose();
         clockTimer.Stop();
         boot.Stop();
+        wallpaper.Close();
         transition.Dispose();
         sound.Dispose();
     }

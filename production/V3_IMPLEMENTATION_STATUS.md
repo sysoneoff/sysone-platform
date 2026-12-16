@@ -4,7 +4,7 @@ Authoritative design: SYSONE Master Concept v3.0 / SYSONE-v3/DECISIONS.md and FE
 |Batch|Scope|State|
 |---|---|---|
 |V3-01|A03–A06, A10, B01–B04, C01/C05 — native shell, unified Home, Help, Store category, bottom controls|CI PASS 49642665207 (259bcd2); Owner acceptance pending|
-|V3-02|A01/A02/A07–A09, B05–B06, C — Boot, profiles, artwork transitions, Smart Hub, product hub, Control Center cards|IN PROGRESS: V3-02a source candidate|
+|V3-02|A01/A02/A07–A09, B05–B06, C — Boot, profiles, artwork transitions, Smart Hub, product hub, Control Center cards|IN PROGRESS: V3-02a CI PASS; V3-02b source candidate|
 |V3-03|B07–B10, D/K — Library collections, complete Store, Settings, input, accessibility, sound and motion|OPEN|
 |V3-04|E/F/G — runtime, SDK, capture, media, storage, downloads, updates and SIRE|OPEN|
 |V3-05|H/I/J — AEGIS, social, multiplayer, saves, family, companion|OPEN / provider gates|
@@ -18,3 +18,9 @@ The grouped batch list is sequencing, not a substitute for the 160 feature dossi
 - B06: validated public screenshots (max 8), publisher minimum/recommended fields and trailer availability projected into Product Hub. Bounded existing artwork loader; clears on Back. No trailer streaming, autoplay or compatibility claims. Persisted catalog strips media URLs and metadata.
 - A02/C06: corrected profile Back label, existing credential login retained; sign-out through Library waits for queue retirement and clears previous account display/ownership state, blocks active product/storage mutation. Persistent multi-account selector and secure token vault remain open.
 - A01: current original BootOverlay retains Skip, 2.5 s safety fallback and reduced-motion behavior. No replacement artwork. A07 crossfade, A08 spaces, richer B05/C cards and C03–C10 remain open. CI and Owner tests required. No deploy or router progress changes.
+
+## V3-02b
+- V3-02a exact SHA b97851a5155819f37bbc3a24f668e8428f4467b2 CI 49644329855: windows 152899472911 and native 152899473533 passed all steps. Owner visual acceptance deferred.
+- A07: two-layer artwork transition. Old artwork fades out and is released within 90/160/220 ms; a validated decoded replacement fades in. Superseding selections cancel old requests through the existing bounded loader; reduced-motion snaps. No wallpaper downloads outside existing validation/bounds.
+- C: bottom dock exposes real Switcher, Achievements, Downloads and Audio settings. Switcher uses existing revalidated runtime-window picker; no session has an explicit empty state. Achievements uses authenticated API, guest message and existing pager. Downloads and audio route to existing Library and Settings, not fake dedicated implementations. Four clickable Control Center cards use current session, account queue snapshot, audio preferences and public catalog state. No mock friends, activity or notifications.
+- Scope remaining: full PS5-style context cards and activity feeds, persistent multi-account profile vault, live queue widget, dedicated audio/media controls, Spaces, trailer playback and further visual polish. CI/Owner acceptance pending; no production or staging deploy.
