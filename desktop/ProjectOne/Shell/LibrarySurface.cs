@@ -19,11 +19,19 @@ internal sealed class LibrarySurface : Grid
     public Button SwitchButton { get; } = new() { Content = "Return to product", Visibility = Visibility.Collapsed };
     public Button AchievementsButton { get; } = new() { Content = "Achievements", Visibility = Visibility.Collapsed };
     private readonly TextBlock sessionDetails = new() { Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock heading = new() { Text = "Library", FontSize = 42,
+    private readonly TextBlock heading = new() { Text = "Library", FontSize = 28,
         FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.8 };
     private readonly TextBlock storage = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ListView products = new() { SelectionMode = ListViewSelectionMode.None };
+    private readonly TextBox query = new() { PlaceholderText = "Search owned products", MaxLength = 120, MinWidth = 180 };
+    private readonly ComboBox installFilter = new() { Header = "Installation", ItemsSource = new[] { "All owned", "Installed", "Not installed" }, SelectedIndex = 0, MinWidth = 135 };
+    private readonly ComboBox sort = new() { Header = "Order", ItemsSource = new[] { "Name A–Z", "Name Z–A" }, SelectedIndex = 0, MinWidth = 120 };
+    private readonly TextBlock resultCount = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.8 };
+    private readonly Dictionary<string, FrameworkElement> productRows = new(StringComparer.Ordinal);
+    private OwnedProduct[] currentOwned = Array.Empty<OwnedProduct>();
+    private string[] currentInstalled = Array.Empty<string>();
+    private string? filterAccount;
     public event Action<OwnedProduct>? InstallRequested;
     public event Action<OwnedProduct>? ScheduleRequested;
     public event Action<OwnedProduct>? UninstallRequested;
@@ -50,21 +58,45 @@ internal sealed class LibrarySurface : Grid
         navigation.Children.Add(MoveButton);
         navigation.Children.Add(CancelMoveButton);
         navigation.Children.Add(StopButton);
-        var intro = new StackPanel { Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        var intro = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Top };
         intro.Children.Add(new TextBlock { Text = "SYSONE · LIBRARY", FontSize = 13, Opacity = 0.75 });
         intro.Children.Add(heading);
         intro.Children.Add(status);
         intro.Children.Add(sessionDetails);
-        intro.Children.Add(SwitchButton);
-        intro.Children.Add(AchievementsButton);
         intro.Children.Add(storage);
-        intro.Children.Add(CleanupButton);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        actions.Children.Add(SwitchButton);
+        actions.Children.Add(AchievementsButton);
+        actions.Children.Add(CleanupButton);
+        intro.Children.Add(new ScrollViewer { Content = actions, HorizontalScrollMode = ScrollMode.Enabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollMode = ScrollMode.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        var filters = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        filters.Children.Add(query);
+        filters.Children.Add(installFilter);
+        filters.Children.Add(sort);
+        var clear = new Button { Content = "Reset filters", VerticalAlignment = VerticalAlignment.Bottom };
+        clear.Click += (_, _) => { query.Text = ""; installFilter.SelectedIndex = 0; sort.SelectedIndex = 0; };
+        filters.Children.Add(clear);
+        intro.Children.Add(new ScrollViewer { Content = filters, HorizontalScrollMode = ScrollMode.Enabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollMode = ScrollMode.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        intro.Children.Add(resultCount);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(query, "Search Library");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(installFilter, "Library installation filter");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(sort, "Library order");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(resultCount, "Library results");
+        query.TextChanged += (_, _) => FilterRows();
+        installFilter.SelectionChanged += (_, _) => FilterRows();
+        sort.SelectionChanged += (_, _) => FilterRows();
         Grid.SetRow(intro, 1);
         Grid.SetRow(products, 2);
         Body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        Body.Children.Add(navigation);
+        Body.Children.Add(new ScrollViewer { Content = navigation, HorizontalScrollMode = ScrollMode.Enabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollMode = ScrollMode.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
         Body.Children.Add(intro);
         Body.Children.Add(products);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(BackButton, "Library Back");
@@ -77,7 +109,7 @@ internal sealed class LibrarySurface : Grid
     {
         heading.Text = "Library";
         status.Text = "Checking your staging account…";
-        products.ItemsSource = null;
+        ClearRows();
         queueButtons.Clear();
         profileChoices.Clear();
         storage.Text = "";
@@ -89,9 +121,10 @@ internal sealed class LibrarySurface : Grid
 
     public void Guest()
     {
+        filterAccount = null;
         heading.Text = "Your Library";
         status.Text = "Sign in to view owned products. Public Store remains available without an account.";
-        products.ItemsSource = null;
+        ClearRows();
         queueButtons.Clear();
         profileChoices.Clear();
         storage.Text = "";
@@ -110,13 +143,27 @@ internal sealed class LibrarySurface : Grid
         ShowStorage(location);
         queueButtons.Clear();
         profileChoices.Clear();
+        ClearRows();
+        if (filterAccount != accountId)
+        {
+            query.Text = "";
+            installFilter.SelectedIndex = 0;
+            sort.SelectedIndex = 0;
+            filterAccount = accountId;
+        }
+        currentOwned = owned.GroupBy(p => p.Product, StringComparer.Ordinal).Select(g => g.First()).ToArray();
+        currentInstalled = installed;
         var present = installed.ToHashSet(StringComparer.Ordinal);
-        products.ItemsSource = owned.Select(product =>
+        foreach (var product in currentOwned)
         {
             var item = new StackPanel { Spacing = 6, Margin = new Thickness(0, 4, 0, 12) };
+            var card = new Border { Child = item, Padding = new Thickness(14, 8, 14, 8), CornerRadius = new CornerRadius(10),
+                BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(100, 98, 135, 172)) };
             var productStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.8 };
-            item.Children.Add(new TextBlock { Text = product.Name + " · " + (product.Runtime ?? "Compatibility unknown"),
-                TextWrapping = TextWrapping.Wrap });
+            item.Children.Add(new TextBlock { Text = product.Name, FontSize = 18,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            item.Children.Add(new TextBlock { Text = (present.Contains(product.Product) ? "Installed" : "Not installed") +
+                " · " + (product.Runtime ?? "Compatibility unknown"), FontSize = 12, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
             item.Children.Add(productStatus);
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
             var hasPackage = present.Contains(product.Product);
@@ -174,15 +221,41 @@ internal sealed class LibrarySurface : Grid
                 action.Tag as string ?? "disabled", action.Content.ToString()!);
             item.Children.Add(new ScrollViewer { Content = row, HorizontalScrollMode = ScrollMode.Enabled,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollMode = ScrollMode.Disabled });
-            return item;
-        }).ToArray();
-        status.Text = owned.Length == 0 ? "Your library is empty." : $"{owned.Length} owned products";
+            productRows[product.Product] = card;
+        }
+        FilterRows();
+        status.Text = currentOwned.Length == 0 ? "Your library is empty." : $"{currentOwned.Length} owned products";
         if (!trustAvailable && owned.Length > 0) status.Text += " · Signed package trust unavailable on this device.";
         ActionButton.Content = "Manage Library / Redeem Code";
         ActionButton.IsEnabled = true;
         MoveButton.Visibility = Visibility.Visible;
         CleanupButton.Visibility = Visibility.Visible;
         MoveButton.IsEnabled = storageAvailable && !runtimeActive && !storageMoving;
+    }
+
+    private void ClearRows()
+    {
+        products.ItemsSource = null;
+        productRows.Clear();
+        currentOwned = Array.Empty<OwnedProduct>();
+        currentInstalled = Array.Empty<string>();
+        resultCount.Text = "";
+    }
+
+    private void FilterRows()
+    {
+        if (productRows.Count == 0)
+        {
+            products.ItemsSource = null;
+            resultCount.Text = "";
+            return;
+        }
+        var visible = LibraryProjection.Filter(currentOwned, currentInstalled, query.Text,
+            Math.Max(0, installFilter.SelectedIndex), Math.Max(0, sort.SelectedIndex));
+        // Preserve existing row controls and download action state while filtering.
+        products.ItemsSource = visible.Select(p => productRows[p.Product]).ToArray();
+        resultCount.Text = visible.Length == 0 ? "No matching owned products." :
+            $"{visible.Length} of {currentOwned.Length} owned · {currentOwned.Count(p => currentInstalled.Contains(p.Product, StringComparer.Ordinal))} installed";
     }
 
     public void ApplyQueue(NativeDownloadJob[] jobs)
@@ -355,9 +428,10 @@ internal sealed class LibrarySurface : Grid
 
     public void Failure()
     {
+        filterAccount = null;
         heading.Text = "Library unavailable";
         status.Text = "Account request failed. Reopen Library to retry. Public Store remains available.";
-        products.ItemsSource = null;
+        ClearRows();
         queueButtons.Clear();
         profileChoices.Clear();
         AchievementsButton.Visibility = Visibility.Collapsed;

@@ -96,6 +96,10 @@ try {
     [void](Wait-SysOneControl 'Store access')
     [void](Wait-SysOneControl 'Store category')
     [void](Wait-SysOneControl 'Store status')
+    $storeSearch = Wait-SysOneControl 'Search Store'
+    $storeSearch.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('filter-smoke')
+    Invoke-SysOneButton 'Reset Store filters'
+    if ($storeSearch.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -ne '') { throw 'Store reset failed' }
     $storeBack = Wait-SysOneControl 'Store Back'
     $storeBack.SetFocus()
     Send-SysOneKey '{ESC}'
@@ -125,6 +129,11 @@ try {
     Assert-SysOneControlGone 'Smart Hub Back'
     Open-SysOneTile 'Library'
     [void](Wait-SysOneControl 'Owned products')
+    [void](Wait-SysOneControl 'Library installation filter')
+    $librarySearch = Wait-SysOneControl 'Search Library'
+    $librarySearch.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('filter-smoke')
+    Invoke-SysOneButton 'Reset filters'
+    if ($librarySearch.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -ne '') { throw 'Library reset failed' }
     $libraryBack = Wait-SysOneControl 'Library Back'
     $libraryBack.SetFocus()
     Send-SysOneKey '{ESC}'

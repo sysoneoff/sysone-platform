@@ -71,6 +71,16 @@ internal static class CatalogFixture
         if (rejected == null || rejected.Screenshots.Length != 0 || rejected.Minimum.Length != 0 || rejected.TrailerPublished)
             throw new Exception("Invalid product media accepted");
 
+        var owned = new[] { new OwnedProduct("g", "Game", "windows.exe/1"), new OwnedProduct("s", "App", "web/1") };
+        var installed = new[] { "g", "unowned" };
+        if (LibraryProjection.Filter(owned, installed, "", 1, 0).Single().Product != "g" ||
+            LibraryProjection.Filter(owned, installed, "", 2, 0).Single().Product != "s" ||
+            LibraryProjection.Filter(owned, installed, "APP", 0, 0).Single().Product != "s" ||
+            LibraryProjection.Filter(owned, installed, "", 0, 0)[0].Product != "s" ||
+            LibraryProjection.Filter(owned, installed, "", 0, 1)[0].Product != "g" ||
+            LibraryProjection.Filter(owned, installed, "unowned", 0, 0).Length != 0)
+            throw new Exception("Library ownership filter boundary failed");
+
         var layout = SpaceLayout.Default();
         if (!SpaceLayout.Valid(layout) || SpaceLayout.Valid(layout with { Active = "missing" }) ||
             SpaceLayout.Valid(layout with { Spaces = new[] { new HomeSpace("All", "all", new[] { "g", "g" }) } }))

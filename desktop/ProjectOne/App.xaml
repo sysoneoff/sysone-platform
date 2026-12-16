@@ -11,6 +11,9 @@
             <ItemsPanelTemplate x:Key="RailPanel">
                 <ItemsStackPanel Orientation="Horizontal"/>
             </ItemsPanelTemplate>
+            <ItemsPanelTemplate x:Key="StoreGridPanel">
+                <ItemsWrapGrid Orientation="Horizontal" ItemWidth="216" ItemHeight="224"/>
+            </ItemsPanelTemplate>
             <DataTemplate x:Key="ProductTile">
                 <Border Width="192" Height="200" CornerRadius="12" Background="#17283C"
                         BorderBrush="#456078" BorderThickness="1">
@@ -29,6 +32,8 @@
                         <StackPanel Grid.Row="1" Padding="10,6" Spacing="3" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"
                                        TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Access}" FontSize="12" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis"/>
                             <TextBlock Text="{Binding Compatibility}" FontSize="11"
                                        TextTrimming="CharacterEllipsis" Opacity="0.85"/>
                         </StackPanel>

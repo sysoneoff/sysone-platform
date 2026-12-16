@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -21,7 +22,7 @@ internal sealed class StoreSurface : Grid
     public Grid Body { get; } = new() { Padding = new Thickness(32, 20, 32, 20), RowSpacing = 14 };
     public Button BackButton { get; } = new() { Content = "← Back" };
     public ListView Products { get; } = new() { SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true,
-        Height = 240, VerticalAlignment = VerticalAlignment.Top };
+        VerticalAlignment = VerticalAlignment.Stretch };
     public event Action<Product>? ProductOpened;
 
     public StoreSurface()
@@ -37,9 +38,12 @@ internal sealed class StoreSurface : Grid
         navigation.Children.Add(category);
         navigation.Children.Add(access);
         navigation.Children.Add(order);
+        var clear = new Button { Content = "Reset Store filters", VerticalAlignment = VerticalAlignment.Bottom };
+        clear.Click += (_, _) => { query.Text = ""; category.SelectedIndex = access.SelectedIndex = order.SelectedIndex = 0; };
+        navigation.Children.Add(clear);
         var heading = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Top };
         heading.Children.Add(new TextBlock { Text = "SYSONE · STORE", FontSize = 13, Opacity = 0.75 });
-        heading.Children.Add(new TextBlock { Text = "Gaming & Programming", FontSize = 32,
+        heading.Children.Add(new TextBlock { Text = "Discover games and apps", FontSize = 28,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         heading.Children.Add(new TextBlock { Text = "Browse published products. Product Keys are redeemed in Library.",
             TextWrapping = TextWrapping.Wrap, Opacity = 0.82 });
@@ -52,12 +56,12 @@ internal sealed class StoreSurface : Grid
             Body.RowDefinitions.Add(new RowDefinition { Height = element == Products ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
             Body.Children.Add(element);
         }
-        Products.ItemsPanel = (ItemsPanelTemplate)Application.Current.Resources["RailPanel"];
+        Products.ItemsPanel = (ItemsPanelTemplate)Application.Current.Resources["StoreGridPanel"];
         Products.ItemTemplate = (DataTemplate)Application.Current.Resources["ProductTile"];
-        ScrollViewer.SetHorizontalScrollMode(Products, ScrollMode.Enabled);
-        ScrollViewer.SetHorizontalScrollBarVisibility(Products, ScrollBarVisibility.Auto);
-        ScrollViewer.SetVerticalScrollMode(Products, ScrollMode.Disabled);
-        ScrollViewer.SetVerticalScrollBarVisibility(Products, ScrollBarVisibility.Disabled);
+        ScrollViewer.SetHorizontalScrollMode(Products, ScrollMode.Disabled);
+        ScrollViewer.SetHorizontalScrollBarVisibility(Products, ScrollBarVisibility.Disabled);
+        ScrollViewer.SetVerticalScrollMode(Products, ScrollMode.Enabled);
+        ScrollViewer.SetVerticalScrollBarVisibility(Products, ScrollBarVisibility.Auto);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Products, "Store products");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(BackButton, "Store Back");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(access, "Store access");
@@ -72,6 +76,16 @@ internal sealed class StoreSurface : Grid
         category.SelectionChanged += (_, _) => Filter();
         access.SelectionChanged += (_, _) => Filter();
         order.SelectionChanged += (_, _) => Filter();
+        Products.ContainerContentChanging += (_, e) =>
+        {
+            if (!e.InRecycleQueue && e.Item is Product product)
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(e.ItemContainer, product.Name);
+        };
+        Products.KeyDown += (_, e) =>
+        {
+            if (e.Key == Windows.System.VirtualKey.Enter && Products.SelectedItem is Product selected)
+            { e.Handled = true; ProductOpened?.Invoke(selected); }
+        };
         Products.ItemClick += (_, e) =>
         {
             if (e.ClickedItem is Product product)
@@ -94,10 +108,12 @@ internal sealed class StoreSurface : Grid
     private void Filter()
     {
         if (catalog is null) { Products.ItemsSource = null; status.Text = catalogState; return; }
-        var visible = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(
-            Catalog.Filter(catalog, 2, query.Text, access.SelectedIndex, order.SelectedIndex),
-            p => category.SelectedIndex <= 0 || p.Kind == (category.SelectedIndex == 1 ? "GAME" : "SOFTWARE")));
+        var selected = (Products.SelectedItem as Product)?.ProductId;
+        var filtered = Catalog.Filter(catalog, 2, query.Text, access.SelectedIndex, order.SelectedIndex)
+            .Where(p => category.SelectedIndex <= 0 || p.Kind == (category.SelectedIndex == 1 ? "GAME" : "SOFTWARE"));
+        var visible = (order.SelectedIndex <= 0 ? filtered.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase) : filtered).ToArray();
         Products.ItemsSource = visible;
+        Products.SelectedItem = visible.FirstOrDefault(p => p.ProductId == selected);
         var resultState = visible.Length == 0
             ? query.Text.Length > 0 || (catalog.Length > 0 && (access.SelectedIndex != 0 || category.SelectedIndex != 0))
                 ? "No matching products." : "No published products."
