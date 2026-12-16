@@ -6,7 +6,7 @@ Authoritative design: SYSONE Master Concept v3.0 / SYSONE-v3/DECISIONS.md and FE
 |V3-01|A03–A06, A10, B01–B04, C01/C05 — native shell, unified Home, Help, Store category, bottom controls|CI PASS 49642665207 (259bcd2); Owner acceptance pending|
 |V3-02|A01/A02/A07–A09, B05–B06, C — Boot, profiles, artwork transitions, Smart Hub, product hub, Control Center cards|IN PROGRESS: V3-02a/b/c CI PASS; remaining subfeatures open|
 |V3-03|B07–B10, D/K — Library collections, complete Store, Settings, input, accessibility, sound and motion|IN PROGRESS: V3-03a/b/c CI PASS; hardware and remaining subfeatures open|
-|V3-04|E/F/G — runtime, SDK, capture, media, storage, downloads, updates and SIRE|IN PROGRESS: V3-04a CI PASS; V3-04b source candidate|
+|V3-04|E/F/G — runtime, SDK, capture, media, storage, downloads, updates and SIRE|IN PROGRESS: V3-04a/b CI PASS; V3-04c source candidate|
 |V3-05|H/I/J — AEGIS, social, multiplayer, saves, family, companion|OPEN / provider gates|
 |V3-06|L/M/N/O — all 25 Owner modules, commerce locked, shared API, infrastructure|OPEN|
 |V3-07|P + QA_MATRIX/DEPLOYMENT_RUNBOOK — signed release, staging, recovery, device QA, production|BLOCKED pending gates|
@@ -57,3 +57,9 @@ The grouped batch list is sequencing, not a substitute for the 160 feature dossi
 - V3-04a exact SHA 42fed99e9b48101f57cebfc327720462d61dbba4 CI 49760061118: both native and windows passed. Unsigned native preview artifact 16978634533; no production installer or deployment implied.
 - C04: compact Home-only active download capsule uses a currently running owned queue job. Real bytes and known percent, indeterminate otherwise; no product name or private history in capsule. Opens native Downloads dialog. Scope tied to last verified Library account and owned snapshot; clears on account change, signout, Library verification failure and queue retirement. Hides when Home is hidden, Control Center is open, shell is inactive or queue idle. Refresh timer only while active (750 ms); existing queue notification wakes it. Pure active projection fixture and guest-idle UIA assertion added.
 - Remaining: authenticated real-download visual/resize testing, broader active-task categories, Quick Resume and session enhancements, SDK, version vault, signed updater and remaining prior batches. No backend or web deploy, no production changes, no router completion. CI pending.
+
+## V3-04c
+- V3-04b exact SHA 803b629bec20c0689ae6517655386992eaaf295a CI 49760997125: native 153295583185 and windows 153295583768 verified success.
+- Cooperative Quick Resume metadata: bounded validated version/slot, optional save timestamp and unique generation for newly acknowledged checkpoints. Existing legacy metadata remains readable. Re-read full metadata and reauthorize installed package after user choice; changed generation rejected. No arbitrary process suspension and no save deletion. Pure fixture tests legacy, invalid slot/version/generation, byte cap and round-trip.
+- Active session manager in Switcher: runtime type, measured monotonic elapsed session time, existing EXE metrics, known checkpoint capability, eligible window selection, return or close through existing confirmed close flow. Session-specific identity prevents stale dialog action against a replacement product. Library and Control Center show current session summary. Idle Switcher retains existing UIA behavior. No synthetic metrics or new authorization paths.
+- Physical signed cooperative product save/restore, window-switch, resize and crash recovery tests remain required. Full SDK, capture, media, updater, version vault, SAPE/SIRE and remaining earlier subfeatures open. No web/production deployment. CI pending.

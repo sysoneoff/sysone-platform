@@ -19,6 +19,17 @@ internal static class CatalogFixture
         for (int i = 1; i <= 100; i++)
             if (MotionCurve.Ease(i / 100.0) < MotionCurve.Ease((i - 1) / 100.0))
                 throw new Exception("Motion curve is not monotone");
+        var legacyResume = ResumeTicket.Parse("""{"Version":"1.0.0","Slot":"save-1"}"""u8.ToArray(), "1.0.0");
+        if (legacyResume?.Slot != "save-1" || legacyResume.SavedAt != null ||
+            ResumeTicket.Parse("""{"Version":"1.0.0","Slot":"../bad"}"""u8.ToArray(), "1.0.0") != null ||
+            ResumeTicket.Parse("""{"Version":"1.0.0","Slot":"save-1"}"""u8.ToArray(), "2.0.0") != null ||
+            ResumeTicket.Parse(new byte[1025], "1.0.0") != null)
+            throw new Exception("Resume metadata validation failed");
+        var ticket = ResumeTicket.Create("1.0.0", "save-1");
+        if (ResumeTicket.Parse(JsonSerializer.SerializeToUtf8Bytes(ticket), "1.0.0") != ticket ||
+            ticket == ResumeTicket.Create("1.0.0", "save-1") ||
+            ResumeTicket.Parse(JsonSerializer.SerializeToUtf8Bytes(ticket with { Generation = "invalid" }), "1.0.0") != null)
+            throw new Exception("Resume generation or serialization failed");
         var data = """
             {"items":[
               {"kind":"THEME"},

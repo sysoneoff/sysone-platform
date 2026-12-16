@@ -16,6 +16,24 @@ internal sealed class NativeRuntime(NativePackages packages, Account account) : 
     private string? canvasProduct;
     private CancellationTokenSource? sessionCancel;
     private bool saving;
+    private long sessionStarted;
+    public Guid? SessionId { get; private set; }
+    public string SessionSummary
+    {
+        get
+        {
+            if (!HasSession || SessionId == null) return "No active product session.";
+            var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(sessionStarted);
+            var kind = host != null ? "Windows EXE" : web != null ? "Web runtime" : "Native canvas";
+            var state = saving ? "Saving" : Running ? "Running" : "Exited";
+            return $"{kind} · {state} · {(long)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
+        }
+    }
+    private void MarkStarted()
+    {
+        SessionId = Guid.NewGuid();
+        sessionStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+    }
     public bool HasSession => host != null || web != null || canvas != null;
     public bool Running => host?.Running == true || web?.Running == true || canvas?.Running == true;
     public string? Product => launch?.Product ?? webProduct ?? canvasProduct;
@@ -36,7 +54,7 @@ internal sealed class NativeRuntime(NativePackages packages, Account account) : 
     public string? ExitDiagnostic { get; private set; }
 
     public async Task Start(OwnedProduct product, string accountId, CancellationToken token,
-        Func<Task<bool?>> chooseResume)
+        Func<ResumeTicket, Task<bool?>> chooseResume)
     {
         if (HasSession) throw new InvalidOperationException("A product is already running.");
         ExitDiagnostic = null;
@@ -49,6 +67,7 @@ internal sealed class NativeRuntime(NativePackages packages, Account account) : 
                 candidateCanvas.Start(preparedCanvas);
                 canvas = candidateCanvas;
                 canvasProduct = preparedCanvas.Product;
+                MarkStarted();
                 return;
             }
             catch { candidateCanvas.Dispose(); throw; }
@@ -62,6 +81,7 @@ internal sealed class NativeRuntime(NativePackages packages, Account account) : 
                 await candidateWeb.Start(preparedWeb, token);
                 web = candidateWeb;
                 webProduct = preparedWeb.Product;
+                MarkStarted();
                 return;
             }
             catch { candidateWeb.Dispose(); throw; }
@@ -79,14 +99,14 @@ internal sealed class NativeRuntime(NativePackages packages, Account account) : 
                 var checkpointVersion = prepared.Version;
                 prepared.Dispose();
                 prepared = null;
-                var resume = await chooseResume();
+                var resume = await chooseResume(checkpoint);
                 if (resume == null) throw new OperationCanceledException(token);
                 prepared = await packages.PrepareLaunch(product, accountId, "windows.exe/1", token);
                 if (resume == true)
                 {
                     if (prepared.Version != checkpointVersion || RuntimeCheckpoint.Read(prepared) != checkpoint)
                         throw new InvalidDataException("The resume checkpoint changed. Open the product again.");
-                    resumeSlot = checkpoint;
+                    resumeSlot = checkpoint.Slot;
                 }
             }
             token.ThrowIfCancellationRequested();
@@ -117,6 +137,7 @@ internal sealed class NativeRuntime(NativePackages packages, Account account) : 
             if (!candidate.Running) throw new InvalidOperationException("Product exited during startup.");
             host = candidate;
             launch = sessionLaunch;
+            MarkStarted();
         }
         catch
         {
@@ -180,6 +201,8 @@ internal sealed class NativeRuntime(NativePackages packages, Account account) : 
 
     public void Dispose()
     {
+        SessionId = null;
+        sessionStarted = 0;
         sessionCancel?.Cancel();
         sessionCancel?.Dispose();
         sessionCancel = null;
@@ -201,9 +224,7 @@ internal static class RuntimeCheckpoint
     private static string PathFor(InstalledLaunch launch) =>
         Path.Combine(NativePackages.AccountFolder(launch.Account), "Resume", launch.Product + ".json");
 
-    private sealed record Entry(string Version, string Slot);
-
-    public static string? Read(InstalledLaunch launch)
+    public static ResumeTicket? Read(InstalledLaunch launch)
     {
         try
         {
@@ -212,8 +233,7 @@ internal static class RuntimeCheckpoint
             var file = new FileInfo(path);
             if (!file.Exists || file.Length > 1024 || (file.Attributes & FileAttributes.ReparsePoint) != 0)
                 return null;
-            var entry = System.Text.Json.JsonSerializer.Deserialize<Entry>(File.ReadAllBytes(path));
-            return entry?.Version == launch.Version && PackageFormat.Id(entry.Slot) ? entry.Slot : null;
+            return ResumeTicket.Parse(File.ReadAllBytes(path), launch.Version);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
@@ -223,6 +243,7 @@ internal static class RuntimeCheckpoint
 
     public static void Write(InstalledLaunch launch, string slot)
     {
+        var ticket = ResumeTicket.Create(launch.Version, slot);
         var path = PathFor(launch);
         NativePackages.NoReparse(path);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -233,7 +254,7 @@ internal static class RuntimeCheckpoint
         try
         {
             using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                System.Text.Json.JsonSerializer.Serialize(stream, new Entry(launch.Version, slot));
+                System.Text.Json.JsonSerializer.Serialize(stream, ticket);
             File.Move(temp, path, true);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }

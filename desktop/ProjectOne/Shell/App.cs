@@ -976,13 +976,15 @@ internal sealed class Home
                 var owned = await account.Library(token);
                 var current = owned.FirstOrDefault(item => item.Product == product.Product)
                     ?? throw new InvalidOperationException("Product is no longer in this library.");
-                await nativeRuntime.Start(current, identity.Profile.Id, token, async () =>
+                await nativeRuntime.Start(current, identity.Profile.Id, token, async checkpoint =>
                 {
                     var choice = new ContentDialog
                     {
                         XamlRoot = View.XamlRoot,
                         Title = "Open " + current.Name,
-                        Content = "This product has an acknowledged checkpoint for the installed version.",
+                        Content = "Acknowledged checkpoint · installed version " + checkpoint.Version +
+                            (checkpoint.SavedAt is DateTimeOffset saved ? "\nSaved " + saved.ToLocalTime().ToString("g") : "\nSave time unavailable (older checkpoint)") +
+                            "\nQuick Resume asks the product to restore its own saved state.",
                         PrimaryButtonText = "Quick Resume",
                         SecondaryButtonText = "Open normally",
                         CloseButtonText = "Cancel"
@@ -996,7 +998,7 @@ internal sealed class Home
                 sound.Play(Cue.Confirm);
                 sound.SetForeground(false);
                 librarySurface.SetRuntime(true, current.Name);
-                librarySurface.ShowSession(nativeRuntime.Metrics, nativeRuntime.CanSwitch);
+                librarySurface.ShowSession(nativeRuntime.SessionSummary + (nativeRuntime.Metrics is string metrics ? " · " + metrics : ""), nativeRuntime.CanSwitch);
                 runtimeTimer.Start();
                 minimizeWindow();
             }
@@ -1030,7 +1032,7 @@ internal sealed class Home
             if (!nativeRuntime.CheckExited())
             {
                 if (librarySurface.Visibility == Visibility.Visible)
-                    librarySurface.ShowSession(nativeRuntime.Metrics, nativeRuntime.CanSwitch);
+                    librarySurface.ShowSession(nativeRuntime.SessionSummary + (nativeRuntime.Metrics is string metrics ? " · " + metrics : ""), nativeRuntime.CanSwitch);
                 return;
             }
             runtimeTimer.Stop();
@@ -1047,11 +1049,11 @@ internal sealed class Home
         bool switcherOpen = false;
         async Task SwitchProduct()
         {
-            if (switcherOpen || lifetime.IsCancellationRequested || libraryOpen || libraryMutationActive) return;
+            if (switcherOpen || lifetime.IsCancellationRequested || libraryOpen || libraryMutationActive || runtimeExitPending) return;
             switcherOpen = true;
             try
             {
-                if (!nativeRuntime.CanSwitch)
+                if (nativeRuntime.SessionId is not Guid sessionId || !nativeRuntime.Running)
                 {
                     var message = new ContentDialog
                     {
@@ -1063,23 +1065,49 @@ internal sealed class Home
                     await message.ShowAsync();
                     return;
                 }
-                IntPtr? selected = null;
-            var windows = nativeRuntime.ProductWindows;
-            if (windows.Count > 1)
-            {
-                var choices = new ListView { MaxHeight = 280, SelectionMode = ListViewSelectionMode.Single };
+                var windows = nativeRuntime.ProductWindows;
+                var body = new StackPanel { Spacing = 10 };
+                var displayName = items?.FirstOrDefault(p => p.ProductId == nativeRuntime.Product)?.Name ?? "Current product";
+                body.Children.Add(new TextBlock { Text = displayName, FontSize = 22, TextWrapping = TextWrapping.Wrap,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+                body.Children.Add(new TextBlock { Text = nativeRuntime.SessionSummary, TextWrapping = TextWrapping.Wrap });
+                if (nativeRuntime.Metrics is string metrics)
+                    body.Children.Add(new TextBlock { Text = metrics, TextWrapping = TextWrapping.Wrap });
+                body.Children.Add(new TextBlock { Text = nativeRuntime.CanSaveAndExit ?
+                    "Quick Resume supported. Save and exit is available through Close product." :
+                    "The product manages its own saves. Process suspension is not supported.",
+                    TextWrapping = TextWrapping.Wrap });
+                var choices = new ListView { MaxHeight = 200, SelectionMode = ListViewSelectionMode.Single };
                 for (var i = 0; i < windows.Count; i++)
                     choices.Items.Add(string.IsNullOrWhiteSpace(windows[i].Title) ? $"Product window {i + 1}" : windows[i].Title);
-                choices.SelectedIndex = 0;
+                if (windows.Count > 0)
+                {
+                    choices.SelectedIndex = 0;
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(choices, "Product windows");
+                    body.Children.Add(choices);
+                }
                 var picker = new ContentDialog
                 {
-                    XamlRoot = View.XamlRoot, Title = "Switch product window", Content = choices,
-                    PrimaryButtonText = "Switch", CloseButtonText = "Cancel"
+                    XamlRoot = View.XamlRoot, Title = "Active session", Content = body,
+                    PrimaryButtonText = "Return to product", IsPrimaryButtonEnabled = nativeRuntime.CanSwitch,
+                    SecondaryButtonText = "Close product", CloseButtonText = "Close switcher"
                 };
-                if (await picker.ShowAsync() != ContentDialogResult.Primary || choices.SelectedIndex < 0) return;
-                selected = windows[choices.SelectedIndex].Handle;
-            }
-                if (lifetime.IsCancellationRequested) return;
+                var result = await picker.ShowAsync();
+                if (lifetime.IsCancellationRequested || runtimeExitPending || libraryMutationActive ||
+                    nativeRuntime.SessionId != sessionId || !nativeRuntime.Running) return;
+                if (result == ContentDialogResult.Secondary)
+                {
+                    var product = nativeRuntime.Product;
+                    if (await ConfirmProductExit())
+                    {
+                        restoreWindow();
+                        librarySurface.RestoreProductFocus(product);
+                    }
+                    return;
+                }
+                if (result != ContentDialogResult.Primary) return;
+                IntPtr? selected = choices.SelectedIndex >= 0 && choices.SelectedIndex < windows.Count
+                    ? windows[choices.SelectedIndex].Handle : null;
                 if (!nativeRuntime.SwitchToProduct(selected))
                 {
                     librarySurface.ReportSwitchUnavailable();
@@ -1762,7 +1790,7 @@ internal sealed class Home
             centerText.Text = (unavailable ? "Catalog offline" : items == null ? "Catalog loading" : "Catalog available") + " · Motion " + preferences.Motion +
                 (bootDuration is TimeSpan bootElapsed ? $" · Boot {bootElapsed.TotalMilliseconds:N0} ms" : "") +
                 $" · Shell private memory {process.PrivateMemorySize64 / 1048576:N0} MiB" + transition.CadenceSummary;
-            sessionCard.Text = nativeRuntime.Running ? "Product running" : HasRunningProduct ? "Session starting or closing" : "No active session";
+            sessionCard.Text = nativeRuntime.Running ? nativeRuntime.SessionSummary : HasRunningProduct ? "Session starting or closing" : "No active session";
             var jobs = downloadQueue?.Snapshot();
             queueCard.Text = jobs == null ? "Open Library to connect your queue" :
                 $"{jobs.Count(j => j.state == "running")} active · {jobs.Count(j => j.state == "queued" || j.state == "scheduled")} waiting · {jobs.Count(j => j.state == "paused")} paused";
