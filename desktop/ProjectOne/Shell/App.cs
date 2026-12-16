@@ -112,6 +112,10 @@ internal sealed class Home
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource? libraryLoad;
     private NativeDownloadQueue? downloadQueue;
+    private readonly ActiveTaskCapsule activeTask = new();
+    private readonly DispatcherTimer taskCapsuleTimer = new() { Interval = TimeSpan.FromMilliseconds(750) };
+    private string? taskCapsuleAccount;
+    private OwnedProduct[] taskCapsuleOwned = Array.Empty<OwnedProduct>();
     private Task downloadQueueDrain = Task.CompletedTask;
     private readonly SemaphoreSlim downloadQueueOpening = new(1);
     private readonly HashSet<string> seenCompleted = new(StringComparer.Ordinal);
@@ -178,6 +182,7 @@ internal sealed class Home
             if (lifetime.IsCancellationRequested) return;
             bootDuration = Stopwatch.GetElapsedTime(shellStarted);
             sound.StartMusic();
+            RefreshTaskCapsule();
         };
         transition.QualityChanged += UpdateMaterials;
         var navigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -220,6 +225,7 @@ internal sealed class Home
             if (HasRunningProduct || libraryMutationActive) return false;
             libraryMutationActive = true;
             accountEpoch++;
+            ClearTaskCapsule();
             SetSpacesIdentity(null);
             try
             {
@@ -359,6 +365,8 @@ internal sealed class Home
         wallpaper.Margin = wallpaperShade.Margin = new Thickness(-40, -20, -40, -16);
         home.Children.Add(wallpaper);
         home.Children.Add(wallpaperShade);
+        home.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => RefreshTaskCapsule());
+        controlOverlay.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => RefreshTaskCapsule());
         View.Children.Add(home);
         View.Children.Add(storeSurface);
         View.Children.Add(settingsSurface);
@@ -529,6 +537,7 @@ internal sealed class Home
                     {
                         if (lifetime.IsCancellationRequested || !ReferenceEquals(downloadQueue, next)) return;
                         var snapshot = next.Snapshot();
+                        if (!taskCapsuleTimer.IsEnabled) RefreshTaskCapsule();
                         if (librarySurface.Visibility == Visibility.Visible) librarySurface.ApplyQueue(snapshot);
                         foreach (var job in snapshot.Where(j => j.state != "completed")) seenCompleted.Remove(job.product);
                         var completed = false;
@@ -555,6 +564,9 @@ internal sealed class Home
                 if (storageTask.IsCompletedSuccessfully) storage = storageTask.Result;
                 var owned = await ownedTask;
                 if (token.IsCancellationRequested || librarySurface.Visibility != Visibility.Visible) return;
+                taskCapsuleAccount = identity.Profile.Id;
+                taskCapsuleOwned = owned;
+                RefreshTaskCapsule();
                 librarySurface.Show(identity.Profile.Id, identity.Profile.Name, owned,
                     installed, nativePackages.TrustAvailable, storage, preferences);
                 if (downloadQueue != null) librarySurface.ApplyQueue(downloadQueue.Snapshot());
@@ -577,11 +589,15 @@ internal sealed class Home
                 System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or System.Runtime.Serialization.SerializationException)
             {
                 if (!token.IsCancellationRequested && librarySurface.Visibility == Visibility.Visible)
+                {
+                    ClearTaskCapsule();
                     librarySurface.Failure();
+                }
             }
         }
         void RetireDownloadQueue()
         {
+            ClearTaskCapsule();
             if (downloadQueue is not { } previous) return;
             downloadQueue = null;
             downloadQueueDrain = previous.Stop();
@@ -1674,6 +1690,9 @@ internal sealed class Home
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
         status.HorizontalAlignment = HorizontalAlignment.Center;
         bottom.Children.Add(status);
+        activeTask.Click += (_, _) => NavigateHomeAction(() => _ = OpenDownloads());
+        bottom.Children.Insert(0, activeTask);
+        taskCapsuleTimer.Tick += (_, _) => RefreshTaskCapsule();
         // A bottom-aligned native control surface; no fabricated activity or notification data.
         var centerText = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.85 };
         var centerBody = new StackPanel { Spacing = 12, TabFocusNavigation = Microsoft.UI.Xaml.Input.KeyboardNavigationMode.Cycle,
@@ -1883,6 +1902,7 @@ internal sealed class Home
     {
         if (!SpaceLayout.ValidId(id)) id = null;
         if (spacesAccount == id) return;
+        ClearTaskCapsule();
         spacesAccount = id;
         homeSpaces = id != null && preferences.HomeSpaces != null &&
             preferences.HomeSpaces.TryGetValue(id, out var saved) && SpaceLayout.Valid(saved)
@@ -1936,6 +1956,31 @@ internal sealed class Home
             HttpRequestException or JsonException or OperationCanceledException)
         { if (!token.IsCancellationRequested) { sound.Play(Cue.Error); status.Text = "Space could not be saved or verified."; } }
         finally { spacesOpen = false; }
+    }
+
+    private void ClearTaskCapsule()
+    {
+        taskCapsuleAccount = null;
+        taskCapsuleOwned = Array.Empty<OwnedProduct>();
+        taskCapsuleTimer.Stop();
+        activeTask.Show(null);
+    }
+
+    private void RefreshTaskCapsule()
+    {
+        if (lifetime.IsCancellationRequested || !shellForeground || !boot.IsFinished ||
+            home.Visibility != Visibility.Visible || controlOverlay.Visibility == Visibility.Visible ||
+            taskCapsuleAccount == null || taskCapsuleAccount != spacesAccount ||
+            downloadQueue is not { } queue || queue.AccountId != taskCapsuleAccount)
+        {
+            taskCapsuleTimer.Stop();
+            activeTask.Show(null);
+            return;
+        }
+        var row = DownloadOverview.Active(queue.Snapshot(), taskCapsuleOwned);
+        activeTask.Show(row);
+        if (row == null) taskCapsuleTimer.Stop();
+        else if (!taskCapsuleTimer.IsEnabled) taskCapsuleTimer.Start();
     }
 
     private void SizeRail()
@@ -2081,6 +2126,7 @@ internal sealed class Home
     public void Close()
     {
         lifetime.Cancel();
+        ClearTaskCapsule();
         runtimeStartCancel?.Cancel();
         runtimeTimer.Stop();
         nativeRuntime.Dispose();
@@ -2199,6 +2245,7 @@ internal sealed class Home
     public void SetForeground(bool foreground)
     {
         shellForeground = foreground;
+        RefreshTaskCapsule();
         sound.SetForeground(foreground && !nativeRuntime.Running);
         if (foreground)
         {

@@ -68,6 +68,7 @@ function Assert-SysOneControlGone {
 }
 try {
     [void](Wait-SysOneControl 'Home carousel' 40)
+    Assert-SysOneControlGone 'Active download'
     Invoke-SysOneButton 'Switcher'
     [void](Wait-SysOneControl 'No active product session.')
     # Do not match the native title-bar Close button by its shared name.

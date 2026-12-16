@@ -140,6 +140,10 @@ internal static class NativeQueueFixture
                 try { await reorder.Reorder(first.Product, 1); throw new Exception("Running job moved"); }
                 catch (InvalidOperationException) { }
                 var overview = DownloadOverview.Build(reorder.Snapshot(), new[] { first, secondWait });
+                Check(DownloadOverview.Active(reorder.Snapshot(), new[] { first })?.Percent == 50 &&
+                    DownloadOverview.Active(reorder.Snapshot(), new[] { secondWait }) == null &&
+                    DownloadOverview.Active(Array.Empty<NativeDownloadJob>(), new[] { first }) == null,
+                    "Active capsule must show only running owned work");
                 Check(overview.Length == 2 && overview.Single(r => r.Id == first.Product).Percent == 50 &&
                     overview.Single(r => r.Id == secondWait.Product).Percent == null, "Overview ownership/progress failed");
                 Check(DownloadOverview.Build(new[] { new NativeDownloadJob { product = first.Product, state = "running", phase = "download" } },

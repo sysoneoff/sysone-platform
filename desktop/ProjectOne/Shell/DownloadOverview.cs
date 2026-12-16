@@ -42,5 +42,9 @@ internal static class DownloadOverview
             return new DownloadRow(j.product, names[j.product], j.state, detail, percent);
         }).ToArray();
     }
+    // Show only a currently running, owned job; never display idle or stale history.
+    public static DownloadRow? Active(NativeDownloadJob[] snapshot, OwnedProduct[] owned) =>
+        Build(snapshot, owned).FirstOrDefault(row => row.State == "running");
+
     private static string Size(long bytes) => bytes < 1048576 ? $"{bytes / 1024.0:F1} KiB" : $"{bytes / 1048576.0:F1} MiB";
 }
