@@ -79,3 +79,8 @@ The grouped batch list is sequencing, not a substitute for the 160 feature dossi
 - V3-04e exact SHA 857e8735b957f42ff72014c252998471717c5e0d CI 49764633297: windows 153307847154 and native 153307847753 passed (Owner terminal log and GitHub jobs).
 - Confirmed cooperative Quick Resume slot is omitted from subsequent polls, preventing repeated restore dispatch. Save-and-exit cannot start during an unconfirmed requested restore. Same-slot acknowledgement remains idempotent; wrong-slot and stale save acknowledgements remain rejected. Protocol v1, existing signed authorization, checkpoint storage and deadlines unchanged.
 - Expanded runtime fixture for pending, confirmed, duplicate and fresh-launch paths; updated Python and Godot integration guides. Source candidate; Windows CI and real signed-game acceptance pending. Remaining V3-04f SDK/runtime scope and previous open items retained. No Codex, deployment, router update or Product-Publisher.cmd modification.
+
+## V3-04f.2 — live cooperative save eligibility
+- V3-04f.1 exact SHA eaae3db8a8f075b3b86566b53a663cabb899eb03 CI 49765766392: native 153311665825 and windows 153311666328 passed (Owner terminal log).
+- Save-and-exit requires an authorized poll within the last eight seconds, no pending save and confirmed requested restore. Eligibility is evaluated under the existing session lock with a monotonic clock; existing 15-second save deadline and request-ID checks remain. Host also rejects save eligibility during normal close. No background timer, protocol bump or save deletion.
+- Deterministic fixture exercises expiry, recovery, pending save and completion; guides updated. CI and real product acceptance pending. Remaining V3-04f and earlier scope open. No Codex, deploy, router or publisher changes.

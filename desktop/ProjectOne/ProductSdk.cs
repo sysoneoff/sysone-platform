@@ -75,10 +75,21 @@ namespace SysOne.ProjectOne
         internal const string Capability = "save-exit/1";
         readonly object gate = new object();
         readonly string resumeSlot;
+        readonly Func<long> monotonicMilliseconds;
+        internal const long PollFreshnessMs = 8000;
+        long lastPoll;
         bool registered, restored;
         string pending, savedSlot;
         Stopwatch deadline;
-        internal CooperativeSession(string resumeSlot) { this.resumeSlot = resumeSlot; }
+        internal CooperativeSession(string resumeSlot, Func<long> monotonicMilliseconds = null)
+        {
+            this.resumeSlot = resumeSlot;
+            var clock = Stopwatch.StartNew();
+            this.monotonicMilliseconds = monotonicMilliseconds ?? (() => clock.ElapsedMilliseconds);
+        }
+        bool CanBeginSave => registered && pending == null && (resumeSlot == null || restored) &&
+            monotonicMilliseconds() - lastPoll < PollFreshnessMs;
+        internal bool CanSave { get { lock (gate) return CanBeginSave; } }
         internal bool Registered { get { lock (gate) return registered; } }
         internal bool Restored { get { lock (gate) return restored; } }
 
@@ -87,6 +98,7 @@ namespace SysOne.ProjectOne
             lock (gate)
             {
                 registered = true;
+                lastPoll = monotonicMilliseconds();
                 return new SdkSessionState
                 {
                     resumeSlot = restored ? null : resumeSlot,
@@ -99,7 +111,7 @@ namespace SysOne.ProjectOne
         {
             lock (gate)
             {
-                if (!registered || pending != null || (resumeSlot != null && !restored)) return false;
+                if (!CanBeginSave) return false;
                 pending = Guid.NewGuid().ToString("N");
                 deadline = Stopwatch.StartNew();
                 return true;

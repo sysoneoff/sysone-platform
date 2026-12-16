@@ -150,7 +150,7 @@ namespace SysOne.ProjectOne
             }
             throw new InvalidOperationException("Mahsulot oynasi yoki SDK tayyorlik signali topilmadi. EXE va Runtime mosligini tekshiring.");
         }
-        internal bool CanSaveAndExit => Running && session?.Registered == true;
+        internal bool CanSaveAndExit => Running && !closing && session?.CanSave == true;
         internal async Task<string> SaveAndExit(System.Threading.CancellationToken token)
         {
             if (!CanSaveAndExit || !session.BeginSave()) return null;
