@@ -5,8 +5,8 @@ Authoritative design: SYSONE Master Concept v3.0 / SYSONE-v3/DECISIONS.md and FE
 |---|---|---|
 |V3-01|A03–A06, A10, B01–B04, C01/C05 — native shell, unified Home, Help, Store category, bottom controls|CI PASS 49642665207 (259bcd2); Owner acceptance pending|
 |V3-02|A01/A02/A07–A09, B05–B06, C — Boot, profiles, artwork transitions, Smart Hub, product hub, Control Center cards|IN PROGRESS: V3-02a/b/c CI PASS; remaining subfeatures open|
-|V3-03|B07–B10, D/K — Library collections, complete Store, Settings, input, accessibility, sound and motion|IN PROGRESS: V3-03a/b CI PASS; V3-03c source candidate|
-|V3-04|E/F/G — runtime, SDK, capture, media, storage, downloads, updates and SIRE|OPEN|
+|V3-03|B07–B10, D/K — Library collections, complete Store, Settings, input, accessibility, sound and motion|IN PROGRESS: V3-03a/b/c CI PASS; hardware and remaining subfeatures open|
+|V3-04|E/F/G — runtime, SDK, capture, media, storage, downloads, updates and SIRE|IN PROGRESS: V3-04a source candidate|
 |V3-05|H/I/J — AEGIS, social, multiplayer, saves, family, companion|OPEN / provider gates|
 |V3-06|L/M/N/O — all 25 Owner modules, commerce locked, shared API, infrastructure|OPEN|
 |V3-07|P + QA_MATRIX/DEPLOYMENT_RUNBOOK — signed release, staging, recovery, device QA, production|BLOCKED pending gates|
@@ -47,3 +47,8 @@ The grouped batch list is sequencing, not a substitute for the 160 feature dossi
 - Native directional navigation for dock and Control Center, Home A/select and D-pad down routes, dock up returns to selected Home tile, B/back and Menu handling for routed Windows gamepad input. No global polling or synthetic game input; Menu gated to foreground Home. Control Center blocks underlying Home pointer input and restores it on close. Settings documents supported input routes. Native Windows input mapping reference: https://learn.microsoft.com/en-us/windows/apps/develop/input/gamepad-and-remote-interactions
 - Fluid Motion compositor easing uses cubic control points (1/3,0), (2/3,1), with the same smoothstep CPU progress estimate for interruption/reversal. Reset source/Home opacity at completion and stop residual rise/switch animation in Off mode. Different-page transitions settle before starting next. Pure curve fixture and editable Store Backspace UIA check added. This is a bounded improvement, not proof of exact compositor synchronization or all resize/reverse cases.
 - Real controller hardware, custom remapping, focus containment, assistive technology and SAPE performance profiling remain open. CI and Owner acceptance pending. No deployment or modification of local publisher script.
+
+## V3-04a
+- V3-03c exact SHA 1c3b448a67679849032a71b2359a3f7f31f5df4b run 49747755910 verified native 153251410286 and windows 153251409985 success. Physical input, assistive technology, visual and performance acceptance remain pending.
+- G01: dedicated native Downloads dialog from dock and Control Center. Verified account + owned-product projection, selected job details, actual byte counts and determinate progress only where total known, indeterminate for other active phases. Pause/resume/cancel and queued-only reorder via current queue with account/ownership revalidation, running-session and library-mutation guards. Existing signed installation worker, lease and atomic save preserved. Dialog refresh timer runs only while connected dialog is open. No fabricated speed or ETA. Guest/unconnected route to Library. Test fixture covers queued-only reorder, persisted sequence, ownership filtering and unknown total; UIA covers empty dialog. No production deploy.
+- Remaining: C04 persistent-in-Home active capsule (not this dialog), queue control acceptance with authenticated staging and hardware, version vault and rollback, complete runtime SDK, capture and Quick Resume improvements. Other open V3-02/03 subfeatures retained. CI pending.

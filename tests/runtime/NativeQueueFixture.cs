@@ -116,6 +116,36 @@ internal static class NativeQueueFixture
                 "Truncated disk descriptor produced a media classification");
 
             await queue.Stop();
+            var reorderFile = Path.Combine(folder, "reorder", "downloads.json");
+            var reorderStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var firstWait = new OwnedProduct("waiting-one", "Waiting one", "web/1");
+            var secondWait = new OwnedProduct("waiting-two", "Waiting two", "web/1");
+            using (var reorder = new NativeDownloadQueue("fixture", reorderFile, async (_, progress, token) =>
+            {
+                progress.Report(new PackageProgress(64, 128, "download", "1.0.0", 0));
+                reorderStarted.TrySetResult();
+                await Task.Delay(Timeout.Infinite, token);
+            }))
+            {
+                await reorder.Enqueue(first);
+                await reorderStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                await reorder.Enqueue(firstWait);
+                await reorder.Enqueue(secondWait);
+                await reorder.Reorder(secondWait.Product, -1);
+                Check(reorder.Snapshot().Where(j => j.state == "queued").Select(j => j.product)
+                    .SequenceEqual(new[] { secondWait.Product, firstWait.Product }), "Queued reorder failed");
+                Check(JsonSerializer.Deserialize<NativeDownloadJob[]>(File.ReadAllText(reorderFile))!
+                    .Where(j => j.state == "queued").Select(j => j.product).SequenceEqual(new[] { secondWait.Product, firstWait.Product }),
+                    "Queued reorder not persisted");
+                try { await reorder.Reorder(first.Product, 1); throw new Exception("Running job moved"); }
+                catch (InvalidOperationException) { }
+                var overview = DownloadOverview.Build(reorder.Snapshot(), new[] { first, secondWait });
+                Check(overview.Length == 2 && overview.Single(r => r.Id == first.Product).Percent == 50 &&
+                    overview.Single(r => r.Id == secondWait.Product).Percent == null, "Overview ownership/progress failed");
+                Check(DownloadOverview.Build(new[] { new NativeDownloadJob { product = first.Product, state = "running", phase = "download" } },
+                    new[] { first }).Single().Percent == null, "Unknown total guessed a percentage");
+                await reorder.Stop().WaitAsync(TimeSpan.FromSeconds(10));
+            }
             var due = DateTimeOffset.UtcNow.AddHours(1);
             using (var scheduling = new NativeDownloadQueue("fixture", file, (_, _, _) =>
                 throw new InvalidOperationException("A future update started early")))

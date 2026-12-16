@@ -1608,7 +1608,57 @@ internal sealed class Home
         var achievements = IconButton(new Button(), "\uECA7", "Achievements");
         achievements.Click += async (_, _) => await OpenAchievements();
         var downloads = IconButton(new Button(), "\uE896", "Downloads");
-        downloads.Click += (_, _) => NavigateHomeAction(OpenLibrarySurface);
+        bool downloadsOpen = false;
+        async Task OpenDownloads()
+        {
+            if (downloadsOpen || libraryOpen || libraryMutationActive || lifetime.IsCancellationRequested) return;
+            downloadsOpen = true;
+            try
+            {
+                var queue = downloadQueue;
+                var epoch = accountEpoch;
+                OwnedProduct[] owned = Array.Empty<OwnedProduct>();
+                string? verified = null;
+                if (queue != null)
+                {
+                    try
+                    {
+                        var identity = await account.Me(lifetime.Token);
+                        if (identity.Profile?.Id == queue.AccountId)
+                        {
+                            owned = await account.Library(lifetime.Token);
+                            verified = identity.Profile.Id;
+                        }
+                    }
+                    catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException) { }
+                }
+                bool Current() => !lifetime.IsCancellationRequested && epoch == accountEpoch &&
+                    verified != null && queue != null && ReferenceEquals(queue, downloadQueue) && queue.AccountId == verified;
+                DownloadRow[]? Read() => Current() ? DownloadOverview.Build(queue!.Snapshot(), owned) : null;
+                async Task Act(string product, string command, CancellationToken token)
+                {
+                    if (!Current() || libraryMutationActive || HasRunningProduct) throw new InvalidOperationException("Queue unavailable.");
+                    libraryMutationActive = true;
+                    try
+                    {
+                        var identity = await account.Me(token);
+                        if (identity.Profile?.Id != verified) throw new InvalidOperationException("Account changed.");
+                        owned = await account.Library(token);
+                        token.ThrowIfCancellationRequested();
+                        if (!Current() || HasRunningProduct || !owned.Any(p => p.Product == product))
+                            throw new InvalidOperationException("Product unavailable.");
+                        if (command is "earlier" or "later") await queue!.Reorder(product, command == "earlier" ? -1 : 1);
+                        else await queue!.SetState(product, command);
+                    }
+                    finally { libraryMutationActive = false; }
+                }
+                if (!lifetime.IsCancellationRequested &&
+                    await DownloadsDialog.Show(View.XamlRoot, Read, Act, Current(), lifetime.Token))
+                    OpenLibrarySurface();
+            }
+            finally { downloadsOpen = false; }
+        }
+        downloads.Click += (_, _) => NavigateHomeAction(() => _ = OpenDownloads());
         var audio = IconButton(new Button(), "\uE767", "Audio settings");
         audio.Click += (_, _) => NavigateHomeAction(OpenAudioSettings);
         foreach (var button in new[] { goHome, switcher, achievements, downloads, audio,
@@ -1652,7 +1702,7 @@ internal sealed class Home
             return value;
         }
         var sessionCard = ContextCard("Current session", 0, 0, () => _ = SwitchProduct());
-        var queueCard = ContextCard("Download queue", 0, 1, OpenLibrarySurface);
+        var queueCard = ContextCard("Download queue", 0, 1, () => _ = OpenDownloads());
         var audioCard = ContextCard("Sound preferences", 1, 0, OpenAudioSettings);
         var catalogCard = ContextCard("Catalog state", 1, 1, OpenSmartHub);
         centerBody.Children.Add(cardGrid);

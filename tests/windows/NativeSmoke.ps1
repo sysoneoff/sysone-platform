@@ -91,6 +91,12 @@ try {
     [void](Wait-SysOneControl 'Refresh')
     [void](Wait-SysOneControl 'Profile')
     [void](Wait-SysOneControl 'Control Center')
+    Invoke-SysOneButton 'Downloads'
+    [void](Wait-SysOneControl 'Download jobs')
+    [void](Wait-SysOneControl 'Open Library to connect your account and download queue.')
+    Invoke-SysOneButton 'Close downloads'
+    Start-Sleep -Milliseconds 450
+    Assert-SysOneControlGone 'Close downloads'
     Open-SysOneTile 'Store'
     [void](Wait-SysOneControl 'Store products')
     [void](Wait-SysOneControl 'Store access')

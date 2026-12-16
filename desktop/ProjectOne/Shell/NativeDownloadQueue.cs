@@ -194,6 +194,29 @@ internal sealed class NativeDownloadQueue : IDisposable
         Notify();
     });
 
+    // Move between queued positions only. The running worker and its lease never move.
+    public Task Reorder(string product, int direction) => Task.Run(() =>
+    {
+        if (direction is not (-1 or 1)) throw new ArgumentOutOfRangeException(nameof(direction));
+        lock (gate)
+        {
+            if (disposed) throw new InvalidOperationException("Download queue retired.");
+            var positions = jobs.Select((job, index) => (job, index))
+                .Where(entry => entry.job.state == "queued").ToArray();
+            var current = Array.FindIndex(positions, entry => entry.job.product == product);
+            if (current < 0) throw new InvalidOperationException("Only queued downloads can move.");
+            var target = current + direction;
+            if (target < 0 || target >= positions.Length) return;
+            var updated = new List<NativeDownloadJob>(jobs);
+            var first = positions[current].index;
+            var second = positions[target].index;
+            (updated[first], updated[second]) = (updated[second], updated[first]);
+            Save(updated);
+            jobs = updated;
+        }
+        Notify();
+    });
+
     private static NativeDownloadJob Ready(NativeDownloadJob previous)
     {
         var job = previous.Copy();
