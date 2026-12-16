@@ -1028,7 +1028,7 @@ internal sealed class Home
                         XamlRoot = View.XamlRoot, Title = "Switcher",
                         Content = new TextBlock { Text = HasRunningProduct ? "No switchable product window is available." :
                             "No active product session.", TextWrapping = TextWrapping.Wrap },
-                        CloseButtonText = "Close"
+                        CloseButtonText = "Close switcher"
                     };
                     await message.ShowAsync();
                     return;

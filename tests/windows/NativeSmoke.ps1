@@ -70,7 +70,10 @@ try {
     [void](Wait-SysOneControl 'Home carousel' 40)
     Invoke-SysOneButton 'Switcher'
     [void](Wait-SysOneControl 'No active product session.')
-    Invoke-SysOneButton 'Close'
+    # Do not match the native title-bar Close button by its shared name.
+    Invoke-SysOneButton 'Close switcher'
+    Start-Sleep -Milliseconds 450
+    Assert-SysOneControlGone 'Close switcher'
     Invoke-SysOneButton 'Control Center'
     [void](Wait-SysOneControl 'Current session')
     [void](Wait-SysOneControl 'Download queue')
