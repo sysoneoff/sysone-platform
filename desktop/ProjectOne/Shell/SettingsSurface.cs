@@ -22,6 +22,14 @@ internal sealed class SettingsSurface : Grid
     private readonly Slider notification = Level("Notifications");
     private readonly Slider music = Level("Ambient music");
     private readonly CheckBox mute = new() { Content = "Mute SysOne sounds" };
+    private readonly CheckBox hideWallpaper = new() { Content = "Hide Home artwork" };
+    private readonly CheckBox compact = new() { Content = "Compact Home tiles" };
+    private readonly CheckBox largeText = new() { Content = "Larger Home text" };
+    private readonly CheckBox disableBackspace = new() { Content = "Disable Backspace navigation" };
+    private readonly ScrollViewer sectionScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    private readonly StackPanel[] sections = new StackPanel[5];
+    private readonly Button[] sectionButtons = new Button[5];
+    private int selectedSection;
     public Grid Body { get; } = new() { Padding = new Thickness(32), RowSpacing = 16 };
     public Button BackButton { get; } = new() { Content = "← Back" };
     public Button SaveButton { get; } = new() { Content = "Save settings" };
@@ -42,44 +50,87 @@ internal sealed class SettingsSurface : Grid
         navigation.Children.Add(new TextBlock { Text = "Settings", FontSize = 30,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         navigation.Children.Add(SaveButton);
-        var form = new StackPanel { Spacing = 16, MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Left };
-        form.Children.Add(new TextBlock { Text = "Motion & sound", FontSize = 24 });
-        form.Children.Add(new TextBlock { Text = "Windows reduced motion takes priority. Audio is local to this device.",
-            TextWrapping = TextWrapping.Wrap, Opacity = 0.78 });
-        form.Children.Add(motion);
-        form.Children.Add(remember);
-        form.Children.Add(pauseDownloads);
-        form.Children.Add(master);
-        form.Children.Add(ui);
-        form.Children.Add(notification);
-        form.Children.Add(music);
-        form.Children.Add(mute);
-        form.Children.Add(new TextBlock { Text = "Downloads & updates", FontSize = 24 });
-        form.Children.Add(downloadLimit);
-        form.Children.Add(chunkCache);
-        form.Children.Add(new TextBlock { Text = "Installed launcher " +
-            typeof(SettingsSurface).Assembly.GetName().Version?.ToString(3) + " · Stable update channel" });
-        form.Children.Add(UpdateButton);
-        form.Children.Add(CancelUpdateButton);
-        form.Children.Add(UpdateStatus);
+        var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var names = new[] { "Display", "Audio", "Storage", "Input", "System" };
+        for (int i = 0; i < names.Length; i++)
+        {
+            var index = i;
+            var button = new Button { Content = names[i], MinHeight = 40, Padding = new Thickness(14, 8, 14, 8),
+                CornerRadius = new CornerRadius(8) };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "Settings " + names[i]);
+            button.Click += (_, _) => SelectSection(index);
+            sectionButtons[i] = button;
+            tabs.Children.Add(button);
+            sections[i] = new StackPanel { Spacing = 14, MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Stretch };
+        }
+        var top = new StackPanel { Spacing = 10 };
+        top.Children.Add(navigation);
+        top.Children.Add(new ScrollViewer { Content = tabs, HorizontalScrollMode = ScrollMode.Enabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollMode = ScrollMode.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        void Heading(int index, string title, string detail)
+        {
+            sections[index].Children.Add(new TextBlock { Text = title, FontSize = 24,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            sections[index].Children.Add(new TextBlock { Text = detail, TextWrapping = TextWrapping.Wrap, Opacity = 0.85 });
+        }
+        Heading(0, "Display & accessibility", "Windows reduced motion and high contrast take priority. Home display preferences apply after Save.");
+        foreach (var element in new FrameworkElement[] { motion, hideWallpaper, compact, largeText })
+            sections[0].Children.Add(element);
+        Heading(1, "Sound", "Audio is local to this device. Change the SysOne mix without changing Windows volume.");
+        foreach (var element in new FrameworkElement[] { master, ui, notification, music, mute })
+            sections[1].Children.Add(element);
+        Heading(2, "Storage & downloads", "Manage package resources and public catalog caching. Installed files and saves are not cleared by these settings.");
+        foreach (var element in new FrameworkElement[] { remember, pauseDownloads, downloadLimit, chunkCache })
+            sections[2].Children.Add(element);
+        Heading(3, "Keyboard & navigation", "These shortcuts apply to the native shell, not to running games.");
+        sections[3].Children.Add(new TextBlock { Text = "Left / Right   Browse Home tiles\nEnter   Open selected tile\nEsc or Alt+Left   Back\nF11   Fullscreen / windowed\nCtrl+K   Command Center",
+            TextWrapping = TextWrapping.Wrap });
+        sections[3].Children.Add(disableBackspace);
+        sections[3].Children.Add(new TextBlock { Text = "Backspace always edits text inside search and password fields. Escape remains available when Backspace navigation is disabled.",
+            Opacity = 0.85, TextWrapping = TextWrapping.Wrap });
+        Heading(4, "System & updates", "Only verified stable updates may be installed. Unsigned staging builds do not offer production updates.");
+        sections[4].Children.Add(new TextBlock { Text = "Installed launcher " +
+            typeof(SettingsSurface).Assembly.GetName().Version?.ToString(3) + " · Stable update channel", TextWrapping = TextWrapping.Wrap });
+        sections[4].Children.Add(UpdateButton);
+        sections[4].Children.Add(CancelUpdateButton);
+        sections[4].Children.Add(UpdateStatus);
         UpdateStatus.Text = NativeUpdate.Available ? "Check for a signed stable release."
             : "Signed updates are unavailable in this build.";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(UpdateStatus,
             Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
-        var scroll = new ScrollViewer { Content = form, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        Grid.SetRow(scroll, 1);
+        Grid.SetRow(sectionScroll, 1);
         Grid.SetRow(Status, 2);
         Body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         Body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Body.Children.Add(navigation);
-        Body.Children.Add(scroll);
+        Body.Children.Add(top);
+        Body.Children.Add(sectionScroll);
+        SelectSection(0);
         Body.Children.Add(Status);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(BackButton, "Settings Back");
     }
 
+    public void SelectSection(int index)
+    {
+        if (index < 0 || index >= sections.Length) return;
+        selectedSection = index;
+        sectionScroll.Content = sections[index];
+        sectionScroll.ChangeView(null, 0, null, true);
+        for (var i = 0; i < sectionButtons.Length; i++)
+        {
+            sectionButtons[i].FontWeight = i == selectedSection ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(sectionButtons[i], i == selectedSection ? "Current section" : "Open section");
+        }
+    }
+
     public void Load(Preferences preferences)
     {
+        SelectSection(0);
+        hideWallpaper.IsChecked = preferences.HideHomeWallpaper;
+        compact.IsChecked = preferences.CompactHomeTiles;
+        largeText.IsChecked = preferences.LargeHomeText;
+        disableBackspace.IsChecked = preferences.DisableBackspaceNavigation;
         downloadLimit.SelectedIndex = Math.Max(0, Array.IndexOf(DownloadLimits, preferences.DownloadLimitMiB));
         chunkCache.SelectedIndex = Math.Max(0, Array.IndexOf(ChunkCacheLimits, preferences.RetainedChunkCacheMiB));
         motion.SelectedIndex = Array.IndexOf(Modes, preferences.Motion);
@@ -98,5 +149,7 @@ internal sealed class SettingsSurface : Grid
         remember.IsChecked == true,
         new SoundPreferences(master.Value / 100, ui.Value / 100, mute.IsChecked == true,
             notification.Value / 100, music.Value / 100), pauseDownloads.IsChecked == true, current.ProductProfiles,
-        DownloadLimits[Math.Max(0, downloadLimit.SelectedIndex)], ChunkCacheLimits[Math.Max(0, chunkCache.SelectedIndex)], current.HomeSpaces);
+        DownloadLimits[Math.Max(0, downloadLimit.SelectedIndex)], ChunkCacheLimits[Math.Max(0, chunkCache.SelectedIndex)], current.HomeSpaces,
+        hideWallpaper.IsChecked == true, compact.IsChecked == true, largeText.IsChecked == true,
+        disableBackspace.IsChecked == true);
 }

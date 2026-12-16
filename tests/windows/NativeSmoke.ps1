@@ -148,10 +148,21 @@ try {
     [void](Wait-SysOneControl 'Search this section')
     Invoke-SysOneButton 'Back'
     Invoke-SysOneButton 'Settings'
+    $wallpaper = Wait-SysOneControl 'Hide Home artwork'
+    $wallpaperToggle = $wallpaper.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+    $wallpaperBefore = $wallpaperToggle.Current.ToggleState
+    $wallpaperToggle.Toggle()
+    [void](Wait-SysOneControl 'Compact Home tiles')
+    [void](Wait-SysOneControl 'Larger Home text')
+    Invoke-SysOneButton 'Settings Input'
+    [void](Wait-SysOneControl 'Disable Backspace navigation')
+    Invoke-SysOneButton 'Settings Storage'
     [void](Wait-SysOneControl 'Keep a public catalog copy for seven days')
+    Invoke-SysOneButton 'Settings System'
     $update = Wait-SysOneControl 'Check signed updates' -AllowDisabled
     if ($update.Current.IsEnabled) { throw 'Signed update check is enabled in the staging preview' }
     [void](Wait-SysOneControl 'Signed updates are unavailable in this build.')
+    Invoke-SysOneButton 'Settings Audio'
     $mute = Wait-SysOneControl 'Mute SysOne sounds'
     $toggle = $mute.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
     $before = $toggle.Current.ToggleState
@@ -159,6 +170,11 @@ try {
     Invoke-SysOneButton 'Save settings'
     Start-Sleep -Milliseconds 550
     Invoke-SysOneButton 'Settings'
+    $wallpaper = Wait-SysOneControl 'Hide Home artwork'
+    if ($wallpaper.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq $wallpaperBefore) {
+        throw 'Home artwork preference was not persisted'
+    }
+    Invoke-SysOneButton 'Settings Audio'
     $mute = Wait-SysOneControl 'Mute SysOne sounds'
     $toggle = $mute.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
     if ($toggle.Current.ToggleState -eq $before) { throw 'Native settings were not saved and reopened' }

@@ -105,7 +105,7 @@ internal sealed class LibrarySurface : Grid
         MoveButton.Click += (_, _) => MoveStorageRequested?.Invoke();
     }
 
-    public void Loading()
+    public new void Loading()
     {
         heading.Text = "Library";
         status.Text = "Checking your staging account…";

@@ -5,13 +5,13 @@ Authoritative design: SYSONE Master Concept v3.0 / SYSONE-v3/DECISIONS.md and FE
 |---|---|---|
 |V3-01|A03–A06, A10, B01–B04, C01/C05 — native shell, unified Home, Help, Store category, bottom controls|CI PASS 49642665207 (259bcd2); Owner acceptance pending|
 |V3-02|A01/A02/A07–A09, B05–B06, C — Boot, profiles, artwork transitions, Smart Hub, product hub, Control Center cards|IN PROGRESS: V3-02a/b/c CI PASS; remaining subfeatures open|
-|V3-03|B07–B10, D/K — Library collections, complete Store, Settings, input, accessibility, sound and motion|IN PROGRESS: V3-03a source candidate|
+|V3-03|B07–B10, D/K — Library collections, complete Store, Settings, input, accessibility, sound and motion|IN PROGRESS: V3-03a CI PASS; V3-03b source candidate|
 |V3-04|E/F/G — runtime, SDK, capture, media, storage, downloads, updates and SIRE|OPEN|
 |V3-05|H/I/J — AEGIS, social, multiplayer, saves, family, companion|OPEN / provider gates|
 |V3-06|L/M/N/O — all 25 Owner modules, commerce locked, shared API, infrastructure|OPEN|
 |V3-07|P + QA_MATRIX/DEPLOYMENT_RUNBOOK — signed release, staging, recovery, device QA, production|BLOCKED pending gates|
 
-The grouped batch list is sequencing, not a substitute for the 160 feature dossiers. Verify exact feature IDs in the handoff before implementation. Existing WinUI build, compatibility host, SDK and backend are reuse candidates; CI success is not production acceptance. Windows CMD is the Owner's local command interface. No Codex call or production deployment in V3-01. Keep existing signed package trust and account rules. Do not change router progress for manual UI commits.
+The grouped batch list is sequencing, not a substitute for the 160 feature dossiers. Verify exact feature IDs in the handoff before implementation. Existing WinUI build, compatibility host, SDK and backend are reuse candidates; CI success is not production acceptance. Linux Bash is the Owner's current local command interface; Windows CI remains on GitHub Actions. No Codex call or production deployment in V3-01. Keep existing signed package trust and account rules. Do not change router progress for manual UI commits.
 
 ## V3-02a
 - A09: Smart Hub typed Home tile and native snapshot surface, actual OS drive space (worker), catalog freshness, active-session flag, trust-key availability and motion; direct Library/Settings routes. No simulated metrics or private account details. Custom widget layouts, live downloads/battery/social widgets remain open.
@@ -36,3 +36,8 @@ The grouped batch list is sequencing, not a substitute for the 160 feature dossi
 - V3-02c SHA 9ea0050ad1c39fb657ebf228736774ff97787b5b CI 49744193892: native and windows jobs verified successful. Remaining V3-02 scope stays open, not accepted or removed.
 - Store changes from a fixed-height horizontal rail to a vertically scrollable wrapping catalog with access/price text, search reset, stable selection by product ID, keyboard Enter, and accessible names. Home remains one horizontal carousel.
 - Library compact controls and owned-only search, installation filter and name ordering. Existing row actions, storage/queue controls and resource profiles retained. Pure LibraryProjection fixture verifies unowned disk packages cannot become owned entries. New filter UI reset smoke checks. Filters are presentation only; no acquisition or launch policy changes. No server/production change. CI and visual acceptance pending; full Library collections/favorites, dedicated queue panel, Settings/input work and remaining features open.
+
+## V3-03b
+- V3-03a exact SHA 8ce3bf57f46091eb8e79f2ad02436cf3479d2f5f CI run 49745800506: native 153245038508 and windows 153245038887 passed all steps (Owner terminal evidence). Existing warnings are nonblocking; hide-inherited-member warning explicitly addressed in LibrarySurface.
+- Five native Settings sections (Display, Audio, Storage, Input, System) preserve existing signed-update gate, all download and audio preferences, and Spaces. New persisted device-local Home artwork hide, compact rail, larger Home text and optional Backspace navigation settings; OS high contrast/reduced motion still takes priority. Backspace in editable fields cannot trigger shell Back. Audio shortcuts open the Audio section directly. Native UIA coverage for section navigation and wallpaper/mute persistence. Existing settings save semantics retained.
+- Still open: full controller/remapping and device support, accessibility validation with real assistive tools, full-shell scalable typography, complete motion/resize profiling, remaining V3-02 and V3-03 subfeatures. No release or deployment; CI and Owner visual acceptance pending. Local Product-Publisher.cmd untouched.

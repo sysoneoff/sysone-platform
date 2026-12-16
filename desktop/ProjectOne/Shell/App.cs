@@ -1137,6 +1137,11 @@ internal sealed class Home
                 () => home.Visibility = Visibility.Collapsed, settings);
             settingsSurface.BackButton.Focus(FocusState.Keyboard);
         }
+        void OpenAudioSettings()
+        {
+            EditSettings();
+            if (settingsSurface.Visibility == Visibility.Visible) settingsSurface.SelectSection(1);
+        }
         CancellationTokenSource? updateCheck = null;
         void CloseSettings(Action? after = null)
         {
@@ -1223,6 +1228,7 @@ internal sealed class Home
                     preferences = next;
                     sound.Apply(next.Sound);
                     UpdateMaterials();
+                    ApplyHomeLayout();
                     if (highlightedTile != null) transition.Focus(highlightedTile, true, next.Motion);
                     if (!next.RememberCatalog && cachedAt != null)
                     {
@@ -1449,6 +1455,9 @@ internal sealed class Home
         View.KeyboardAccelerators.Add(keyboardBack);
         View.KeyDown += (_, e) =>
         {
+            if (e.Key == Windows.System.VirtualKey.Back &&
+                (preferences.DisableBackspaceNavigation ||
+                 FocusManager.GetFocusedElement(View.XamlRoot) is TextBox or PasswordBox or RichEditBox)) return;
             if (e.Key != Windows.System.VirtualKey.Escape &&
                 !((controlOverlay.Visibility == Visibility.Visible || helpSurface.Visibility == Visibility.Visible ||
                     page.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible ||
@@ -1582,7 +1591,7 @@ internal sealed class Home
         var downloads = IconButton(new Button(), "\uE896", "Downloads");
         downloads.Click += (_, _) => NavigateHomeAction(OpenLibrarySurface);
         var audio = IconButton(new Button(), "\uE767", "Audio settings");
-        audio.Click += (_, _) => NavigateHomeAction(EditSettings);
+        audio.Click += (_, _) => NavigateHomeAction(OpenAudioSettings);
         foreach (var button in new[] { goHome, switcher, achievements, downloads, audio,
             searchButton, IconButton(commands, "\uE92E", "Commands"),
             IconButton(reload, "\uE72C", "Refresh"), IconButton(profile, "\uE77B", "Profile"),
@@ -1624,7 +1633,7 @@ internal sealed class Home
         }
         var sessionCard = ContextCard("Current session", 0, 0, () => _ = SwitchProduct());
         var queueCard = ContextCard("Download queue", 0, 1, OpenLibrarySurface);
-        var audioCard = ContextCard("Sound preferences", 1, 0, EditSettings);
+        var audioCard = ContextCard("Sound preferences", 1, 0, OpenAudioSettings);
         var catalogCard = ContextCard("Catalog state", 1, 1, OpenSmartHub);
         centerBody.Children.Add(cardGrid);
         search.Width = double.NaN;
@@ -1716,7 +1725,7 @@ internal sealed class Home
             var product = current.Product;
             productDetails.Visibility = Visibility.Visible;
             productDetails.Content = product == null ? "Open  →" : "Product details  →";
-            wallpaper.Show(product?.WallpaperUrl);
+            wallpaper.Show(HomeArtwork(product));
             heroKicker.Text = product == null ? "SYSONE · SYSTEM" : "SYSONE · " + (product.Kind == "GAME" ? "GAME" : "APP");
             heroHeading.Text = current.Title;
             details.Text = current.Description;
@@ -1865,7 +1874,10 @@ internal sealed class Home
     {
         if (View.ActualHeight <= 0) return;
         var next = View.ActualHeight >= 650 ? 176.0 : View.ActualHeight >= 520 ? 148.0 : 120.0;
-        heroHeading.FontSize = next == 176 ? 40 : next == 148 ? 32 : 25;
+        if (preferences.CompactHomeTiles) next = Math.Min(next, 148);
+        var textSize = next == 176 ? 40 : next == 148 ? 32 : 25;
+        heroHeading.FontSize = preferences.LargeHomeText ? textSize + 4 : textSize;
+        details.FontSize = preferences.LargeHomeText ? 16 : 14;
         details.MaxLines = next == 120 ? 2 : 3;
         if (next != railTileSize)
         {
@@ -1874,6 +1886,10 @@ internal sealed class Home
         }
         else SizeRail();
     }
+
+    private string? HomeArtwork(Product? product) =>
+        preferences.HideHomeWallpaper || new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast
+            ? null : product?.WallpaperUrl;
 
     private void UpdateMaterials()
     {
@@ -1887,7 +1903,9 @@ internal sealed class Home
             ? background : Windows.UI.Color.FromArgb(255, 13, 25, 41);
         View.Background = new SolidColorBrush(background);
         wallpaper.SetMotion(highContrast ? MotionMode.Off : transition.Effective(preferences.Motion));
-        wallpaper.Visibility = wallpaperShade.Visibility = highContrast ? Visibility.Collapsed : Visibility.Visible;
+        wallpaper.Visibility = wallpaperShade.Visibility = highContrast || preferences.HideHomeWallpaper
+            ? Visibility.Collapsed : Visibility.Visible;
+        wallpaper.Show(HomeArtwork((products.SelectedItem as HomeRailTile)?.Product));
         if (highContrast) home.Background = null;
         else
         {

@@ -14,7 +14,9 @@ internal sealed record Preferences(MotionMode Motion = MotionMode.Balanced, bool
     SoundPreferences? Sound = null, bool PauseDownloadsForProduct = false,
     System.Collections.Generic.Dictionary<string, string>? ProductProfiles = null, int DownloadLimitMiB = 0,
     int RetainedChunkCacheMiB = 0,
-    System.Collections.Generic.Dictionary<string, SpaceLayout>? HomeSpaces = null)
+    System.Collections.Generic.Dictionary<string, SpaceLayout>? HomeSpaces = null,
+    bool HideHomeWallpaper = false, bool CompactHomeTiles = false, bool LargeHomeText = false,
+    bool DisableBackspaceNavigation = false)
 {
     public string ProfileFor(string accountId, string productId) =>
         ProductProfiles != null && ProductProfiles.TryGetValue(accountId + "/" + productId, out var value) &&
