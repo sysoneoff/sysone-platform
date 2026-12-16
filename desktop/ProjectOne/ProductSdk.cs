@@ -80,7 +80,8 @@ namespace SysOne.ProjectOne
         long lastPoll;
         bool registered, restored;
         string pending, savedSlot;
-        Stopwatch deadline;
+        long saveStarted;
+        internal const long SaveDeadlineMs = 15000;
         internal CooperativeSession(string resumeSlot, Func<long> monotonicMilliseconds = null)
         {
             this.resumeSlot = resumeSlot;
@@ -126,7 +127,7 @@ namespace SysOne.ProjectOne
             {
                 if (!CanBeginSave) return false;
                 pending = Guid.NewGuid().ToString("N");
-                deadline = Stopwatch.StartNew();
+                saveStarted = monotonicMilliseconds();
                 return true;
             }
         }
@@ -140,7 +141,7 @@ namespace SysOne.ProjectOne
                 return true;
             }
         }
-        bool IsPending => pending != null && deadline.ElapsedMilliseconds < 15000;
+        bool IsPending => pending != null && monotonicMilliseconds() - saveStarted < SaveDeadlineMs;
         internal bool Acknowledge(string request, string slot)
         {
             lock (gate)
@@ -156,7 +157,7 @@ namespace SysOne.ProjectOne
             {
                 var result = exitedCleanly && IsPending ? savedSlot : null;
                 pending = savedSlot = null;
-                deadline = null;
+                saveStarted = 0;
                 return result;
             }
         }

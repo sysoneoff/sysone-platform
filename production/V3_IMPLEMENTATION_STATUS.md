@@ -90,3 +90,9 @@ The grouped batch list is sequencing, not a substitute for the 160 feature dossi
 - Session Switcher shows actual cooperative checkpoint state: unregistered, restore unconfirmed, ready, pending or inactive; not a general SDK/process-health guarantee. Save eligibility and protocol unchanged. Runtime fixture asserts these states.
 - Preserve observed EXE exit diagnostic on requested close, distinguish unknown exit code from nonzero exit, and propagate WebView2 process failure to Library when session ends. Reject closed web startup, stale EXE close/save continuation cannot dispose or write checkpoint for a replaced session. Explicit newly authorized relaunch only; no automatic restart or unsaved-data recovery claim. No crash dumps, server or publisher changes.
 - CI and physical failure/relaunch tests pending. Remaining V3-04f scope and prior open gates retained. No Codex, web or production deploy.
+
+## V3-04f.4 — real loopback SDK conformance
+- V3-04f.3 exact SHA b22a046e21d6557eca0fd839e00c7607072f17e5 CI 49767634775: native 153318000272 and windows 153318000732 passed (Owner terminal log).
+- Added real ProductSdk TCP fixture to existing runtime suite: split writes, LF/size bounds, invalid frame recovery, protocol/version rejection, distinct launch nonce and account pseudonym, optional method discovery, closed-session isolation, restore/ready/save lifecycle, stale generation and invalid slot rejection.
+- Reuse cooperative monotonic clock for existing 15-second save deadline; deterministic exact-boundary test verifies expiry cannot be extended by polling. No protocol or signed authorization change. Fixture simulates clean exit through FinishSave; it is not a packaged-game or physical Windows acceptance test.
+- CI pending; real signed Godot game, Windows device recovery, SIRE and other open V3-04 gates remain. No Codex, web or production deployment, router or publisher changes.

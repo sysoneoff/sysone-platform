@@ -133,6 +133,8 @@ class Suite
             live=false;Check(Call("context",sdk.Nonce).error=="session_closed");
         }
         Pass("Native SDK loopback context, capability validation, method allowlist and closed session");
+        SdkWireFixture.Run();
+        Pass("SDK wire conformance: framing, per-launch isolation, cooperative lifecycle and deadlines");
         int reportCalls=0;
         var reportContext=new SdkContext{product="fixture",version="1",player="test",saveDirectory=Path.GetTempPath(),runtime="windows.exe/1"};
         var reportRequest=new SdkRequest{v=1,id="fixture",nonce="nonce",method="achievement.report",achievement="first",progress=5};
