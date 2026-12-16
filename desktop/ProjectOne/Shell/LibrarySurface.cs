@@ -34,6 +34,7 @@ internal sealed class LibrarySurface : Grid
     private string? filterAccount;
     public event Action<OwnedProduct>? InstallRequested;
     public event Action<OwnedProduct>? ScheduleRequested;
+    public event Action<OwnedProduct>? VersionsRequested;
     public event Action<OwnedProduct>? UninstallRequested;
     public event Action<OwnedProduct>? OpenRequested;
     public event Action<string, string>? DownloadActionRequested;
@@ -43,6 +44,7 @@ internal sealed class LibrarySurface : Grid
     private bool storageMoving;
     private bool storageAvailable;
     private readonly List<ComboBox> profileChoices = new();
+    private readonly List<Button> versionButtons = new();
     private readonly Dictionary<string, (Button Action, Button Cancel, Button Repair, Button Schedule, Button Uninstall, TextBlock Progress, string Name, bool CanRepair, string DefaultAction, string DefaultLabel)> queueButtons = new(StringComparer.Ordinal);
 
     public LibrarySurface()
@@ -112,6 +114,7 @@ internal sealed class LibrarySurface : Grid
         ClearRows();
         queueButtons.Clear();
         profileChoices.Clear();
+        versionButtons.Clear();
         storage.Text = "";
         ActionButton.IsEnabled = false;
         MoveButton.Visibility = Visibility.Collapsed;
@@ -122,11 +125,13 @@ internal sealed class LibrarySurface : Grid
     public void Guest()
     {
         filterAccount = null;
+        query.Text = "";
         heading.Text = "Your Library";
         status.Text = "Sign in to view owned products. Public Store remains available without an account.";
         ClearRows();
         queueButtons.Clear();
         profileChoices.Clear();
+        versionButtons.Clear();
         storage.Text = "";
         ActionButton.Content = "Sign in";
         ActionButton.IsEnabled = true;
@@ -143,6 +148,7 @@ internal sealed class LibrarySurface : Grid
         ShowStorage(location);
         queueButtons.Clear();
         profileChoices.Clear();
+        versionButtons.Clear();
         ClearRows();
         if (filterAccount != accountId)
         {
@@ -208,6 +214,11 @@ internal sealed class LibrarySurface : Grid
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(schedule, "Schedule update for " + product.Name);
             schedule.Click += (_, _) => ScheduleRequested?.Invoke(product);
             row.Children.Add(schedule);
+            var versions = new Button { Content = "Versions", Visibility = repair.Visibility, IsEnabled = repair.IsEnabled };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(versions, "Versions for " + product.Name);
+            versions.Click += (_, _) => VersionsRequested?.Invoke(product);
+            versionButtons.Add(versions);
+            row.Children.Add(versions);
             var uninstall = new Button { Content = "Uninstall", IsEnabled = hasPackage && !runtimeActive && !storageMoving,
                 Visibility = hasPackage ? Visibility.Visible : Visibility.Collapsed };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(uninstall, "Uninstall " + product.Name);
@@ -349,6 +360,7 @@ internal sealed class LibrarySurface : Grid
     {
         runtimeActive = active;
         foreach (var profile in profileChoices) profile.IsEnabled = !active && !storageMoving;
+        foreach (var button in versionButtons) button.IsEnabled = !active && !storageMoving && storageAvailable;
         MoveButton.IsEnabled = storageAvailable && !active && !storageMoving;
         CleanupButton.IsEnabled = MoveButton.IsEnabled;
         StopButton.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
@@ -386,6 +398,7 @@ internal sealed class LibrarySurface : Grid
     {
         storageMoving = active;
         foreach (var profile in profileChoices) profile.IsEnabled = !active && !runtimeActive;
+        foreach (var button in versionButtons) button.IsEnabled = !active && !runtimeActive && storageAvailable;
         MoveButton.IsEnabled = storageAvailable && !active && !runtimeActive;
         CleanupButton.IsEnabled = MoveButton.IsEnabled;
         CancelMoveButton.Visibility = active && allowCancel ? Visibility.Visible : Visibility.Collapsed;
@@ -429,11 +442,13 @@ internal sealed class LibrarySurface : Grid
     public void Failure()
     {
         filterAccount = null;
+        query.Text = "";
         heading.Text = "Library unavailable";
         status.Text = "Account request failed. Reopen Library to retry. Public Store remains available.";
         ClearRows();
         queueButtons.Clear();
         profileChoices.Clear();
+        versionButtons.Clear();
         AchievementsButton.Visibility = Visibility.Collapsed;
         storage.Text = "";
         CleanupButton.Visibility = Visibility.Collapsed;

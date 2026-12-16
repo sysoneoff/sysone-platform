@@ -284,6 +284,7 @@ class Suite
             }
             var first = Make("1", "abcdef");
             var second = Make("2", "abother");
+            first.account = second.account = "vault-fixture";
             byte[] Part(string h)
             {
                 foreach (var x in new[] { "ab", "cdef", "other" })
@@ -317,8 +318,15 @@ class Suite
             Check(store.Open(p, out _).version == "1");
             Pass("Corrupt update preserves active version");
             await store.Install(p, second, h => Task.FromResult(Part(h)));
-            store.Rollback(p);
+            var vault = store.ReadVersionVault(p, "vault-fixture");
+            Check(vault.Length == 2 && vault[0].version == "2" && vault[1].version == "1");
+            await Reject(() => Task.Run(() => store.ReadVersionVault(p, "other-account")));
+            await Reject(() => Task.Run(() => store.RollbackAuthorized(p, "vault-fixture", second, vault[0].digest, vault[1].digest)));
+            await Reject(() => Task.Run(() => store.RollbackAuthorized(p, "vault-fixture", first, vault[1].digest, vault[0].digest)));
+            Check(store.Open(p, out _).version == "2");
+            store.RollbackAuthorized(p, "vault-fixture", first, vault[0].digest, vault[1].digest);
             Check(store.Open(p, out files).version == "1");
+            Pass("Version vault account, exact authorization and stale pointer rejection");
             Pass("Atomic update and rollback");
             var abandoned = Path.Combine(root, p, "install-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(abandoned);

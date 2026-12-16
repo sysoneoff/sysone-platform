@@ -626,6 +626,83 @@ namespace SysOne.ProjectOne
             return m;
         }
 
+        // Inspect only signed, account-matching retained metadata. Payload hashes are
+        // checked again before activation; inventory is not proof of executable integrity.
+        private InstalledPackageInfo RetainedVersion(string product, string account, string pointer)
+        {
+            var folder = Folder(product);
+            NoReparse(folder);
+            var pointerFile = new FileInfo(Path.Combine(folder, pointer));
+            if (!pointerFile.Exists || pointerFile.Length != 64 ||
+                (pointerFile.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Unsafe retained version pointer.");
+            var path = VersionFolder(product, pointer);
+            NoReparse(path);
+            var info = new FileInfo(Path.Combine(path, "envelope.json"));
+            if (!info.Exists || info.Length > 2000000 || (info.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Unsafe retained package metadata.");
+            var envelope = PackageFormat.Parse<Envelope>(File.ReadAllBytes(info.FullName));
+            if (envelope.account != account || string.IsNullOrEmpty(account))
+                throw new InvalidDataException("Retained package belongs to another account.");
+            var manifest = PackageFormat.Verify(envelope, product, key);
+            var digest = PackageFormat.Digest(Convert.FromBase64String(envelope.manifest));
+            if (Path.GetFileName(path) != digest)
+                throw new InvalidDataException("Retained package digest mismatch.");
+            return new InstalledPackageInfo { product = product, version = manifest.version, digest = digest };
+        }
+
+        internal InstalledPackageInfo[] ReadVersionVault(string product, string account)
+        {
+            var folder = Folder(product);
+            NoReparse(folder);
+            var lockPath = Path.Combine(folder, "operation.lock");
+            if (File.Exists(lockPath) && (File.GetAttributes(lockPath) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Unsafe package lock.");
+            using (Lock(folder))
+            {
+                var current = RetainedVersion(product, account, "active");
+                if (!File.Exists(Path.Combine(folder, "previous"))) return new[] { current };
+                var previous = RetainedVersion(product, account, "previous");
+                return previous.digest == current.digest ? new[] { current } : new[] { current, previous };
+            }
+        }
+
+        // The native vault may activate the previous pointer only when the server
+        // currently authorizes that exact signed manifest and both pointers match
+        // the user's reviewed snapshot. Legacy Rollback is not used by this path.
+        internal void RollbackAuthorized(string product, string account, Envelope authorization,
+            string expectedActive, string expectedPrevious)
+        {
+            if (authorization == null || authorization.account != account || string.IsNullOrEmpty(account))
+                throw new InvalidDataException("Rollback authorization account mismatch.");
+            var authorized = PackageFormat.Verify(authorization, product, key);
+            var digest = PackageFormat.Digest(Convert.FromBase64String(authorization.manifest));
+            var folder = Folder(product);
+            NoReparse(folder);
+            var lockPath = Path.Combine(folder, "operation.lock");
+            if (File.Exists(lockPath) && (File.GetAttributes(lockPath) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Unsafe package lock.");
+            using (Lock(folder))
+            {
+                var current = RetainedVersion(product, account, "active");
+                var previous = RetainedVersion(product, account, "previous");
+                if (current.digest != expectedActive || previous.digest != expectedPrevious ||
+                    previous.digest != digest || current.digest == previous.digest)
+                    throw new InvalidDataException("Rollback is not authorized or versions changed.");
+                var target = VersionFolder(product, "previous");
+                var payload = Path.Combine(target, "payload");
+                foreach (var file in authorized.files)
+                {
+                    var path = Path.Combine(payload, file.path);
+                    NoReparse(Path.GetDirectoryName(path));
+                    if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                        throw new InvalidDataException("Unsafe rollback payload.");
+                }
+                VerifyInstalled(target, product);
+                Activate(folder, previous.digest);
+            }
+        }
+
         public void Rollback(string product)
         {
             var folder = Folder(product);

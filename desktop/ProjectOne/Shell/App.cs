@@ -679,6 +679,51 @@ internal sealed class Home
                 if (librarySurface.Visibility == Visibility.Visible) librarySurface.InstallFailed();
             }
         };
+        librarySurface.VersionsRequested += async product =>
+        {
+            var queue = downloadQueue;
+            if (queue == null || libraryMutationActive || HasRunningProduct || lifetime.IsCancellationRequested) return;
+            bool Pending() => queue.Snapshot().Any(j => j.state is "running" or "queued" ||
+                (j.product == product.Product && j.state is ("paused" or "failed" or "scheduled")));
+            if (Pending()) { librarySurface.CleanupStatus("Finish or cancel pending downloads before reviewing versions."); return; }
+            libraryMutationActive = true;
+            try
+            {
+                var token = lifetime.Token;
+                var vault = await nativePackages.Versions(product.Product, queue.AccountId, token);
+                if (token.IsCancellationRequested || !ReferenceEquals(queue, downloadQueue)) return;
+                var previous = vault.Previous;
+                var content = new StackPanel { Spacing = 12 };
+                content.Children.Add(new TextBlock { Text = "Active · " + vault.Active.version, FontSize = 20, TextWrapping = TextWrapping.Wrap });
+                content.Children.Add(new TextBlock { Text = previous == null ? "No distinct previous version retained." :
+                    "Retained previous · " + previous.version, TextWrapping = TextWrapping.Wrap });
+                content.Children.Add(new TextBlock { Text = vault.CanRollback ?
+                    "The server authorizes the retained version. Restoring verifies its files before activation. Your saves are kept but may not be compatible." :
+                    "Rollback unavailable: the server does not currently authorize a distinct retained previous version. Signed metadata was checked, not all payload files.",
+                    TextWrapping = TextWrapping.Wrap });
+                var dialog = new ContentDialog { XamlRoot = View.XamlRoot, Title = "Version Vault · " + product.Name,
+                    Content = content, PrimaryButtonText = "Restore previous", IsPrimaryButtonEnabled = vault.CanRollback,
+                    CloseButtonText = "Keep current" };
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary || !vault.CanRollback ||
+                    token.IsCancellationRequested || !ReferenceEquals(queue, downloadQueue) || HasRunningProduct || Pending()) return;
+                await nativePackages.RestoreVersion(product.Product, queue.AccountId, vault, token);
+                await queue.ForgetCompleted(product.Product);
+                seenCompleted.Remove(product.Product);
+                if (!token.IsCancellationRequested)
+                {
+                    await RefreshLibrarySurface();
+                    librarySurface.CleanupStatus("Previous authorized version restored. Saves were kept.");
+                }
+            }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
+                InvalidOperationException or HttpRequestException or JsonException or OperationCanceledException or
+                System.Security.Cryptography.CryptographicException or FormatException)
+            {
+                if (!lifetime.IsCancellationRequested)
+                    librarySurface.CleanupStatus("Version review or restore failed. Reopen Library and verify package trust.");
+            }
+            finally { libraryMutationActive = false; }
+        };
         librarySurface.ScheduleRequested += async product =>
         {
             var queue = downloadQueue;

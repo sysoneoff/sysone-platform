@@ -19,6 +19,14 @@ internal static class CatalogFixture
         for (int i = 1; i <= 100; i++)
             if (MotionCurve.Ease(i / 100.0) < MotionCurve.Ease((i - 1) / 100.0))
                 throw new Exception("Motion curve is not monotone");
+        var cadence = new CadencePolicy();
+        if (cadence.Observe(12, 4) || cadence.Observe(12, 1) || cadence.Observe(12, 4) ||
+            !cadence.Observe(12, 4) || !cadence.Reduced)
+            throw new Exception("SAPE consecutive slow windows failed");
+        for (int i = 0; i < 3; i++) if (cadence.Observe(12, 0)) throw new Exception("SAPE restored too early");
+        cadence.Observe(12, 1);
+        for (int i = 0; i < 3; i++) if (cadence.Observe(12, 0)) throw new Exception("SAPE interrupted recovery failed");
+        if (!cadence.Observe(12, 0) || cadence.Reduced) throw new Exception("SAPE recovery failed");
         var legacyResume = ResumeTicket.Parse("""{"Version":"1.0.0","Slot":"save-1"}"""u8.ToArray(), "1.0.0");
         if (legacyResume?.Slot != "save-1" || legacyResume.SavedAt != null ||
             ResumeTicket.Parse("""{"Version":"1.0.0","Slot":"../bad"}"""u8.ToArray(), "1.0.0") != null ||

@@ -13,6 +13,10 @@ namespace SysOne.ProjectOne;
 internal sealed record PackageProgress(long Done, long Total, string Phase, string? Version = null, long? Reused = null);
 internal sealed record LibraryStorage(string Path, long? FreeBytes, DriveType DriveType, bool? SeekPenalty);
 internal sealed record LibraryCleanup(string Root, PackageStore.Orphan[] Items);
+internal sealed record VersionVault(InstalledPackageInfo Active, InstalledPackageInfo? Previous, string AuthorizedDigest)
+{
+    public bool CanRollback => Previous != null && Active.digest != Previous.digest && AuthorizedDigest == Previous.digest;
+}
 internal sealed record InstalledLaunch(string Entry, string Payload, string SaveDirectory, string Product, string Version,
     string Account, IDisposable Lease) : IDisposable
 {
@@ -246,6 +250,44 @@ internal sealed class NativePackages(Account account, Func<int> downloadLimit, F
         token.ThrowIfCancellationRequested();
         return result;
     }, token);
+
+    private async Task<Envelope> VersionAuthorization(string product, string accountId, CancellationToken token)
+    {
+        if ((await account.Me(token)).Profile?.Id != accountId ||
+            !(await account.Library(token)).Any(item => item.Product == product))
+            throw new InvalidOperationException("Product is not owned by the active account.");
+        var envelope = await account.PackageEnvelope(product, token);
+        if (envelope.account != accountId) throw new InvalidDataException("Package account changed.");
+        return envelope;
+    }
+
+    public async Task<VersionVault> Versions(string product, string accountId, CancellationToken token)
+    {
+        var envelope = await VersionAuthorization(product, accountId, token);
+        return await Task.Run(() =>
+        {
+            token.ThrowIfCancellationRequested();
+            using var lease = LockLibrary(accountId);
+            var key = TrustKey();
+            PackageFormat.Verify(envelope, product, key);
+            var rows = OpenStore(accountId, key).ReadVersionVault(product, accountId);
+            return new VersionVault(rows[0], rows.Length > 1 ? rows[1] : null,
+                PackageFormat.Digest(Convert.FromBase64String(envelope.manifest)));
+        }, token);
+    }
+
+    public async Task RestoreVersion(string product, string accountId, VersionVault reviewed, CancellationToken token)
+    {
+        if (!reviewed.CanRollback || reviewed.Previous == null) throw new InvalidOperationException("Rollback is unavailable.");
+        var envelope = await VersionAuthorization(product, accountId, token);
+        await Task.Run(() =>
+        {
+            token.ThrowIfCancellationRequested();
+            using var lease = LockLibrary(accountId);
+            OpenStore(accountId, TrustKey()).RollbackAuthorized(product, accountId, envelope,
+                reviewed.Active.digest, reviewed.Previous.digest);
+        }, token);
+    }
 
     public async Task Uninstall(string product, string accountId, CancellationToken token)
     {
