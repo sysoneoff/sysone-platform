@@ -5,7 +5,7 @@ Authoritative design: SYSONE Master Concept v3.0 / SYSONE-v3/DECISIONS.md and FE
 |---|---|---|
 |V3-01|A03–A06, A10, B01–B04, C01/C05 — native shell, unified Home, Help, Store category, bottom controls|CI PASS 49642665207 (259bcd2); Owner acceptance pending|
 |V3-02|A01/A02/A07–A09, B05–B06, C — Boot, profiles, artwork transitions, Smart Hub, product hub, Control Center cards|IN PROGRESS: V3-02a/b/c CI PASS; remaining subfeatures open|
-|V3-03|B07–B10, D/K — Library collections, complete Store, Settings, input, accessibility, sound and motion|IN PROGRESS: V3-03a CI PASS; V3-03b source candidate|
+|V3-03|B07–B10, D/K — Library collections, complete Store, Settings, input, accessibility, sound and motion|IN PROGRESS: V3-03a/b CI PASS; V3-03c source candidate|
 |V3-04|E/F/G — runtime, SDK, capture, media, storage, downloads, updates and SIRE|OPEN|
 |V3-05|H/I/J — AEGIS, social, multiplayer, saves, family, companion|OPEN / provider gates|
 |V3-06|L/M/N/O — all 25 Owner modules, commerce locked, shared API, infrastructure|OPEN|
@@ -41,3 +41,9 @@ The grouped batch list is sequencing, not a substitute for the 160 feature dossi
 - V3-03a exact SHA 8ce3bf57f46091eb8e79f2ad02436cf3479d2f5f CI run 49745800506: native 153245038508 and windows 153245038887 passed all steps (Owner terminal evidence). Existing warnings are nonblocking; hide-inherited-member warning explicitly addressed in LibrarySurface.
 - Five native Settings sections (Display, Audio, Storage, Input, System) preserve existing signed-update gate, all download and audio preferences, and Spaces. New persisted device-local Home artwork hide, compact rail, larger Home text and optional Backspace navigation settings; OS high contrast/reduced motion still takes priority. Backspace in editable fields cannot trigger shell Back. Audio shortcuts open the Audio section directly. Native UIA coverage for section navigation and wallpaper/mute persistence. Existing settings save semantics retained.
 - Still open: full controller/remapping and device support, accessibility validation with real assistive tools, full-shell scalable typography, complete motion/resize profiling, remaining V3-02 and V3-03 subfeatures. No release or deployment; CI and Owner visual acceptance pending. Local Product-Publisher.cmd untouched.
+
+## V3-03c
+- V3-03b exact SHA b6737ade17aa067d22660681aa4d27768b3984b7 CI 49746723957: native 153248021898 and windows 153248022658 passed (Owner terminal log). Existing nonblocking warnings retained.
+- Native directional navigation for dock and Control Center, Home A/select and D-pad down routes, dock up returns to selected Home tile, B/back and Menu handling for routed Windows gamepad input. No global polling or synthetic game input; Menu gated to foreground Home. Control Center blocks underlying Home pointer input and restores it on close. Settings documents supported input routes. Native Windows input mapping reference: https://learn.microsoft.com/en-us/windows/apps/develop/input/gamepad-and-remote-interactions
+- Fluid Motion compositor easing uses cubic control points (1/3,0), (2/3,1), with the same smoothstep CPU progress estimate for interruption/reversal. Reset source/Home opacity at completion and stop residual rise/switch animation in Off mode. Different-page transitions settle before starting next. Pure curve fixture and editable Store Backspace UIA check added. This is a bounded improvement, not proof of exact compositor synchronization or all resize/reverse cases.
+- Real controller hardware, custom remapping, focus containment, assistive technology and SAPE performance profiling remain open. CI and Owner acceptance pending. No deployment or modification of local publisher script.

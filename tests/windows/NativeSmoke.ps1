@@ -98,6 +98,11 @@ try {
     [void](Wait-SysOneControl 'Store status')
     $storeSearch = Wait-SysOneControl 'Search Store'
     $storeSearch.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('filter-smoke')
+    $storeSearch.SetFocus()
+    Send-SysOneKey '{END}'
+    Send-SysOneKey '{BACKSPACE}'
+    if ($storeSearch.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -ne 'filter-smok') { throw 'Backspace did not edit Store search' }
+    [void](Wait-SysOneControl 'Store Back')
     Invoke-SysOneButton 'Reset Store filters'
     if ($storeSearch.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -ne '') { throw 'Store reset failed' }
     $storeBack = Wait-SysOneControl 'Store Back'

@@ -10,6 +10,15 @@ internal static class CatalogFixture
 {
     internal static async Task Run()
     {
+        if (MotionCurve.Ease(-1) != 0 || MotionCurve.Ease(2) != 1 ||
+            Math.Abs(MotionCurve.Ease(0.25) - 0.15625f) > 0.00001f ||
+            MotionCurve.Progress(0, 1, 0.5) != 0.5f ||
+            MotionCurve.Progress(0.5f, 0, 0) != 0.5f ||
+            MotionCurve.Progress(0.5f, 0, 1) != 0)
+            throw new Exception("Motion curve or reverse boundary failed");
+        for (int i = 1; i <= 100; i++)
+            if (MotionCurve.Ease(i / 100.0) < MotionCurve.Ease((i - 1) / 100.0))
+                throw new Exception("Motion curve is not monotone");
         var data = """
             {"items":[
               {"kind":"THEME"},

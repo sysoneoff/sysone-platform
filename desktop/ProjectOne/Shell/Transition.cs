@@ -47,14 +47,17 @@ internal sealed class Transition : IDisposable
     {
         if (!timer.IsEnabled || duration.TotalMilliseconds <= 0) return progress;
         var fraction = Math.Clamp(Stopwatch.GetElapsedTime(started).TotalMilliseconds / duration.TotalMilliseconds, 0, 1);
-        return from + (destination - from) * (float)fraction;
+        return MotionCurve.Progress(from, destination, fraction);
     }
+
+    private static CompositionEasingFunction PageEasing(Compositor compositor) =>
+        compositor.CreateCubicBezierEasingFunction(new Vector2(1f / 3, 0), new Vector2(2f / 3, 1));
 
     private static void Animate(CompositionObject target, string property, float start, float end, TimeSpan length)
     {
         var animation = target.Compositor.CreateScalarKeyFrameAnimation();
         animation.InsertKeyFrame(0, start);
-        animation.InsertKeyFrame(1, end);
+        animation.InsertKeyFrame(1, end, PageEasing(target.Compositor));
         animation.Duration = length;
         target.StartAnimation(property, animation);
     }
@@ -63,7 +66,7 @@ internal sealed class Transition : IDisposable
     {
         var animation = target.Compositor.CreateVector2KeyFrameAnimation();
         animation.InsertKeyFrame(0, start);
-        animation.InsertKeyFrame(1, end);
+        animation.InsertKeyFrame(1, end, PageEasing(target.Compositor));
         animation.Duration = length;
         target.StartAnimation(property, animation);
     }
@@ -102,6 +105,7 @@ internal sealed class Transition : IDisposable
     public void Page(FrameworkElement page, FrameworkElement body, FrameworkElement home, FrameworkElement viewport,
         Rect? source, bool opening, MotionMode mode, Action onComplete, FrameworkElement? sourceElement = null)
     {
+        if (timer.IsEnabled && !ReferenceEquals(activePage, page)) Finish();
         var current = timer.IsEnabled && ReferenceEquals(activePage, page) ? CurrentProgress() : opening ? 0f : 1f;
         StopAnimations();
         var nextSource = sourceElement is null ? null : ElementCompositionPreview.GetElementVisual(sourceElement);
@@ -167,10 +171,13 @@ internal sealed class Transition : IDisposable
         if (completed == null) return;
         var action = completed;
         completed = null;
+        // Finish the measured sample window before stopping the rendering subscription.
         adaptive.Complete();
         StopAnimations();
         Place(destination);
         if (pageVisual != null) pageVisual.Clip = null;
+        if (sourceVisual != null) sourceVisual.Opacity = 1;
+        if (homeVisual != null) homeVisual.Opacity = 1;
         clip = null;
         action();
     }
@@ -203,10 +210,11 @@ internal sealed class Transition : IDisposable
     public void GlassRise(FrameworkElement surface, MotionMode mode)
     {
         mode = Effective(mode);
-        if (mode == MotionMode.Off) return;
         var visual = ElementCompositionPreview.GetElementVisual(surface);
         visual.StopAnimation("Opacity");
         visual.StopAnimation("Offset.Y");
+        visual.Opacity = 1;
+        if (mode == MotionMode.Off) return;
         var length = TimeSpan.FromMilliseconds(mode == MotionMode.Performance ? 90 : mode == MotionMode.Balanced ? 170 : 220);
         Animate(visual, "Opacity", 0.45f, 1, length);
         Animate(visual, "Offset.Y", visual.Offset.Y + (mode == MotionMode.Max ? 16 : 8), visual.Offset.Y, length);
@@ -215,10 +223,11 @@ internal sealed class Transition : IDisposable
     public void Switch(FrameworkElement surface, int direction, MotionMode mode)
     {
         mode = Effective(mode);
-        if (mode == MotionMode.Off) return;
         var visual = ElementCompositionPreview.GetElementVisual(surface);
         visual.StopAnimation("Opacity");
         visual.StopAnimation("Offset.X");
+        visual.Opacity = 1;
+        if (mode == MotionMode.Off) return;
         var length = TimeSpan.FromMilliseconds(mode == MotionMode.Performance ? 90 : mode == MotionMode.Balanced ? 180 : 220);
         var distance = mode == MotionMode.Max ? 18 : 10;
         Animate(visual, "Opacity", 0.6f, 1, length);

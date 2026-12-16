@@ -1260,6 +1260,7 @@ internal sealed class Home
         {
             if (controlOverlay.Visibility != Visibility.Visible) return;
             controlOverlay.Visibility = Visibility.Collapsed;
+            home.IsHitTestVisible = true;
             if (restoreFocus && home.Visibility == Visibility.Visible) center.Focus(FocusState.Keyboard);
         }
         void CloseOverlay(Action? after = null)
@@ -1458,7 +1459,17 @@ internal sealed class Home
             if (e.Key == Windows.System.VirtualKey.Back &&
                 (preferences.DisableBackspaceNavigation ||
                  FocusManager.GetFocusedElement(View.XamlRoot) is TextBox or PasswordBox or RichEditBox)) return;
-            if (e.Key != Windows.System.VirtualKey.Escape &&
+            if (e.Handled || !boot.IsFinished || !shellForeground) return;
+            if (e.Key == Windows.System.VirtualKey.GamepadMenu &&
+                home.Visibility == Visibility.Visible && !libraryOpen && !spacesOpen && !commandOpen &&
+                !transition.IsRunning && !HasRunningProduct)
+            {
+                if (controlOverlay.Visibility == Visibility.Visible) CloseControl(true);
+                else openControl();
+                e.Handled = true;
+                return;
+            }
+            if (e.Key != Windows.System.VirtualKey.Escape && e.Key != Windows.System.VirtualKey.GamepadB &&
                 !((controlOverlay.Visibility == Visibility.Visible || helpSurface.Visibility == Visibility.Visible ||
                     page.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible ||
                     settingsSurface.Visibility == Visibility.Visible || librarySurface.Visibility == Visibility.Visible) &&
@@ -1568,7 +1579,15 @@ internal sealed class Home
         status.Opacity = 0.8;
         var bottom = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
         var icons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
-            HorizontalAlignment = HorizontalAlignment.Center };
+            HorizontalAlignment = HorizontalAlignment.Center,
+            XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled };
+        icons.KeyDown += (_, e) =>
+        {
+            if (e.Key is not (Windows.System.VirtualKey.Up or Windows.System.VirtualKey.GamepadDPadUp) ||
+                products.SelectedItem is not HomeRailTile selected) return;
+            e.Handled = true;
+            FocusTile(selected.Key);
+        };
         Button IconButton(Button button, string glyph, string name)
         {
             button.Content = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 20 };
@@ -1607,7 +1626,8 @@ internal sealed class Home
         bottom.Children.Add(status);
         // A bottom-aligned native control surface; no fabricated activity or notification data.
         var centerText = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.85 };
-        var centerBody = new StackPanel { Spacing = 12, TabFocusNavigation = Microsoft.UI.Xaml.Input.KeyboardNavigationMode.Cycle };
+        var centerBody = new StackPanel { Spacing = 12, TabFocusNavigation = Microsoft.UI.Xaml.Input.KeyboardNavigationMode.Cycle,
+            XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled };
         centerBody.Children.Add(new TextBlock { Text = "Control Center", FontSize = 24, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         centerBody.Children.Add(centerText);
         var cardGrid = new Grid { ColumnSpacing = 8, RowSpacing = 8 };
@@ -1664,6 +1684,10 @@ internal sealed class Home
         controlOverlay.Children.Add(controlPanel);
         void OpenControl()
         {
+            if (!boot.IsFinished || transition.IsRunning || !shellForeground || home.Visibility != Visibility.Visible ||
+                page.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible ||
+                helpSurface.Visibility == Visibility.Visible || settingsSurface.Visibility == Visibility.Visible ||
+                librarySurface.Visibility == Visibility.Visible || libraryOpen || spacesOpen) return;
             using var process = Process.GetCurrentProcess();
             process.Refresh();
             centerText.Text = (unavailable ? "Catalog offline" : items == null ? "Catalog loading" : "Catalog available") + " · Motion " + preferences.Motion +
@@ -1677,6 +1701,7 @@ internal sealed class Home
             audioCard.Text = audioPreferences.Muted ? "Muted" : $"Master {audioPreferences.Master:P0} · Music {audioPreferences.Music:P0}";
             catalogCard.Text = unavailable ? "Offline / unavailable" : items == null ? "Loading" :
                 cachedAt != null ? "Saved catalog" : $"{items.Length} published products";
+            home.IsHitTestVisible = false;
             controlOverlay.Visibility = Visibility.Visible;
             transition.GlassRise(controlPanel, preferences.Motion);
             search.Focus(FocusState.Keyboard);
@@ -1751,12 +1776,14 @@ internal sealed class Home
         products.KeyDown += (_, e) =>
         {
             if (e.Key is Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Right) sound.Play(Cue.Focus);
-            if (e.Key == Windows.System.VirtualKey.Enter && products.SelectedItem is HomeRailTile tile)
+            if (e.Key is (Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.GamepadA) &&
+                products.SelectedItem is HomeRailTile tile)
             {
                 e.Handled = true;
                 OpenTile(tile);
             }
-            if (e.Key == Windows.System.VirtualKey.Down) { e.Handled = true; goHome.Focus(FocusState.Keyboard); }
+            if (e.Key is Windows.System.VirtualKey.Down or Windows.System.VirtualKey.GamepadDPadDown)
+            { e.Handled = true; goHome.Focus(FocusState.Keyboard); }
         };
         reload.Click += (_, _) => Refresh();
         ShowSection();

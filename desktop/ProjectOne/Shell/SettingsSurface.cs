@@ -86,6 +86,8 @@ internal sealed class SettingsSurface : Grid
         Heading(3, "Keyboard & navigation", "These shortcuts apply to the native shell, not to running games.");
         sections[3].Children.Add(new TextBlock { Text = "Left / Right   Browse Home tiles\nEnter   Open selected tile\nEsc or Alt+Left   Back\nF11   Fullscreen / windowed\nCtrl+K   Command Center",
             TextWrapping = TextWrapping.Wrap });
+        sections[3].Children.Add(new TextBlock { Text = "Controller (Windows-supported)\nD-pad / left stick   Navigate\nA / Select   Activate\nB / Back   Return\nMenu   Control Center from Home",
+            TextWrapping = TextWrapping.Wrap });
         sections[3].Children.Add(disableBackspace);
         sections[3].Children.Add(new TextBlock { Text = "Backspace always edits text inside search and password fields. Escape remains available when Backspace navigation is disabled.",
             Opacity = 0.85, TextWrapping = TextWrapping.Wrap });
