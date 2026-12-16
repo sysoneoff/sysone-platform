@@ -16,6 +16,45 @@ BASE_CASES = ("fragmented", "wrong-id", "wrong-context", "denied", "oversized", 
 INTEGRATION_CASES = ("integration-eos", "integration-custom", "integration-disabled", "integration-solo", "integration-legacy", "integration-wrong-product", "integration-invalid", "integration-extra", "integration-denied")
 
 
+CHECKPOINT_CASES = ("checkpoint-flow", "checkpoint-invalid", "checkpoint-disconnect")
+
+
+def checkpoint_exchange(listener, nonce, directory, mode):
+    def exchange(method, response, fields=None):
+        client, _ = listener.accept()
+        with client:
+            client.settimeout(5)
+            with client.makefile("rb") as reader:
+                request = json.loads(reader.readline(4097))
+            assert request["v"] == 1 and request["nonce"] == nonce and request["method"] == method
+            expected = {"v", "id", "nonce", "method"}
+            if fields:
+                expected.update(fields)
+                assert all(request.get(k) == v for k, v in fields.items())
+            assert set(request) == expected
+            if response is not None:
+                if method == "session.saved":
+                    assert (Path(directory) / "fixture-checkpoint.txt").read_text(encoding="utf-8") == "checkpoint-fixture"
+                client.sendall(json.dumps({"v": 1, "id": request["id"], **response}).encode("utf-8") + b"\n")
+
+    exchange("hello", {"ok": True, "methods": ["hello", "context", "session.ready", "session.poll", "session.saved", "session.restored"]})
+    cap = {"capability": "save-exit/1"}
+    if mode == "checkpoint-disconnect":
+        exchange("session.poll", None, cap)
+        return
+    if mode == "checkpoint-invalid":
+        exchange("session.poll", {"ok": True, "session": {"resumeSlot": "../invalid"}}, cap)
+        exchange("session.poll", {"ok": False, "error": "fixture_denied"}, cap)
+        return
+    exchange("session.poll", {"ok": True, "session": {"resumeSlot": "previous"}}, cap)
+    exchange("session.restored", {"ok": False}, {**cap, "slot": "wrong"})
+    exchange("session.restored", {"ok": True}, {**cap, "slot": "previous"})
+    exchange("session.ready", {"ok": True})
+    exchange("session.poll", {"ok": True, "session": {"saveRequest": "b" * 32}}, cap)
+    exchange("session.saved", {"ok": True}, {**cap, "saveRequest": "b" * 32, "slot": "main"})
+    exchange("session.poll", {"ok": True, "session": {}}, cap)
+
+
 def safe_output(value, nonce):
     if isinstance(value, bytes):
         value = value.decode('utf-8', errors='replace')
@@ -27,7 +66,8 @@ def safe_output(value, nonce):
 def run_case(godot, mode):
     env = {k: v for k, v in os.environ.items() if not k.startswith("SYSONE_")}
     integration_case = mode.startswith("integration-")
-    expected = "unavailable" if mode in ("absent", "malformed") else ("connected" if mode == "fragmented" or integration_case else "disconnected")
+    checkpoint_case = mode in CHECKPOINT_CASES
+    expected = "unavailable" if mode in ("absent", "malformed") else ("connected" if mode == "fragmented" or integration_case or checkpoint_case else "disconnected")
     env["SYSONE_TEST_MODE"] = mode
     env["SYSONE_TEST_EXPECTED"] = expected
     listener = None
@@ -53,7 +93,7 @@ def run_case(godot, mode):
                     with listener:
                         client, _ = listener.accept()
                         # Integration fixtures accept a second, independent request.
-                        if not integration_case:
+                        if not integration_case and not checkpoint_case:
                             listener.close()
                         with client:
                             client.settimeout(5)
@@ -75,6 +115,8 @@ def run_case(godot, mode):
                                 if part != raw[81:]:
                                     time.sleep(0.025)
                             # Match the native host: close immediately after the complete response.
+                        if checkpoint_case:
+                            checkpoint_exchange(listener, nonce, directory, mode)
                         if integration_case:
                             second, _ = listener.accept()
                             listener.close()
@@ -137,14 +179,14 @@ def run_case(godot, mode):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--godot", default="godot")
-    parser.add_argument("--case", action="append", choices=BASE_CASES + INTEGRATION_CASES,
+    parser.add_argument("--case", action="append", choices=BASE_CASES + INTEGRATION_CASES + CHECKPOINT_CASES,
                         help="Run a selected fixture; repeat to select multiple")
     args = parser.parse_args()
     version_env = {k: v for k, v in os.environ.items() if not k.startswith("SYSONE_")}
     version = subprocess.run([args.godot, "--version"], env=version_env, capture_output=True,
                              text=True, errors="replace", timeout=10, check=True)
     print("GODOT VERSION:", version.stdout.strip(), flush=True)
-    selected = args.case or (BASE_CASES + INTEGRATION_CASES)
+    selected = args.case or (BASE_CASES + INTEGRATION_CASES + CHECKPOINT_CASES)
     for mode in selected:
         run_case(args.godot, mode)
     print(f"GODOT FIXTURES: {len(selected)}/{len(selected)} PASS", flush=True)

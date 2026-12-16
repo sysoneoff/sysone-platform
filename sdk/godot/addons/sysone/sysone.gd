@@ -72,14 +72,7 @@ func get_context() -> Dictionary:
 
 ## Signal only after the product has initialized its own scene or service.
 func signal_ready() -> bool:
-	if not is_connected_to_launcher() or _busy:
-		return false
-	_busy = true
-	var generation := _generation
-	var response: Dictionary = await Transport.request_runtime(get_tree(), _port, _nonce, "session.ready")
-	if generation != _generation:
-		return false
-	_busy = false
+	var response := await _session_request("session.ready")
 	return response.get("ok") == true and is_connected_to_launcher()
 
 func discover_methods() -> Array:
@@ -125,6 +118,9 @@ func _session_request(method: String, payload: Dictionary = {}) -> Dictionary:
 	if generation != _generation:
 		return {}
 	_busy = false
+	# A valid application-level rejection is not evidence of a dead transport.
+	if reply.get("ok") != true and reply.get("error") != "request_rejected":
+		_mark_disconnected()
 	return reply
 
 func get_player_id() -> String:
@@ -166,12 +162,15 @@ func refresh_context() -> bool:
 		if previous != _context:
 			context_ready.emit(get_context())
 		return true
+	_mark_disconnected()
+	return false
+
+func _mark_disconnected() -> void:
 	var was_connected := is_connected_to_launcher()
 	_context.clear()
 	_set_status("disconnected")
 	if was_connected:
 		connection_lost.emit()
-	return false
 
 ## Read a fresh configuration only when needed. Unavailable is not singleplayer.
 func read_game_integration() -> Dictionary:

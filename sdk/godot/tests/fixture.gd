@@ -42,6 +42,13 @@ func _ready() -> void:
 					if SysOne.matches_multiplayer_build(snapshot, build):
 						_fail("wrong deployment accepted")
 						return
+		if mode.begins_with("checkpoint-"):
+			if not await _checkpoint_case(mode):
+				_fail("checkpoint case failed: " + mode)
+				return
+			print("SYSONE_GODOT_PASS " + expected)
+			get_tree().quit(0)
+			return
 		# Mock closes its listener after the last expected request.
 		if await SysOne.refresh_context():
 			_fail("closed host still connected")
@@ -58,3 +65,38 @@ func _ready() -> void:
 func _fail(message: String) -> void:
 	push_error(message)
 	get_tree().quit(1)
+
+func _checkpoint_case(mode: String) -> bool:
+	var methods := await SysOne.discover_methods()
+	if not ("session.poll" in methods and "session.saved" in methods and "session.restored" in methods):
+		return false
+	if mode == "checkpoint-disconnect":
+		var failed := await SysOne.poll_save_session()
+		return failed.get("ok") == false and SysOne.get_status() == "disconnected" and SysOne.get_context().is_empty()
+	if mode == "checkpoint-invalid":
+		var invalid := await SysOne.poll_save_session()
+		if invalid.get("ok") != false or not SysOne.is_connected_to_launcher():
+			return false
+		var denied := await SysOne.poll_save_session()
+		return denied.get("ok") == false and SysOne.is_connected_to_launcher()
+	var initial := await SysOne.poll_save_session()
+	if initial.get("ok") != true or initial.get("resumeSlot") != "previous" or initial.get("saveRequest") != "":
+		return false
+	if await SysOne.acknowledge_restore("wrong"):
+		return false
+	if not SysOne.is_connected_to_launcher() or not await SysOne.acknowledge_restore("previous"):
+		return false
+	if not await SysOne.signal_ready():
+		return false
+	var next := await SysOne.poll_save_session()
+	if next.get("ok") != true or next.get("resumeSlot") != "" or next.get("saveRequest") != "b".repeat(32):
+		return false
+	var file := FileAccess.open(SysOne.get_save_directory().path_join("fixture-checkpoint.txt"), FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string("checkpoint-fixture")
+	file.close()
+	if not await SysOne.acknowledge_save(next.saveRequest, "main"):
+		return false
+	var final_state := await SysOne.poll_save_session()
+	return final_state.get("ok") == true and final_state.get("saveRequest") == "" and final_state.get("resumeSlot") == ""

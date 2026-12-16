@@ -58,3 +58,12 @@ test('Godot harness exposes parser and timeout diagnostics without leaking launc
  assert.match(r,/--case/);
  assert.match(r,/Failed to load script/);
 });
+
+test('Godot cooperative requests distinguish rejection from transport loss and have headless fixtures',()=>{
+ const s=read('sdk/godot/addons/sysone/sysone.gd'),r=read('sdk/godot/tests/run.py'),f=read('sdk/godot/tests/fixture.gd');
+ assert.ok(s.includes('reply.get("error") != "request_rejected"'));
+ assert.ok(s.includes('_mark_disconnected()'));
+ for(const mode of ['checkpoint-flow','checkpoint-invalid','checkpoint-disconnect']) assert.ok(r.includes(mode));
+ assert.ok(r.includes('checkpoint-fixture'));
+ assert.ok(f.includes('await SysOne.acknowledge_save'));
+});
