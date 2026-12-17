@@ -1257,7 +1257,34 @@ internal sealed class Home
                     var bytes = await Task.Run(() => CaptureIndex.ReadVideo(CaptureIndex.Root(owner!), entry, owned, actionToken), actionToken);
                     return CurrentGallery() && !actionToken.IsCancellationRequested ? bytes : null;
                 }
-                await GalleryDialog.Show(View.XamlRoot, entries, message, OpenCapture, ReadScreenshot, ReadVideo, CurrentGallery, token);
+                async Task<bool> ExportCapture(CaptureEntry entry, CancellationToken actionToken)
+                {
+                    if (!CurrentGallery()) return false;
+                    var window = windowProvider();
+                    if (window == null) return false;
+                    var picker = new Windows.Storage.Pickers.FolderPicker();
+                    picker.FileTypeFilter.Add("*");
+                    WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(window));
+                    var selected = await picker.PickSingleFolderAsync();
+                    if (selected == null || !CurrentGallery() || actionToken.IsCancellationRequested) return false;
+                    var identity = await account.Me(actionToken);
+                    if (identity.Profile?.Id != owner || !CurrentGallery()) return false;
+                    var owned = await account.Library(actionToken);
+                    if (!CurrentGallery() || actionToken.IsCancellationRequested) return false;
+                    var destination = selected.Path;
+                    return await Task.Run(() => CaptureIndex.Export(CaptureIndex.Root(owner!), entry, owned, destination, actionToken), actionToken);
+                }
+                async Task<bool> DeleteCapture(CaptureEntry entry, CancellationToken actionToken)
+                {
+                    if (!CurrentGallery()) return false;
+                    var identity = await account.Me(actionToken);
+                    if (identity.Profile?.Id != owner || !CurrentGallery()) return false;
+                    var owned = await account.Library(actionToken);
+                    if (!CurrentGallery() || actionToken.IsCancellationRequested) return false;
+                    return await Task.Run(() => CaptureIndex.Delete(CaptureIndex.Root(owner!), entry, owned, actionToken), actionToken);
+                }
+                await GalleryDialog.Show(View.XamlRoot, entries, message, OpenCapture, ReadScreenshot, ReadVideo,
+                    ExportCapture, DeleteCapture, CurrentGallery, token);
             }
             finally { galleryOpen = false; }
         }

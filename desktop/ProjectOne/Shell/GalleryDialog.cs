@@ -18,7 +18,9 @@ internal static class GalleryDialog
     public static async Task Show(XamlRoot root, CaptureEntry[] entries, string message,
         Func<CaptureEntry, CancellationToken, Task<bool>> open,
         Func<CaptureEntry, CancellationToken, Task<byte[]?>> readScreenshot,
-        Func<CaptureEntry, CancellationToken, Task<byte[]?>> readVideo, Func<bool> current,
+        Func<CaptureEntry, CancellationToken, Task<byte[]?>> readVideo,
+        Func<CaptureEntry, CancellationToken, Task<bool>> export,
+        Func<CaptureEntry, CancellationToken, Task<bool>> delete, Func<bool> current,
         CancellationToken lifetime)
     {
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
@@ -31,6 +33,10 @@ internal static class GalleryDialog
         var preview = new Button { Content = "Preview screenshot", IsEnabled = false };
         var play = new Button { Content = "Play video", IsEnabled = false };
         var stop = new Button { Content = "Stop video", Visibility = Visibility.Collapsed };
+        var exportButton = new Button { Content = "Export copy", IsEnabled = false };
+        var deleteButton = new Button { Content = "Delete selected media", IsEnabled = false };
+        var confirm = new CheckBox { Content = "Permanently delete this selected capture", Visibility = Visibility.Collapsed };
+        var confirmDelete = new Button { Content = "Confirm deletion", IsEnabled = false, Visibility = Visibility.Collapsed };
         var videoPanel = new StackPanel { MaxHeight = 220, Visibility = Visibility.Collapsed };
         MediaPlayer? player = null;
         MediaSource? source = null;
@@ -50,6 +56,12 @@ internal static class GalleryDialog
         actions.Children.Add(play);
         actions.Children.Add(stop);
         body.Children.Add(actions);
+        var management = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        management.Children.Add(exportButton);
+        management.Children.Add(deleteButton);
+        body.Children.Add(management);
+        body.Children.Add(confirm);
+        body.Children.Add(confirmDelete);
         body.Children.Add(image);
         body.Children.Add(videoPanel);
         body.Children.Add(new TextBlock { Text = "Local captures only. Preview screenshots and play hosted videos here, or use your Windows viewer. Hosted recordings are silent.",
@@ -64,6 +76,11 @@ internal static class GalleryDialog
             preview.Visibility = entry is { IsVideo: true } ? Visibility.Collapsed : Visibility.Visible;
             play.Visibility = entry is { IsVideo: true } ? Visibility.Visible : Visibility.Collapsed;
             play.IsEnabled = !busy && entry is { IsVideo: true } && current() && player == null;
+            exportButton.IsEnabled = !busy && entry != null && current();
+            deleteButton.IsEnabled = !busy && entry != null && current();
+            confirm.IsEnabled = !busy && entry != null && current();
+            confirmDelete.IsEnabled = confirm.IsEnabled && confirm.IsChecked == true &&
+                confirm.Visibility == Visibility.Visible;
             list.IsEnabled = !busy;
             filter.IsEnabled = !busy;
         }
@@ -96,6 +113,73 @@ internal static class GalleryDialog
             status.Text = "Video stopped.";
             Selection();
         };
+        void ResetConfirmation()
+        {
+            confirm.Visibility = Visibility.Collapsed;
+            confirmDelete.Visibility = Visibility.Collapsed;
+            confirm.IsChecked = false;
+        }
+        confirm.Checked += (_, _) => Selection();
+        confirm.Unchecked += (_, _) => Selection();
+        deleteButton.Click += (_, _) =>
+        {
+            if (busy || !current() || list.SelectedItem is not CaptureEntry) return;
+            StopVideo();
+            confirm.IsChecked = false;
+            confirm.Visibility = Visibility.Visible;
+            confirmDelete.Visibility = Visibility.Visible;
+            status.Text = "This removes only the selected local capture. It cannot be undone here.";
+            Selection();
+        };
+        exportButton.Click += async (_, _) =>
+        {
+            if (busy || cancel.IsCancellationRequested || !current() || list.SelectedItem is not CaptureEntry entry) return;
+            StopVideo();
+            ResetConfirmation();
+            busy = true;
+            Selection();
+            try
+            {
+                var copied = await export(entry, cancel.Token);
+                if (!cancel.IsCancellationRequested && current())
+                    status.Text = copied ? "Original-quality copy exported." : "Export cancelled or unavailable. Existing files were not overwritten.";
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+            catch (Exception error) when (error is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or
+                ArgumentException or InvalidOperationException or System.Net.Http.HttpRequestException or
+                System.Text.Json.JsonException or System.Runtime.InteropServices.COMException or OperationCanceledException)
+            { if (!cancel.IsCancellationRequested && current()) status.Text = "Export unavailable. Select a writable local folder."; }
+            finally { busy = false; if (!cancel.IsCancellationRequested) Selection(); }
+        };
+        confirmDelete.Click += async (_, _) =>
+        {
+            if (busy || cancel.IsCancellationRequested || !current() || confirm.Visibility != Visibility.Visible ||
+                confirm.IsChecked != true || list.SelectedItem is not CaptureEntry entry) return;
+            StopVideo();
+            busy = true;
+            ResetConfirmation();
+            Selection();
+            try
+            {
+                var removed = await delete(entry, cancel.Token);
+                if (!cancel.IsCancellationRequested && current())
+                {
+                    if (removed)
+                    {
+                        entries = entries.Where(e => e != entry).ToArray();
+                        ApplyFilter();
+                        status.Text = "Selected local capture deleted.";
+                    }
+                    else status.Text = "Capture not deleted. It may have changed or be in use.";
+                }
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+            catch (Exception error) when (error is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or
+                ArgumentException or InvalidOperationException or System.Net.Http.HttpRequestException or
+                System.Text.Json.JsonException or System.Runtime.InteropServices.COMException or OperationCanceledException)
+            { if (!cancel.IsCancellationRequested && current()) status.Text = "Capture deletion unavailable."; }
+            finally { busy = false; if (!cancel.IsCancellationRequested) Selection(); }
+        };
         void ApplyFilter()
         {
             var selected = filter.SelectedIndex;
@@ -106,6 +190,7 @@ internal static class GalleryDialog
         filter.SelectionChanged += (_, _) => ApplyFilter();
         list.SelectionChanged += (_, _) =>
         {
+            ResetConfirmation();
             StopVideo();
             image.Source = null;
             image.Visibility = Visibility.Collapsed;
@@ -238,7 +323,8 @@ internal static class GalleryDialog
         };
         ApplyFilter();
         var dialog = new ContentDialog { XamlRoot = root, Title = "Gallery",
-            Content = body, CloseButtonText = "Close gallery" };
+            Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollMode = ScrollMode.Disabled }, CloseButtonText = "Close gallery" };
         try { await dialog.ShowAsync(); }
         finally { cancel.Cancel(); StopVideo(); image.Source = null; image.Visibility = Visibility.Collapsed; }
     }

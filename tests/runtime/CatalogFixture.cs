@@ -170,6 +170,41 @@ internal static class CatalogFixture
                 throw new Exception("Screenshot preview boundary failed");
             if (CaptureIndex.ReadVideo(gallery.FullName, shot, owned, default) != null)
                 throw new Exception("Screenshot accepted as video");
+            var exportFolder = Directory.CreateTempSubdirectory("sysone-media-export-");
+            try
+            {
+                var copied = Path.Combine(exportFolder.FullName, "SysOne-" + shot.FileName);
+                if (CaptureIndex.Export(gallery.FullName, shot, Array.Empty<OwnedProduct>(), exportFolder.FullName, default) ||
+                    CaptureIndex.Export(gallery.FullName, shot, owned, folder, default) ||
+                    !CaptureIndex.Export(gallery.FullName, shot, owned, exportFolder.FullName, default) ||
+                    !File.ReadAllBytes(copied).SequenceEqual(png) || !File.Exists(screenshot) ||
+                    CaptureIndex.Export(gallery.FullName, shot, owned, exportFolder.FullName, default))
+                    throw new Exception("Capture export boundary failed");
+                if (!CaptureIndex.Export(gallery.FullName, clip, owned, exportFolder.FullName, default) ||
+                    !File.ReadAllBytes(Path.Combine(exportFolder.FullName, "SysOne-" + clip.FileName)).SequenceEqual(avi))
+                    throw new Exception("AVI export changed bytes");
+                if (CaptureIndex.Delete(gallery.FullName, shot, Array.Empty<OwnedProduct>(), default) ||
+                    CaptureIndex.Delete(gallery.FullName, shot with { FileName = "../file.png" }, owned, default) ||
+                    CaptureIndex.Delete(gallery.FullName, shot with { Bytes = shot.Bytes + 1 }, owned, default))
+                    throw new Exception("Capture deletion boundary failed");
+                using (var lease = new FileStream(Path.Combine(folder, ".capture.lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None))
+                    if (CaptureIndex.Delete(gallery.FullName, shot, owned, default))
+                        throw new Exception("Capture deletion ignored writer lease");
+                try
+                {
+                    CaptureIndex.Delete(gallery.FullName, shot, owned, new CancellationToken(true));
+                    throw new Exception("Capture delete cancellation ignored");
+                }
+                catch (OperationCanceledException) { }
+                var another = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".png");
+                File.WriteAllBytes(another, png);
+                var selectedShot = CaptureIndex.Scan(gallery.FullName, owned, default).Single(e => e.FileName == Path.GetFileName(another));
+                if (!CaptureIndex.Delete(gallery.FullName, selectedShot, owned, default) || File.Exists(another) ||
+                    !File.Exists(screenshot) || !File.Exists(aviPath) || !File.Exists(copied) ||
+                    CaptureIndex.Delete(gallery.FullName, selectedShot, owned, default))
+                    throw new Exception("Capture deletion was not limited to the selected file");
+            }
+            finally { exportFolder.Delete(true); }
             avi[4] ^= 1;
             File.WriteAllBytes(aviPath, avi);
             File.SetLastWriteTimeUtc(aviPath, clip.SavedUtc);

@@ -127,6 +127,80 @@ internal static class CaptureIndex
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
 
+    private static bool IsWithin(string parent, string path)
+    {
+        var relative = Path.GetRelativePath(Path.GetFullPath(parent), Path.GetFullPath(path));
+        return relative == "." || (!Path.IsPathRooted(relative) && relative != ".." &&
+            !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+    }
+
+    // Only explicit local folder export. The original is never moved or overwritten.
+    internal static bool Export(string root, CaptureEntry entry, OwnedProduct[] owned, string destination, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        try
+        {
+            if (string.IsNullOrWhiteSpace(destination) || !Path.IsPathFullyQualified(destination)) return false;
+            destination = Path.GetFullPath(destination);
+            var managed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SysOne");
+            if (IsWithin(root, destination) || IsWithin(managed, destination) || !Directory.Exists(destination)) return false;
+            var drive = new DriveInfo(Path.GetPathRoot(destination)!);
+            if (drive.DriveType != DriveType.Fixed && drive.DriveType != DriveType.Removable) return false;
+            NativePackages.NoReparse(destination);
+            var bytes = ReadMedia(root, entry, owned, token, entry.IsVideo);
+            if (bytes == null) return false;
+            var output = Path.Combine(destination, "SysOne-" + entry.FileName);
+            if (File.Exists(output) || Directory.Exists(output)) return false;
+            var temporary = Path.Combine(destination, ".sysone-export-" + Guid.NewGuid().ToString("N") + ".tmp");
+            bool created = false;
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                NativePackages.NoReparse(destination);
+                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    created = true;
+                    stream.Write(bytes);
+                    stream.Flush(true);
+                }
+                token.ThrowIfCancellationRequested();
+                NativePackages.NoReparse(destination);
+                File.Move(temporary, output);
+                created = false;
+                return true;
+            }
+            finally { if (created) File.Delete(temporary); }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        { return false; }
+    }
+
+    // Serialize with SysOne capture writers; revalidate the selected finalized file under the lease.
+    internal static bool Delete(string root, CaptureEntry entry, OwnedProduct[] owned, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!PackageFormat.Id(entry.ProductId) || !ValidName(entry.FileName) ||
+            !owned.Any(p => p.Product == entry.ProductId)) return false;
+        try
+        {
+            var folder = Path.Combine(root, entry.ProductId);
+            if (!Directory.Exists(folder)) return false;
+            NativePackages.NoReparse(folder);
+            var lockPath = Path.Combine(folder, ".capture.lock");
+            if (File.Exists(lockPath) && (File.GetAttributes(lockPath) & FileAttributes.ReparsePoint) != 0) return false;
+            using var lease = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+            var path = Resolve(root, entry, owned);
+            if (path == null) return false;
+            token.ThrowIfCancellationRequested();
+            NativePackages.NoReparse(path);
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return false;
+            File.Delete(path);
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        { return false; }
+    }
+
     internal static string? Resolve(string root, CaptureEntry entry, OwnedProduct[] owned)
     {
         if (!PackageFormat.Id(entry.ProductId) || !ValidName(entry.FileName) ||
