@@ -10,3 +10,9 @@ test('Settings UI is opened through Control Center, not a separate shell shortcu
   assert.match(shell,/btn\(glyph\('studio'\),center/);
   assert.match(dock,/link\('settings',desc\('more'\)/);
 });
+
+test('Smart Hub delegates settings access to the existing Control Center',()=>{
+ const hub=shell.slice(shell.indexOf('async function smartHub()'),shell.indexOf('function selectedRailKey()'));
+ assert.match(hub,/btn\('Control Center',\(\)=>center\(\)\)/);
+ assert.doesNotMatch(hub,/go\(['"]settings['"]\)/);
+});

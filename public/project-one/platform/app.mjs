@@ -372,7 +372,7 @@ async function smartHub(){
     ['Grafik rejim',devicePrefs().quality],['Native resurslar','Windows resurslari va imzo holati Native Launcher orqali tekshiriladi.']];
   return el('section',{class:'smartHubWeb'},el('div',{class:'smartHubFacts'},facts.map(([title,value])=>
     el('article',{class:'smartHubFact'},el('h2',{},title),el('p',{},value)))),
-    el('div',{class:'spaceActions'},btn('Kutubxona',()=>go('library'),{class:'primary'}),btn('Sozlamalar',()=>go('settings')),btn('Yangilash',()=>go('hub'))));
+    el('div',{class:'spaceActions'},btn('Kutubxona',()=>go('library'),{class:'primary'}),btn('Control Center',()=>center()),btn('Yangilash',()=>go('hub'))));
 }
 function selectedRailKey() {
   return $('#page .consoleRow .tile.active')?.dataset.railKey || null;
