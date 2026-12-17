@@ -143,6 +143,20 @@ internal static class CatalogFixture
                 CaptureIndex.Resolve(gallery.FullName, captures[0] with { FileName = "../file.avi" }, owned) != null ||
                 CaptureIndex.Scan(gallery.FullName, Array.Empty<OwnedProduct>(), default).Length != 0)
                 throw new Exception("Capture index ownership or file boundary failed");
+            var aviPath = Path.Combine(folder, video);
+            var avi = File.ReadAllBytes(aviPath);
+            var clip = captures[0];
+            if (!(CaptureIndex.ReadVideo(gallery.FullName, clip, owned, default)?.SequenceEqual(avi) ?? false) ||
+                CaptureIndex.ReadVideo(gallery.FullName, clip, Array.Empty<OwnedProduct>(), default) != null ||
+                CaptureIndex.ReadVideo(gallery.FullName, clip with { FileName = "../file.avi" }, owned, default) != null ||
+                CaptureIndex.ReadVideo(gallery.FullName, clip with { Bytes = clip.Bytes + 1 }, owned, default) != null)
+                throw new Exception("Video playback input boundary failed");
+            try
+            {
+                CaptureIndex.ReadVideo(gallery.FullName, clip, owned, new CancellationToken(true));
+                throw new Exception("Video cancellation ignored");
+            }
+            catch (OperationCanceledException) { }
             // A real 1x1 PNG; preview reads bytes without decoding them in this platform-neutral fixture.
             var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=");
             var screenshot = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".png");
@@ -154,6 +168,13 @@ internal static class CatalogFixture
                 CaptureIndex.ReadScreenshot(gallery.FullName, shot with { FileName = "../file.png" }, owned, default) != null ||
                 CaptureIndex.ReadScreenshot(gallery.FullName, shot with { Bytes = shot.Bytes + 1 }, owned, default) != null)
                 throw new Exception("Screenshot preview boundary failed");
+            if (CaptureIndex.ReadVideo(gallery.FullName, shot, owned, default) != null)
+                throw new Exception("Screenshot accepted as video");
+            avi[4] ^= 1;
+            File.WriteAllBytes(aviPath, avi);
+            File.SetLastWriteTimeUtc(aviPath, clip.SavedUtc);
+            if (CaptureIndex.ReadVideo(gallery.FullName, clip, owned, default) != null)
+                throw new Exception("Invalid AVI length header accepted");
             try
             {
                 CaptureIndex.ReadScreenshot(gallery.FullName, shot, owned, new CancellationToken(true));

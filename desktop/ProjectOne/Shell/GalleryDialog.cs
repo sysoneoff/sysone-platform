@@ -8,6 +8,8 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
+using Windows.Media.Core;
+using Windows.Media.Playback;
 
 namespace SysOne.ProjectOne;
 
@@ -15,7 +17,8 @@ internal static class GalleryDialog
 {
     public static async Task Show(XamlRoot root, CaptureEntry[] entries, string message,
         Func<CaptureEntry, CancellationToken, Task<bool>> open,
-        Func<CaptureEntry, CancellationToken, Task<byte[]?>> readScreenshot, Func<bool> current,
+        Func<CaptureEntry, CancellationToken, Task<byte[]?>> readScreenshot,
+        Func<CaptureEntry, CancellationToken, Task<byte[]?>> readVideo, Func<bool> current,
         CancellationToken lifetime)
     {
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
@@ -26,6 +29,13 @@ internal static class GalleryDialog
         var details = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var launch = new Button { Content = "Open selected media", IsEnabled = false };
         var preview = new Button { Content = "Preview screenshot", IsEnabled = false };
+        var play = new Button { Content = "Play video", IsEnabled = false };
+        var stop = new Button { Content = "Stop video", Visibility = Visibility.Collapsed };
+        var videoPanel = new StackPanel { MaxHeight = 220, Visibility = Visibility.Collapsed };
+        MediaPlayer? player = null;
+        MediaSource? source = null;
+        InMemoryRandomAccessStream? videoStream = null;
+        var scopeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         var image = new Image { MaxHeight = 180, MaxWidth = 480, Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform,
             Visibility = Visibility.Collapsed };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(image, "Selected screenshot preview");
@@ -37,9 +47,12 @@ internal static class GalleryDialog
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         actions.Children.Add(launch);
         actions.Children.Add(preview);
+        actions.Children.Add(play);
+        actions.Children.Add(stop);
         body.Children.Add(actions);
         body.Children.Add(image);
-        body.Children.Add(new TextBlock { Text = "Local captures only. Preview screenshots here or open media in your Windows viewer. Hosted recordings are silent.",
+        body.Children.Add(videoPanel);
+        body.Children.Add(new TextBlock { Text = "Local captures only. Preview screenshots and play hosted videos here, or use your Windows viewer. Hosted recordings are silent.",
             TextWrapping = TextWrapping.Wrap, Opacity = 0.85 });
         bool busy = false;
         void Selection()
@@ -48,9 +61,41 @@ internal static class GalleryDialog
             details.Text = entry?.ToString() ?? "";
             launch.IsEnabled = !busy && entry != null && current();
             preview.IsEnabled = !busy && entry is { IsVideo: false } && current();
+            preview.Visibility = entry is { IsVideo: true } ? Visibility.Collapsed : Visibility.Visible;
+            play.Visibility = entry is { IsVideo: true } ? Visibility.Visible : Visibility.Collapsed;
+            play.IsEnabled = !busy && entry is { IsVideo: true } && current() && player == null;
             list.IsEnabled = !busy;
             filter.IsEnabled = !busy;
         }
+        void StopVideo()
+        {
+            scopeTimer.Stop();
+            var old = player;
+            player = null;
+            videoPanel.Children.Clear();
+            videoPanel.Visibility = Visibility.Collapsed;
+            stop.Visibility = Visibility.Collapsed;
+            try { old?.Dispose(); }
+            finally
+            {
+                try { source?.Dispose(); }
+                finally { source = null; videoStream?.Dispose(); videoStream = null; }
+            }
+        }
+        scopeTimer.Tick += (_, _) =>
+        {
+            if (current() && !cancel.IsCancellationRequested) return;
+            StopVideo();
+            image.Source = null;
+            image.Visibility = Visibility.Collapsed;
+            Selection();
+        };
+        stop.Click += (_, _) =>
+        {
+            StopVideo();
+            status.Text = "Video stopped.";
+            Selection();
+        };
         void ApplyFilter()
         {
             var selected = filter.SelectedIndex;
@@ -61,6 +106,7 @@ internal static class GalleryDialog
         filter.SelectionChanged += (_, _) => ApplyFilter();
         list.SelectionChanged += (_, _) =>
         {
+            StopVideo();
             image.Source = null;
             image.Visibility = Visibility.Collapsed;
             Selection();
@@ -108,9 +154,74 @@ internal static class GalleryDialog
             { if (!cancel.IsCancellationRequested && current()) status.Text = "Screenshot preview unavailable."; }
             finally { busy = false; if (!cancel.IsCancellationRequested) Selection(); }
         };
+        play.Click += async (_, _) =>
+        {
+            if (busy || cancel.IsCancellationRequested || !current() || player != null ||
+                list.SelectedItem is not CaptureEntry { IsVideo: true } entry) return;
+            busy = true;
+            Selection();
+            try
+            {
+                status.Text = "Loading local video…";
+                var bytes = await readVideo(entry, cancel.Token);
+                if (cancel.IsCancellationRequested || !current() || list.SelectedItem != entry) return;
+                if (bytes == null) { status.Text = "Video unavailable or changed."; return; }
+                // Keep only one bounded local media stream. No network source or casting controls.
+                var stream = new InMemoryRandomAccessStream();
+                videoStream = stream;
+                using (var writer = new DataWriter(stream))
+                {
+                    writer.WriteBytes(bytes);
+                    await writer.StoreAsync();
+                    writer.DetachStream();
+                }
+                if (cancel.IsCancellationRequested || !current() || list.SelectedItem != entry)
+                { StopVideo(); return; }
+                stream.Seek(0);
+                source = MediaSource.CreateFromStream(stream, "video/x-msvideo");
+                var media = new MediaPlayer { AutoPlay = false, IsLoopingEnabled = false, Volume = 0 };
+                player = media;
+                media.CommandManager.IsEnabled = false;
+                var element = new MediaPlayerElement { Height = 200, MaxWidth = 480,
+                    AreTransportControlsEnabled = false, AutoPlay = false };
+                element.SetMediaPlayer(media);
+                element.Source = source;
+                var dispatcher = videoPanel.DispatcherQueue;
+                media.MediaFailed += (_, _) => dispatcher.TryEnqueue(() =>
+                {
+                    if (!ReferenceEquals(player, media) || cancel.IsCancellationRequested) return;
+                    StopVideo();
+                    status.Text = "Video playback unavailable. Try the Windows media viewer.";
+                    Selection();
+                });
+                media.MediaEnded += (_, _) => dispatcher.TryEnqueue(() =>
+                {
+                    if (!ReferenceEquals(player, media) || cancel.IsCancellationRequested) return;
+                    StopVideo();
+                    status.Text = "Video ended.";
+                    Selection();
+                });
+                videoPanel.Children.Add(element);
+                videoPanel.Visibility = Visibility.Visible;
+                stop.Visibility = Visibility.Visible;
+                scopeTimer.Start();
+                status.Text = "Playing local silent video.";
+                media.Play();
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { StopVideo(); }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
+                ArgumentException or InvalidOperationException or System.Net.Http.HttpRequestException or
+                System.Text.Json.JsonException or System.Runtime.InteropServices.COMException or OperationCanceledException)
+            {
+                StopVideo();
+                if (!cancel.IsCancellationRequested && current()) status.Text = "Video playback unavailable. Try the Windows media viewer.";
+            }
+            finally { busy = false; if (!cancel.IsCancellationRequested) Selection(); }
+        };
         launch.Click += async (_, _) =>
         {
             if (busy || cancel.IsCancellationRequested || list.SelectedItem is not CaptureEntry entry) return;
+            StopVideo();
             busy = true;
             Selection();
             try
@@ -129,6 +240,6 @@ internal static class GalleryDialog
         var dialog = new ContentDialog { XamlRoot = root, Title = "Gallery",
             Content = body, CloseButtonText = "Close gallery" };
         try { await dialog.ShowAsync(); }
-        finally { cancel.Cancel(); image.Source = null; image.Visibility = Visibility.Collapsed; }
+        finally { cancel.Cancel(); StopVideo(); image.Source = null; image.Visibility = Visibility.Collapsed; }
     }
 }

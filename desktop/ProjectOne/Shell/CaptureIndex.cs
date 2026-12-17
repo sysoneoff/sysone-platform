@@ -70,8 +70,7 @@ internal static class CaptureIndex
             {
                 if (!ValidPngHeader(header)) return null;
             }
-            else if (!header[..4].SequenceEqual("RIFF"u8) || !header[8..12].SequenceEqual("AVI "u8) ||
-                BinaryPrimitives.ReadUInt32LittleEndian(header[4..8]) != input.Length - 8)
+            else if (!ValidAviHeader(header, input.Length))
                 return null;
             return (input.Length, info.LastWriteTimeUtc);
         }
@@ -88,11 +87,22 @@ internal static class CaptureIndex
         return width > 0 && height > 0 && width <= 8192 && height <= 8192 && (ulong)width * height <= 8_400_000;
     }
 
-    // Explicit, bounded screenshot preview. Never decode a pathname after releasing the file handle.
-    internal static byte[]? ReadScreenshot(string root, CaptureEntry entry, OwnedProduct[] owned, CancellationToken token)
+    private static bool ValidAviHeader(ReadOnlySpan<byte> header, long length) =>
+        header.Length >= 24 && header[..4].SequenceEqual("RIFF"u8) &&
+        header[8..12].SequenceEqual("AVI "u8) &&
+        BinaryPrimitives.ReadUInt32LittleEndian(header[4..8]) == length - 8;
+
+    internal static byte[]? ReadScreenshot(string root, CaptureEntry entry, OwnedProduct[] owned, CancellationToken token) =>
+        ReadMedia(root, entry, owned, token, false);
+
+    internal static byte[]? ReadVideo(string root, CaptureEntry entry, OwnedProduct[] owned, CancellationToken token) =>
+        ReadMedia(root, entry, owned, token, true);
+
+    // Explicit bounded local read. Preview uses the validated bytes, not a reopened pathname.
+    private static byte[]? ReadMedia(string root, CaptureEntry entry, OwnedProduct[] owned, CancellationToken token, bool video)
     {
         token.ThrowIfCancellationRequested();
-        if (entry.IsVideo || !PackageFormat.Id(entry.ProductId) || !ValidName(entry.FileName) ||
+        if (entry.IsVideo != video || !PackageFormat.Id(entry.ProductId) || !ValidName(entry.FileName) ||
             !owned.Any(p => p.Product == entry.ProductId) || entry.Bytes < 24 || entry.Bytes > MaxBytes)
             return null;
         try
@@ -105,7 +115,7 @@ internal static class CaptureIndex
                 info.LastWriteTimeUtc != entry.SavedUtc) return null;
             Span<byte> header = stackalloc byte[24];
             input.ReadExactly(header);
-            if (!ValidPngHeader(header)) return null;
+            if (video ? !ValidAviHeader(header, input.Length) : !ValidPngHeader(header)) return null;
             token.ThrowIfCancellationRequested();
             var bytes = new byte[(int)entry.Bytes];
             header.CopyTo(bytes);

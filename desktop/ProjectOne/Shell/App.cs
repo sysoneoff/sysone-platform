@@ -1248,7 +1248,16 @@ internal sealed class Home
                     var bytes = await Task.Run(() => CaptureIndex.ReadScreenshot(CaptureIndex.Root(owner!), entry, owned, actionToken), actionToken);
                     return CurrentGallery() && !actionToken.IsCancellationRequested ? bytes : null;
                 }
-                await GalleryDialog.Show(View.XamlRoot, entries, message, OpenCapture, ReadScreenshot, CurrentGallery, token);
+                async Task<byte[]?> ReadVideo(CaptureEntry entry, CancellationToken actionToken)
+                {
+                    if (!CurrentGallery()) return null;
+                    var identity = await account.Me(actionToken);
+                    if (identity.Profile?.Id != owner || !CurrentGallery()) return null;
+                    var owned = await account.Library(actionToken);
+                    var bytes = await Task.Run(() => CaptureIndex.ReadVideo(CaptureIndex.Root(owner!), entry, owned, actionToken), actionToken);
+                    return CurrentGallery() && !actionToken.IsCancellationRequested ? bytes : null;
+                }
+                await GalleryDialog.Show(View.XamlRoot, entries, message, OpenCapture, ReadScreenshot, ReadVideo, CurrentGallery, token);
             }
             finally { galleryOpen = false; }
         }
