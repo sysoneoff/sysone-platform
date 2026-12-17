@@ -5,14 +5,14 @@ export function dockShortcut(e,shortcut='F8') {return isDockKey(e,shortcut);}
 export function dockMove(index,delta,count){return count>0?(index+delta+count)%count:0;}
 export function dockModules(signed,owner,runtime){
   if(runtime)return ['return','audio','network'];
-  return ['home','store','library','multiplayer','audio','network','downloads',...(signed?['notifications','wallet','family','plans']:[]),'settings','profile','support',...(signed&&owner?['owner']:[]),'power'];
+  return ['home','store','library','switcher','spaces',...(signed?['achievements']:[]),'multiplayer','audio','network','downloads',...(signed?['notifications','wallet','family','plans']:[]),'settings','profile','support',...(signed&&owner?['owner']:[]),'power'];
 }
 const copy={
  uz:{return:'Mahsulotga qaytish',audio:'Ovoz',network:'Tarmoq',downloads:'Yuklamalar',multiplayer:'Multiplayer',profile:'Profil',power:'Chiqish',notifications:'Bildirishnomalar',online:'Serverga ulanish mavjud',offline:'Serverga ulanib bo‘lmadi',checking:'Tekshirilmoqda…',check:'Qayta tekshirish',mute:'Launcher ovozini o‘chirish',unmute:'Launcher ovozini yoqish',muted:'Ovoz o‘chiq',audible:'Ovoz yoqilgan',motion:'Harakatni kamaytirish',fullMotion:'Animatsiyalarni yoqish',close:'Yopish',signout:'Hisobdan chiqish',confirm:'Hisobdan chiqishni tasdiqlang',downloadInfo:'Yuklash navbati va o‘rnatish holati.',multiInfo:'Lobby va takliflar uchun EOS Runtime integratsiyasi kerak. Hozircha umumiy lobby faol emas.',powerInfo:'Kirish ekraniga qaytish. Qurilma o‘chirilmaydi.',localAudio:'Faqat Launcher tovushlari. O‘yin va Windows ovozi o‘zgarmaydi.',guestSettings:'Mahalliy sozlamalar',select:'Tanlash',failed:'Amal bajarilmadi.'},
  en:{return:'Return to product',audio:'Audio',network:'Network',downloads:'Downloads',multiplayer:'Multiplayer',profile:'Profile',power:'Exit',notifications:'Notifications',online:'Server reachable',offline:'Server unavailable',checking:'Checking…',check:'Check again',mute:'Mute Launcher',unmute:'Unmute Launcher',muted:'Muted',audible:'Sound on',motion:'Reduce motion',fullMotion:'Enable animations',close:'Close',signout:'Sign out',confirm:'Confirm sign out',downloadInfo:'Download queue and installation status.',multiInfo:'Lobbies and invites require EOS runtime integration. Shared lobbies are not active yet.',powerInfo:'Return to welcome. The device stays on.',localAudio:'Launcher sounds only; game and Windows audio are unchanged.',guestSettings:'Local settings',select:'Select',failed:'Action failed.'},
  ru:{return:'Вернуться в приложение',audio:'Звук',network:'Сеть',downloads:'Загрузки',multiplayer:'Мультиплеер',profile:'Профиль',power:'Выход',notifications:'Уведомления',online:'Сервер доступен',offline:'Сервер недоступен',checking:'Проверка…',check:'Проверить снова',mute:'Выключить звук лаунчера',unmute:'Включить звук лаунчера',muted:'Без звука',audible:'Звук включён',motion:'Уменьшить движение',fullMotion:'Включить анимации',close:'Закрыть',signout:'Выйти из аккаунта',confirm:'Подтвердите выход',downloadInfo:'Очередь загрузок и состояние установки.',multiInfo:'Для лобби и приглашений нужна интеграция EOS. Общие лобби пока недоступны.',powerInfo:'Вернуться на экран приветствия. Устройство не выключается.',localAudio:'Только звук лаунчера; звук игры и Windows не меняется.',guestSettings:'Локальные настройки',select:'Выбор',failed:'Не удалось выполнить действие.'}
 };
-const icons={return:'left',home:'home',store:'store',library:'library',multiplayer:'games',audio:'sound',network:'wifi',downloads:'download',notifications:'bell',wallet:'wallet',family:'family',plans:'membership',settings:'gear',profile:'profile',support:'info',owner:'adminShield',power:'power'};
+const icons={return:'left',home:'home',store:'store',library:'library',switcher:'browser',spaces:'apps',achievements:'target',multiplayer:'games',audio:'sound',network:'wifi',downloads:'download',notifications:'bell',wallet:'wallet',family:'family',plans:'membership',settings:'gear',profile:'profile',support:'info',owner:'adminShield',power:'power'};
 export const dockIcon=key=>icons[key];
 // Native power actions are available only in the verified local desktop shell.
 export function desktopPowerAvailable(host=globalThis.window?.chrome?.webview,local=desktopLocal()){
@@ -35,7 +35,9 @@ export const powerTitle=()=>powerWord('title');
 export function dockAction(key,signed,runtime=false){
   if(key==='return')return {type:'close'};
   if(runtime&&!['audio','network'].includes(key))return {type:'none'};
-  if(['audio','network','settings','power','multiplayer'].includes(key))return {type:'quick',key};
+  if(['audio','network','settings','power','multiplayer','switcher'].includes(key))return {type:'quick',key};
+  if(key==='spaces')return {type:'spaces'};
+  if(key==='achievements'&&!signed)return {type:'route',route:'signin'};
   if(key==='downloads')return {type:'route',route:'downloads'};
   if(key==='profile')return {type:'route',route:signed?'profile':'signin'};
   if(key==='library'&&!signed)return {type:'route',route:'signin'};
@@ -47,8 +49,14 @@ const descriptions={
  ru:{home:'На главный экран',store:'Магазин игр и приложений',library:'Ваша библиотека',audio:'Звук и громкость лаунчера',network:'Связь с сервером',downloads:'Продукты и загрузки',multiplayer:'Состояние EOS и мультиплеера',notifications:'Уведомления',wallet:'Активировать код',family:'Семейный контроль',plans:'Тарифы подписки',settings:'Быстрые настройки',profile:'Аккаунт и профиль',support:'Техническая помощь',owner:'Управление платформой',power:'Выход и аккаунт',return:'Вернуться в приложение',more:'Все настройки',volume:'Громкость',contrast:'Высокий контраст',dnd:'Не беспокоить',quality:'Качество фона'}
 };
 let dialog,panel,rail,status,caption,previous,selected='home',epoch=0,request=0,actions,entries=[],buttons=[],selection=0,quick=null,closing=null;
-const word=k=>k==='power'?powerTitle():copy[state.locale]?.[k]||copy.uz[k]||tr(k);
-const desc=k=>descriptions[state.locale]?.[k]||descriptions.uz[k]||word(k);
+const parityCopy={
+ uz:{switcher:'Switcher',spaces:'Spaces',achievements:'Yutuqlar',switcherDesc:'Joriy brauzer mahsuloti',spacesDesc:'Bosh ekran maydonlarini boshqarish',achievementsDesc:'Hisobingizdagi o‘yin yutuqlari',idle:'Bu brauzer oynasida faol mahsulot yo‘q. Boshqa oynalar va Windows jarayonlari bu yerda boshqarilmaydi.'},
+ en:{switcher:'Switcher',spaces:'Spaces',achievements:'Achievements',switcherDesc:'Current browser product',spacesDesc:'Manage Home spaces',achievementsDesc:'Your game achievements',idle:'No product is active in this browser tab. Other tabs and Windows processes are not managed here.'},
+ ru:{switcher:'Переключатель',spaces:'Пространства',achievements:'Достижения',switcherDesc:'Текущее приложение браузера',spacesDesc:'Управление пространствами',achievementsDesc:'Ваши игровые достижения',idle:'В этой вкладке нет активного приложения. Другие вкладки и процессы Windows здесь не управляются.'}
+};
+const parity=k=>(parityCopy[state.locale]||parityCopy.uz)[k];
+const word=k=>k==='power'?powerTitle():parity(k)||copy[state.locale]?.[k]||copy.uz[k]||tr(k);
+const desc=k=>parity(k+'Desc')||descriptions[state.locale]?.[k]||descriptions.uz[k]||word(k);
 const signed=()=>Boolean(state.me?.profile);
 const runtime=()=>Boolean($('#productRuntime'));
 const reduced=motionReduced;
@@ -139,6 +147,7 @@ function renderPanel(){
    async function check(){if(!current())return;detail.textContent=word('checking');delete detail.dataset.connection;try{const r=await api('health',undefined,{signal:AbortSignal.timeout(5000)});if(r.database!=='ready')throw Error();if(current()){detail.textContent=word('online');detail.dataset.connection='online';}}catch{if(current()){detail.textContent=word('offline');detail.dataset.connection='offline';}}}
    body.append(action(word('check'),check));full('network');void check();break;
   }
+  case 'switcher':detail.textContent=parity('idle');break;
   case 'multiplayer':detail.textContent=word('multiInfo');full('multiplayer');break;
   case 'settings':{
    detail.textContent='';detail.hidden=true;
@@ -187,6 +196,11 @@ async function activate(index){
  const a=dockAction(entries[index],signed(),runtime());
  if(a.type==='close')return closeDock();
  if(a.type==='route')return go(a.route);
+ if(a.type==='spaces'){
+  const open=actions.openSpaces,account=state.me?.profile?.id||null;
+  await closeDock(false);
+  if(!runtime()&&(state.me?.profile?.id||null)===account)return open?.();
+ }
  if(a.type==='quick'){quick=quick===a.key?null:a.key;renderPanel();select(index); }
 }
 export function moveDock(delta){if(dockOpen()&&!closing)select(dockMove(selection,delta,entries.length),true);}

@@ -26,3 +26,10 @@ test('desktop power commands only target the verified launcher; web never sends 
  assert.deepEqual(sent,[{kind:'minimize-to-tray'},{kind:'launcher-exit'}]);
  assert.equal(dockIcon('power'),'power');
 });
+
+test('Cross-platform dock exposes Spaces and Switcher, with account-scoped Achievements',()=>{
+ const guest=dockModules(false,false,false),signed=dockModules(true,false,false);
+ for(const key of ['spaces','switcher']){assert.ok(guest.includes(key));assert.ok(signed.includes(key));}
+ assert.ok(!guest.includes('achievements'));assert.ok(signed.includes('achievements'));
+ assert.deepEqual(dockModules(true,true,true),['return','audio','network']);
+});

@@ -12,3 +12,11 @@ test('Runtime dock never navigates away from an active product',()=>{
  assert.equal(dockAction('settings',true,true).type,'none');
  assert.equal(dockAction('owner',true,true).type,'none');
 });
+
+test('Parity actions use the existing editor and achievement route without leaving a live runtime',()=>{
+ assert.deepEqual(dockAction('spaces',true),{type:'spaces'});
+ assert.deepEqual(dockAction('switcher',false),{type:'quick',key:'switcher'});
+ assert.deepEqual(dockAction('achievements',true),{type:'route',route:'achievements'});
+ assert.deepEqual(dockAction('achievements',false),{type:'route',route:'signin'});
+ for(const key of ['spaces','switcher','achievements'])assert.equal(dockAction(key,true,true).type,'none');
+});

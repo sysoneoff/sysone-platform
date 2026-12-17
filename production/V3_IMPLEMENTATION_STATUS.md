@@ -156,3 +156,8 @@ The grouped batch list is sequencing, not a substitute for the 160 feature dossi
 ### V3-PARITY-02b Hotfix 1
 - SHA 631fb2c30199f1a6e6e242e0c4fddcbf6f6f4f5c: Owner Linux platform tests 236/237; Windows 50026932397 and web candidate 50026932386 failed; Android 50026932387 passed. Smart Hub introduced direct Settings route in violation of the existing Control Center entry rule.
 - Replaced direct Settings action with the existing Control Center entry. Preserved original regression assertions, added Smart Hub delegation assertion, regenerated verified shell asset hashes. Local source/hash checks passed; full CI and interactive acceptance pending. No deployment, native runtime or publisher change.
+
+## V3-PARITY-03a — Control Center navigation
+- PARITY-02b hotfix SHA 8f145947c9e5f5cfb442bc066a625424e08bdaab: Owner Linux 238/238; web 50032500462, Windows 50032500567, Android 50032500428 passed (Owner terminal). Native 154233609294, Windows 154233609129, Godot 154233608746 all passed.
+- Web Control Center adds Spaces (same existing editor from Home, account and runtime checks), signed-in Achievements (existing authorized API route), Switcher (honest no-active-product panel; existing Return action during a live product). No external tab or Windows process enumeration. Existing runtime-only return/audio/network controls remain unchanged. Localized labels and distinct existing glyphs.
+- Updated integrity manifest and regression tests. Full CI and interactive acceptance pending; no Gallery, recording, device synchronization or native redesign in this slice. No deployment, router, game repository or publisher changes.

@@ -106,7 +106,7 @@ function profileMenu() {
 }
 function center(initial=null) {
   if(transitioning)return;
-  toggleDock({go,afterLogout:async()=>{stopMusic();state.index=0;await refresh();}},initial==='power'?'power':null);
+  toggleDock({go,openSpaces:openSpacesFromDock,afterLogout:async()=>{stopMusic();state.index=0;await refresh();}},initial==='power'?'power':null);
 }
 document.addEventListener('sysone:control-center',center);
 // Stable shell nodes retain focus and active-state transitions between screens.
@@ -246,6 +246,24 @@ function scopedSpaces(account){
   }
   return homeSpaces;
 }
+async function openSpacesFromDock(){
+  const account=activeAccount();
+  if($('#productRuntime')||$('#sheet').open)return;
+  if(state.route!=='home')await go('home');
+  if(activeAccount()!==account||state.route!=='home'||$('#productRuntime')||$('#sheet').open)return;
+  editCurrentSpaces();
+}
+function editCurrentSpaces(){
+  const account=activeAccount(),layout=scopedSpaces(account);
+  const current=()=>activeAccount()===account&&state.route==='home'&&spacesAccount===account&&!$('#productRuntime');
+  if(!current())return;
+  const eligible=homeProducts(account?state.lib:[],inventory.account===account?inventory.ids:[],'home',Boolean(window.chrome?.webview));
+  editSpaces(layout,eligible,account,current,next=>{
+    if(!current())return false;
+    if(account){try{if(!writeSpaces(account,next,localStorage))return false;}catch{return false;}}
+    homeSpaces=next;state.index=0;redrawConsole();return true;
+  });
+}
 function home(main, filter = 'home', previousKey = null) {
   const account = state.me?.profile?.id || null;
   const eligible = homeProducts(account?state.lib:[], inventory.account === account ? inventory.ids : [], filter, Boolean(window.chrome?.webview));
@@ -267,7 +285,7 @@ function home(main, filter = 'home', previousKey = null) {
       if(!apply({...layout,active:pick.value})){pick.value=layout.active;notify('Space saqlanmadi.');}
       else main.querySelector('.homeSpaces select')?.focus({preventScroll:true});
     });
-    main.append(el('div',{class:'homeSpaces'},pick,btn('Manage spaces',()=>{if(current())editSpaces(layout,eligible,account,current,apply);},{ariaLabel:'Manage spaces'})));
+    main.append(el('div',{class:'homeSpaces'},pick,btn('Manage spaces',editCurrentSpaces,{ariaLabel:'Manage spaces'})));
   }
   const items = [
     ...(filter === 'home' ? [
