@@ -143,6 +143,28 @@ internal static class CatalogFixture
                 CaptureIndex.Resolve(gallery.FullName, captures[0] with { FileName = "../file.avi" }, owned) != null ||
                 CaptureIndex.Scan(gallery.FullName, Array.Empty<OwnedProduct>(), default).Length != 0)
                 throw new Exception("Capture index ownership or file boundary failed");
+            // A real 1x1 PNG; preview reads bytes without decoding them in this platform-neutral fixture.
+            var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=");
+            var screenshot = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".png");
+            File.WriteAllBytes(screenshot, png);
+            var shot = CaptureIndex.Scan(gallery.FullName, owned, default).Single(e => !e.IsVideo);
+            if (!(CaptureIndex.ReadScreenshot(gallery.FullName, shot, owned, default)?.SequenceEqual(png) ?? false) ||
+                CaptureIndex.ReadScreenshot(gallery.FullName, shot, Array.Empty<OwnedProduct>(), default) != null ||
+                CaptureIndex.ReadScreenshot(gallery.FullName, captures[0], owned, default) != null ||
+                CaptureIndex.ReadScreenshot(gallery.FullName, shot with { FileName = "../file.png" }, owned, default) != null ||
+                CaptureIndex.ReadScreenshot(gallery.FullName, shot with { Bytes = shot.Bytes + 1 }, owned, default) != null)
+                throw new Exception("Screenshot preview boundary failed");
+            try
+            {
+                CaptureIndex.ReadScreenshot(gallery.FullName, shot, owned, new CancellationToken(true));
+                throw new Exception("Screenshot cancellation ignored");
+            }
+            catch (OperationCanceledException) { }
+            png[16] = 255; // Invalid width, same length and timestamp.
+            File.WriteAllBytes(screenshot, png);
+            File.SetLastWriteTimeUtc(screenshot, shot.SavedUtc);
+            if (CaptureIndex.ReadScreenshot(gallery.FullName, shot, owned, default) != null)
+                throw new Exception("Invalid screenshot dimensions accepted");
         }
         finally { gallery.Delete(true); }
         var root = Directory.CreateTempSubdirectory("sysone-catalog-");

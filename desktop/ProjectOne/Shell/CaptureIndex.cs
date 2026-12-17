@@ -68,17 +68,51 @@ internal static class CaptureIndex
             input.ReadExactly(header);
             if (name.EndsWith(".png", StringComparison.Ordinal))
             {
-                if (!header[..8].SequenceEqual(new byte[] {137,80,78,71,13,10,26,10}) ||
-                    BinaryPrimitives.ReadUInt32BigEndian(header[8..12]) != 13 ||
-                    !header[12..16].SequenceEqual("IHDR"u8)) return null;
-                var width = BinaryPrimitives.ReadUInt32BigEndian(header[16..20]);
-                var height = BinaryPrimitives.ReadUInt32BigEndian(header[20..24]);
-                if (width == 0 || height == 0 || width > 8192 || height > 8192 || (ulong)width * height > 8_400_000) return null;
+                if (!ValidPngHeader(header)) return null;
             }
             else if (!header[..4].SequenceEqual("RIFF"u8) || !header[8..12].SequenceEqual("AVI "u8) ||
                 BinaryPrimitives.ReadUInt32LittleEndian(header[4..8]) != input.Length - 8)
                 return null;
             return (input.Length, info.LastWriteTimeUtc);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private static bool ValidPngHeader(ReadOnlySpan<byte> header)
+    {
+        if (header.Length < 24 || !header[..8].SequenceEqual(new byte[] {137,80,78,71,13,10,26,10}) ||
+            BinaryPrimitives.ReadUInt32BigEndian(header[8..12]) != 13 ||
+            !header[12..16].SequenceEqual("IHDR"u8)) return false;
+        var width = BinaryPrimitives.ReadUInt32BigEndian(header[16..20]);
+        var height = BinaryPrimitives.ReadUInt32BigEndian(header[20..24]);
+        return width > 0 && height > 0 && width <= 8192 && height <= 8192 && (ulong)width * height <= 8_400_000;
+    }
+
+    // Explicit, bounded screenshot preview. Never decode a pathname after releasing the file handle.
+    internal static byte[]? ReadScreenshot(string root, CaptureEntry entry, OwnedProduct[] owned, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (entry.IsVideo || !PackageFormat.Id(entry.ProductId) || !ValidName(entry.FileName) ||
+            !owned.Any(p => p.Product == entry.ProductId) || entry.Bytes < 24 || entry.Bytes > MaxBytes)
+            return null;
+        try
+        {
+            var path = Path.Combine(root, entry.ProductId, entry.FileName);
+            NativePackages.NoReparse(path);
+            using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var info = new FileInfo(path);
+            if ((info.Attributes & FileAttributes.ReparsePoint) != 0 || input.Length != entry.Bytes ||
+                info.LastWriteTimeUtc != entry.SavedUtc) return null;
+            Span<byte> header = stackalloc byte[24];
+            input.ReadExactly(header);
+            if (!ValidPngHeader(header)) return null;
+            token.ThrowIfCancellationRequested();
+            var bytes = new byte[(int)entry.Bytes];
+            header.CopyTo(bytes);
+            input.ReadExactly(bytes.AsSpan(24));
+            token.ThrowIfCancellationRequested();
+            if (input.Length != entry.Bytes || File.GetLastWriteTimeUtc(path) != entry.SavedUtc) return null;
+            return bytes;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }

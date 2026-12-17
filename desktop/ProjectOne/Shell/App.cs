@@ -1237,7 +1237,18 @@ internal sealed class Home
                     if (epoch != accountEpoch || actionToken.IsCancellationRequested || HasRunningProduct) return false;
                     return await Windows.System.Launcher.LaunchFileAsync(file);
                 }
-                await GalleryDialog.Show(View.XamlRoot, entries, message, OpenCapture, token);
+                bool CurrentGallery() => owner != null && epoch == accountEpoch && !token.IsCancellationRequested &&
+                    !HasRunningProduct && !libraryMutationActive;
+                async Task<byte[]?> ReadScreenshot(CaptureEntry entry, CancellationToken actionToken)
+                {
+                    if (!CurrentGallery()) return null;
+                    var identity = await account.Me(actionToken);
+                    if (identity.Profile?.Id != owner || !CurrentGallery()) return null;
+                    var owned = await account.Library(actionToken);
+                    var bytes = await Task.Run(() => CaptureIndex.ReadScreenshot(CaptureIndex.Root(owner!), entry, owned, actionToken), actionToken);
+                    return CurrentGallery() && !actionToken.IsCancellationRequested ? bytes : null;
+                }
+                await GalleryDialog.Show(View.XamlRoot, entries, message, OpenCapture, ReadScreenshot, CurrentGallery, token);
             }
             finally { galleryOpen = false; }
         }
