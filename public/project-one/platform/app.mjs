@@ -1,4 +1,6 @@
 import {profilePage} from './profile-menu.mjs';
+import {defaultSpaces,readSpaces,writeSpaces,selectSpace} from './spaces.mjs';
+import {editSpaces} from './spaces-ui.mjs';
 import {auditEvent,auditSnapshot} from './audit.mjs';
 import {openExternalProduct,openWebProduct} from './runtime.mjs';
 import {isSectionRoute,sectionMotion,homeDownloadVisible} from './section-layout.mjs';
@@ -234,9 +236,37 @@ document.addEventListener('sysone:audit-open',openAudit);
 window.addEventListener('error',()=>auditEvent('ui-error'));
 window.addEventListener('unhandledrejection',()=>auditEvent('ui-rejection'));
 auditEvent('shell-start');
+let spacesAccount, homeSpaces=defaultSpaces();
+function scopedSpaces(account){
+  if(spacesAccount!==account){
+    spacesAccount=account;
+    try{homeSpaces=account?readSpaces(account,localStorage):defaultSpaces();}catch{homeSpaces=defaultSpaces();}
+  }
+  return homeSpaces;
+}
 function home(main, filter = 'home', previousKey = null) {
   const account = state.me?.profile?.id || null;
-  const products = homeProducts(state.lib, inventory.account === account ? inventory.ids : [], filter, Boolean(window.chrome?.webview));
+  const eligible = homeProducts(account?state.lib:[], inventory.account === account ? inventory.ids : [], filter, Boolean(window.chrome?.webview));
+  const layout=scopedSpaces(account);
+  const products = filter==='home'?selectSpace(eligible,layout.spaces.find(s=>s.name===layout.active)):eligible;
+  if(filter==='home'){
+    const pick=el('select',{ariaLabel:'Active space'},layout.spaces.map(s=>el('option',{value:s.name},s.name)));
+    pick.value=layout.active;
+    const current=()=>activeAccount()===account&&state.route==='home'&&spacesAccount===account;
+    function apply(next){
+      if(!current())return false;
+      if(account){try{if(!writeSpaces(account,next,localStorage))return false;}catch{return false;}}
+      homeSpaces=next;
+      state.index=0;
+      redrawConsole();
+      return true;
+    }
+    pick.addEventListener('change',()=>{
+      if(!apply({...layout,active:pick.value})){pick.value=layout.active;notify('Space saqlanmadi.');}
+      else main.querySelector('.homeSpaces select')?.focus({preventScroll:true});
+    });
+    main.append(el('div',{class:'homeSpaces'},pick,btn('Manage spaces',()=>{if(current())editSpaces(layout,eligible,account,current,apply);},{ariaLabel:'Manage spaces'})));
+  }
   const items = [
     ...(filter === 'home' ? [{k:'store',title:label('store'),icon:'store'}] : []),
     ...products.map(p => ({k:p.product,title:p.name,icon:p.kind === 'GAME' ? 'games' : 'apps',product:p})),
@@ -488,6 +518,7 @@ async function navigate(name, params = {}, navigation = {}) {
   const current=routeSnapshot(from,{...routeParams,...(from==='settings'?{section:$('#page .settingsShell')?.dataset.section||routeParams.section}:{}),...(from==='signin'?{mode:$('#page .authPanel')?.dataset.mode||routeParams.mode}:{})},selectedRailKey());
   routeHistory=recordRoute(routeHistory,current,name,{accountChanged:historyAccount!==account,back:!!navigation.back,nextParams:params});
   if(historyAccount!==account)libraryFilters={query:'',filter:'all',order:'asc'};
+  scopedSpaces(account);
   historyAccount=account;routeParams=params;
   if (homeRoutes.has(from) && name === 'library') lastHomeKey = selectedRailKey();
   const previousKey = navigation.railKey || (from === 'library' && homeRoutes.has(name) ? lastHomeKey : null);

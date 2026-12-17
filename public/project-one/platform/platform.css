@@ -2374,3 +2374,10 @@ body:not(.contrast) .downloadCentered .launcherReleaseActions button{font-size:1
 #page .libraryFilters [role=status]{margin-inline-start:auto}
 #page .libraryPlatformNote{font-size:12px;margin:0 0 14px}
 #page .libraryPreview[hidden]{display:none}
+/* Spaces use existing shell controls and preserve a compact rail. */
+#page .homeSpaces{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 var(--gutter) 6px;flex:none}
+#page .homeSpaces select,#page .homeSpaces button{width:auto;max-width:100%;min-height:34px;padding:5px 10px}
+.spaceEditor{display:grid;gap:10px;min-width:0}
+.spaceEditor select,.spaceEditor input{max-width:100%;min-width:0}
+.spaceEditor .spaceActions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.spaceEditor .spaceActions button{width:auto;max-width:100%}
