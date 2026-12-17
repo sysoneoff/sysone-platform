@@ -59,10 +59,10 @@ export function listGallery(account,current){
   r.onsuccess=()=>{if(!current()||r.result.length>GALLERY_LIMITS.count)return fail(Error('Gallery holati tasdiqlanmadi.'));done(selectGallery(r.result,account));};
  });
 }
-export async function addGallery(account,file,current){
+export async function addGallery(account,file,current,{pngOnly=false}={}){
  if(!validAccount(account)||!current()||!(file instanceof Blob)||file.size>GALLERY_LIMITS.video)throw Error('Fayl yoki hisob mos emas.');
  const format=mediaFormat(new Uint8Array(await file.slice(0,32).arrayBuffer()),file.size);
- if(!format)throw Error('Faqat mos PNG, WebM yoki MP4 fayllari qabul qilinadi.');
+ if(!format||(pngOnly&&format.ext!=='png'))throw Error('Media formati mos emas.');
  const blob=new Blob([file],{type:format.mime});
  const row={account,id:crypto.randomUUID(),time:Date.now(),ext:format.ext,bytes:blob.size,blob};
  if(!current())throw Error('Hisob o‘zgardi.');

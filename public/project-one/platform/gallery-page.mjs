@@ -47,7 +47,7 @@ export async function galleryPage(go){
  async function reload(){const next=await listGallery(account,current);if(current()){rows=next;draw();}}
  input.addEventListener('change',()=>{const file=input.files?.[0];input.value='';if(file)void mutate(async()=>{await addGallery(account,file,current);status.textContent='Mahalliy fayl qo‘shildi.';});});
  for(const field of [format,order])field.addEventListener('change',()=>{release();draw();});
- root.append(el('p',{},'Faqat shu brauzerda saqlanadigan, foydalanuvchi tanlagan media. Serverga yuborilmaydi. Windows Gallery bilan sinxronlanmaydi. Bu avtomatik o‘yin capture tizimi emas.'),
+ root.append(el('p',{},'Faqat shu brauzerda saqlanadigan media: tanlangan fayllar va SDK orqali foydalanuvchi olgan screenshotlar. Serverga yuborilmaydi. Windows Gallery bilan sinxronlanmaydi.'),
   el('p',{},'Qurilma limiti: '+GALLERY_LIMITS.count+' fayl / 64 MiB; PNG 8 MiB, video 32 MiB. Brauzer ma’lumotlari tozalansa, media yo‘qolishi mumkin.'),
   el('div',{class:'galleryActions'},input,format,order,count),status,cards,preview,confirm);
  await authorize();await reload();

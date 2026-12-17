@@ -1,5 +1,7 @@
 import { $, api, state, btn, el, notify, uid } from './ui.mjs';
 import {auditEvent} from './audit.mjs';
+import {screenshotExchange,validateScreenshot} from './web-capture.mjs';
+import {addGallery} from './gallery-store.mjs';
 let externalOpening = false;
 export async function openExternalProduct(product) {
   if (externalOpening || document.querySelector('#productRuntime')) throw Error('Avval faol mahsulotni yoping.');
@@ -40,7 +42,10 @@ export async function openExternalProduct(product) {
 export async function openWebProduct(product) {
   if (document.querySelector('#productRuntime'))
     throw Error('Avval faol mahsulotni yoping.');
+  const launchAccount=state.me?.profile?.id;
+  if(!launchAccount)throw Error('Avval hisobga kiring.');
   const permit = await api('runtime/token', { product });
+  if(state.me?.profile?.id!==launchAccount||document.querySelector('#productRuntime'))throw Error('Sessiya o‘zgardi.');
   const prev = document.activeElement,
     layer = el('section', { id: 'productRuntime', ariaLabel: product }),
     frame = el('iframe', { title: product, referrerPolicy: 'no-referrer' });
@@ -57,7 +62,26 @@ export async function openWebProduct(product) {
     channel = new MessageChannel(),
     account = state.me.profile.id,
     prefix = 'so-product-save:' + account + ':' + product + ':';
-  let life = 0;
+  let life = 0, ended=false, capturing=false, captureEnabled=false;
+  const active=()=>!ended&&layer.isConnected&&state.me?.profile?.id===account;
+  const exchange=screenshotExchange({send,current:active});
+  const captureStatus=el('span',{role:'status','aria-live':'polite'},'O‘yin screenshot SDK yordamini tekshirish');
+  const screenshot=btn('Screenshot saqlash',async()=>{
+    if(capturing||!captureEnabled||!active())return;
+    capturing=true;
+    try{
+      captureStatus.textContent='Screenshot olinmoqda…';
+      const identity=await api('me',undefined,{signal:AbortSignal.timeout(6000)});
+      const owned=await api('packages/'+product,undefined,{signal:AbortSignal.timeout(6000)});
+      if(!active()||identity.profile?.id!==account||owned.account!==account)throw Error('Litsenziya yoki hisob tasdiqlanmadi.');
+      const blob=await validateScreenshot(await exchange.request());
+      const check=await api('packages/'+product,undefined,{signal:AbortSignal.timeout(6000)});
+      if(!active()||check.account!==account)throw Error('Sessiya tugadi.');
+      await addGallery(account,blob,active,{pngOnly:true});
+      if(active())captureStatus.textContent='Screenshot Gallery’da saqlandi.';
+    }catch(error){if(active())captureStatus.textContent=error.message||'Screenshot saqlanmadi.';}
+    finally{capturing=false;}
+  },{disabled:true});
   function send(data) {
     channel.port1.postMessage(data);
   }
@@ -68,6 +92,8 @@ export async function openWebProduct(product) {
     send({ type: toolbar.hidden ? 'resume' : 'overlay' });
   }
   function shutdown() {
+    if(ended)return;
+    ended=true;exchange.cancel();
     if(layer.isConnected)auditEvent('web-runtime-closed');
     clearInterval(life);
     channel.port1.close();
@@ -77,6 +103,7 @@ export async function openWebProduct(product) {
   toolbar.append(
     btn('Boshqaruv markazi',()=>document.dispatchEvent(new Event('sysone:control-center'))),
     btn('Audit (F9)',()=>document.dispatchEvent(new Event('sysone:audit-open'))),
+    screenshot,captureStatus,
     btn('Mahsulotga qaytish', toggle),
     btn('Mahsulotni yopish', shutdown),
   );
@@ -91,7 +118,12 @@ export async function openWebProduct(product) {
   };
   channel.port1.onmessage = async (e) => {
     const v = e.data;
-    if (!v || typeof v !== 'object') return;
+    if (!v || typeof v !== 'object'||!active()) return;
+    if(v.type==='capture-capability'){
+      captureEnabled=v.enabled===true;screenshot.disabled=!captureEnabled;
+      captureStatus.textContent=captureEnabled?'O‘yin screenshot olishni qo‘llaydi.':'O‘yin screenshot SDK’ni qo‘llamaydi.';return;
+    }
+    if(exchange.receive(v))return;
     if (v.type === 'overlay') {
       toggle();
       return;
@@ -144,7 +176,7 @@ export async function openWebProduct(product) {
   life = setInterval(async () => {
     try {
       const e = await api('packages/' + product);
-      if (e.account !== account) shutdown();
+      if (e.account !== account||!active()) shutdown();
     } catch {
       shutdown();
       notify('Litsenziya ulanishi tugadi.');

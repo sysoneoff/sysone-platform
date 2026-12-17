@@ -39,3 +39,7 @@ The signed `windows.exe/1` runtime now exposes the bounded local SDK protocol de
 ## Godot SDK v1
 
 See [Godot addon and headless tests](../../sdk/godot/README.md). The addon consumes the read-only Windows product bridge with a separate opt-in editor mode. No new cloud services or database migration. Native Windows and individual game integration remain pending.
+
+
+## Browser cooperative screenshot (optional)
+After `sysone:ready`, register `SysOne.onScreenshot(() => new Promise((resolve, reject) => gameCanvas.toBlob(b => b ? resolve(b) : reject(Error('capture failed')), 'image/png')))` where `gameCanvas` belongs to the product. The host requests a single PNG only when the player clicks **Screenshot saqlash** in the product toolbar. The host checks live account, entitlement, request correlation, PNG bounds and local Gallery quota. No unsolicited writes, desktop capture, microphone, server upload or external-frame capture. Call `SysOne.onScreenshot(null)` to unregister. Product code must supply its own rendered image; a returned PNG is not proof of actual viewport provenance. Installed Windows web/1 has a separate SDK contract.
