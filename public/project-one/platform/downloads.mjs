@@ -6,13 +6,28 @@ const phases={planning:'Mahalliy bo‘laklar tekshirilmoqda',authorize:'Litsenzi
 export function progressPercent(done,total){return Number.isFinite(done)&&Number.isFinite(total)&&total>0?Math.max(0,Math.min(100,Math.floor(done/total*100))):0;}
 export function remainingSeconds(done,total,speed){return Number.isFinite(done)&&Number.isFinite(total)&&Number.isFinite(speed)&&speed>0&&total>done&&done>=0?Math.ceil((total-done)/speed):null;}
 export function size(n){if(!Number.isFinite(n)||n<0)return '—';let v=n,i=0;while(v>=1024&&i<3){v/=1024;i++;}return v.toFixed(i?1:0)+' '+['B','KiB','MiB','GiB'][i];}
-let snapshot=null;
+let snapshot=null,snapshotAt=0;
+// Summary is presentation-only; no queue control or entitlement is inferred.
+export function summarizeQueue(data,account){
+ if(typeof account!=='string'||!account||data?.account!==account||!Array.isArray(data.items)||data.items.length>4096)return null;
+ const result={active:0,waiting:0,paused:0};
+ for(const j of data.items){
+  if(j?.state==='running')result.active++;
+  else if(j?.state==='queued'||j?.state==='scheduled')result.waiting++;
+  else if(j?.state==='paused')result.paused++;
+ }
+ return result;
+}
+export function dockQueueSummary(account,since){
+ if(!host()||!Number.isFinite(since)||snapshotAt<since)return null;
+ return summarizeQueue(snapshot,account);
+}
 export function downloadCommand(action,product=''){if(!host()){notify('Windows Launcher kerak.');return;}host().postMessage({kind:'download',action,product});}
 export function receiveDownload(d){
  if(d?.kind==='download-error'){notify(d.error||'Yuklama amali bajarilmadi.');return true;}
  if(d?.kind!=='download-snapshot')return false;
  if(d.account!==state.me?.profile?.id||!Array.isArray(d.items))return true;
- snapshot=d;document.dispatchEvent(new CustomEvent('sysone:downloads'));return true;
+ snapshot=d;snapshotAt=Date.now();document.dispatchEvent(new CustomEvent('sysone:downloads'));return true;
 }
 export function downloadPage(go){
  if(!host())return launcherDownloadPanel();

@@ -1,6 +1,7 @@
-import { $, state, el, btn, glyph, tr, api, fmt,changePreferences,desktopLocal } from './ui.mjs';
+import { $, state, el, btn, glyph, tr, api, fmt,changePreferences,desktopLocal,warmCatalog } from './ui.mjs';
 import {devicePrefs,isDockKey,saveDevicePrefs,PRESETS,motionReduced} from './settings-prefs.mjs';
 import { cue } from './sound.mjs';
+import {downloadCommand,dockQueueSummary} from './downloads.mjs';
 export function dockShortcut(e,shortcut='F8') {return isDockKey(e,shortcut);}
 export function dockMove(index,delta,count){return count>0?(index+delta+count)%count:0;}
 export function dockModules(signed,owner,runtime){
@@ -48,7 +49,7 @@ const descriptions={
  en:{home:'Return to Home',store:'Games and apps store',library:'Your library',audio:'Launcher sound and volume',network:'Server connectivity',downloads:'Products and downloads',multiplayer:'EOS and multiplayer status',notifications:'Notifications',wallet:'Redeem Code',family:'Family controls',plans:'Membership plans',settings:'Quick system settings',profile:'Account and profile',support:'Technical support',owner:'Manage the platform',power:'Exit and sign out',return:'Return to product',more:'All settings',volume:'Volume',contrast:'High contrast',dnd:'Do not disturb',quality:'Background quality'},
  ru:{home:'На главный экран',store:'Магазин игр и приложений',library:'Ваша библиотека',audio:'Звук и громкость лаунчера',network:'Связь с сервером',downloads:'Продукты и загрузки',multiplayer:'Состояние EOS и мультиплеера',notifications:'Уведомления',wallet:'Активировать код',family:'Семейный контроль',plans:'Тарифы подписки',settings:'Быстрые настройки',profile:'Аккаунт и профиль',support:'Техническая помощь',owner:'Управление платформой',power:'Выход и аккаунт',return:'Вернуться в приложение',more:'Все настройки',volume:'Громкость',contrast:'Высокий контраст',dnd:'Не беспокоить',quality:'Качество фона'}
 };
-let dialog,panel,rail,status,caption,previous,selected='home',epoch=0,request=0,actions,entries=[],buttons=[],selection=0,quick=null,closing=null;
+let dialog,panel,rail,status,caption,contextCards,previous,selected='home',epoch=0,request=0,actions,entries=[],buttons=[],selection=0,quick=null,closing=null;
 const parityCopy={
  uz:{switcher:'Switcher',spaces:'Spaces',achievements:'Yutuqlar',switcherDesc:'Joriy brauzer mahsuloti',spacesDesc:'Bosh ekran maydonlarini boshqarish',achievementsDesc:'Hisobingizdagi o‘yin yutuqlari',idle:'Bu brauzer oynasida faol mahsulot yo‘q. Boshqa oynalar va Windows jarayonlari bu yerda boshqarilmaydi.'},
  en:{switcher:'Switcher',spaces:'Spaces',achievements:'Achievements',switcherDesc:'Current browser product',spacesDesc:'Manage Home spaces',achievementsDesc:'Your game achievements',idle:'No product is active in this browser tab. Other tabs and Windows processes are not managed here.'},
@@ -61,6 +62,50 @@ const signed=()=>Boolean(state.me?.profile);
 const runtime=()=>Boolean($('#productRuntime'));
 const reduced=motionReduced;
 export const dockOpen=()=>Boolean(dialog?.open);
+export function dockContextKeys(active){return active?[]:['switcher','downloads','audio','hub'];}
+const contextText={
+ uz:{session:'Joriy sessiya',queue:'Yuklash navbati',sound:'Ovoz sozlamalari',catalog:'Katalog holati',idle:'Faol mahsulot yo‘q',browser:'Brauzer yuklamalari bu yerda kuzatilmaydi',login:'Hisobga kirish kerak',pending:'Launcher javobi kutilmoqda',active:'faol',waiting:'navbatda',paused:'pauzada',last:'Oxirgi holat',loading:'Tekshirilmoqda…',unavailable:'Katalog mavjud emas',saved:'Saqlangan katalog',published:'nashr qilingan mahsulot',level:'Launcher ovozi'},
+ en:{session:'Current session',queue:'Download queue',sound:'Sound preferences',catalog:'Catalog state',idle:'No active product',browser:'Browser downloads are not tracked here',login:'Sign in required',pending:'Waiting for Launcher',active:'active',waiting:'waiting',paused:'paused',last:'Last snapshot',loading:'Checking…',unavailable:'Catalog unavailable',saved:'Saved catalog',published:'published products',level:'Launcher volume'},
+ ru:{session:'Текущий сеанс',queue:'Очередь загрузок',sound:'Настройки звука',catalog:'Состояние каталога',idle:'Нет активного продукта',browser:'Загрузки браузера здесь не отслеживаются',login:'Войдите в аккаунт',pending:'Ожидание лаунчера',active:'активно',waiting:'в очереди',paused:'на паузе',last:'Последнее состояние',loading:'Проверка…',unavailable:'Каталог недоступен',saved:'Сохранённый каталог',published:'опубликовано',level:'Громкость лаунчера'}
+};
+const ctxWord=k=>(contextText[state.locale]||contextText.uz)[k];
+let contextCleanup=()=>{};
+function renderContext(){
+ contextCleanup();contextCleanup=()=>{};
+ contextCards.replaceChildren();
+ const keys=dockContextKeys(runtime());contextCards.hidden=!keys.length;
+ if(!keys.length)return;
+ const session=epoch,account=state.me?.profile?.id||null,since=Date.now();
+ const current=()=>dockOpen()&&!closing&&epoch===session&&!runtime()&&(state.me?.profile?.id||null)===account;
+ const values=new Map(),titles={switcher:'session',downloads:'queue',audio:'sound',hub:'catalog'};
+ for(const key of keys){
+  const value=el('span',{class:'dockContextValue'});values.set(key,value);
+  contextCards.append(action([el('span',{class:'dockContextTitle'},ctxWord(titles[key])),value],()=>{
+   if(!current())return;
+   if(key==='hub')return go('hub');
+   const index=entries.indexOf(key);if(index>=0)return activate(index);
+  },{class:'dockAction dockContextCard',ariaLabel:ctxWord(titles[key])}));
+ }
+ const put=(key,value)=>{values.get(key).textContent=value;};
+ put('switcher',ctxWord('idle'));
+ put('audio',state.pref.mute?word('muted'):ctxWord('level')+' '+devicePrefs().volume+'%');
+ put('catalog',ctxWord('loading'));
+ const native=desktopPowerAvailable();
+ put('downloads',!native?ctxWord('browser'):!account?ctxWord('login'):ctxWord('pending'));
+ if(native&&account){
+  const update=()=>{
+   if(!current())return;
+   const q=dockQueueSummary(account,since);
+   if(q)put('downloads',ctxWord('last')+': '+q.active+' '+ctxWord('active')+' · '+q.waiting+' '+ctxWord('waiting')+' · '+q.paused+' '+ctxWord('paused'));
+  };
+  document.addEventListener('sysone:downloads',update);
+  contextCleanup=()=>document.removeEventListener('sysone:downloads',update);
+  try{downloadCommand('snapshot');}catch{put('downloads',ctxWord('unavailable'));}
+ }
+ void warmCatalog().then(c=>{
+  if(current())put('catalog',Array.isArray(c?.items)?(c.offline?ctxWord('saved')+' · ':'')+c.items.length+' '+ctxWord('published'):ctxWord('unavailable'));
+ });
+}
 function action(label,fn,attrs={}){
  return btn(label,async()=>{if(closing)return;try{await fn();}catch{if(dockOpen())status.textContent=word('failed');}},{class:'dockAction',...attrs});
 }
@@ -68,7 +113,7 @@ async function go(route,params={}){await closeDock(false);return actions.go(rout
 export function closeDock(restore=true){
  if(closing)return closing;
  if(!dockOpen())return Promise.resolve();
- const target=previous;epoch++;request++;
+ const target=previous;epoch++;request++;contextCleanup();contextCleanup=()=>{};contextCards.replaceChildren();
  function finish(){
    dialog.close();dialog.classList.remove('dockClosing');quick=null;panel.hidden=true;
    if(restore&&target?.isConnected&&!target.closest('[inert]'))target.focus({preventScroll:true});
@@ -86,12 +131,13 @@ export function closeDock(restore=true){
 function initialize(){
  if(dialog)return;
  status=el('div',{class:'dockStatus',role:'status','aria-live':'polite'});
+ contextCards=el('div',{class:'dockContextCards',role:'group',ariaLabel:'Context cards',hidden:true});
  panel=el('section',{class:'dockPanel',id:'dockPanel',hidden:true,ariaLabel:desc('settings')});
  caption=el('p',{class:'dockCaption',id:'dockCaption','aria-live':'polite'});
  rail=el('div',{class:'dockRail',role:'group',ariaLabel:tr('center')});
  dialog=el('dialog',{id:'commandDock','aria-labelledby':'dockTitle'},
   el('div',{class:'dockTop'},el('h2',{id:'dockTitle'},tr('center')),action(glyph('close'),()=>closeDock(),{class:'dockClose',ariaLabel:word('close'),title:word('close')})),
-  panel,status,caption,
+  contextCards,panel,status,caption,
   el('div',{class:'dockRailWrap'},action(glyph('left'),()=>moveDock(-1),{class:'dockRailArrow',ariaLabel:'Oldingi bo‘lim'}),rail,action(glyph('right'),()=>moveDock(1),{class:'dockRailArrow',ariaLabel:'Keyingi bo‘lim'})),
   el('div',{class:'dockFooter'},el('span',{},el('kbd',{},'← →'),' · ',el('kbd',{},'Enter')),el('span',{},el('kbd',{'data-dock-shortcut':''},devicePrefs().shortcut),' / ',el('kbd',{},'Esc'),' ',word('close'))));
  document.body.append(dialog);
@@ -118,6 +164,7 @@ function initialize(){
 function renderPanel(){
  const key=quick,session=epoch,ticket=++request;
  status.textContent='';panel.hidden=!key;
+ contextCards.hidden=!!key||runtime();
  if(!key){panel.replaceChildren();return;}
  const detail=el('p',{class:'dockDetail'}),body=el('div',{class:'dockActions'});
  panel.setAttribute('aria-label',word(key));panel.replaceChildren(detail,body);
@@ -129,7 +176,7 @@ function renderPanel(){
   n.addEventListener('change',async()=>{
    // Serialize preference writes from this panel to avoid stale response races.
    const controls=[...body.querySelectorAll('input,select,button')];controls.forEach(c=>c.disabled=true);
-   try{await changePreferences({[name]:n.checked});}
+   try{await changePreferences({[name]:n.checked});if(current()&&!runtime()){const v=contextCards.querySelector('.dockContextCard:nth-child(3) .dockContextValue');if(v)v.textContent=state.pref.mute?word('muted'):ctxWord('level')+' '+devicePrefs().volume+'%';}}
    catch{n.checked=!!state.pref[name];if(current())status.textContent=word('failed');}
    finally{controls.forEach(c=>c.disabled=false);}
   });
@@ -138,7 +185,7 @@ function renderPanel(){
  function volume(){
   const n=el('input',{type:'range',min:0,max:100,step:5,value:devicePrefs().volume,ariaLabel:desc('volume')}),out=el('output',{},n.value+'%');
   n.addEventListener('input',()=>out.textContent=n.value+'%');
-  n.addEventListener('change',()=>{try{saveDevicePrefs({volume:Number(n.value)});}catch{n.value=devicePrefs().volume;out.textContent=n.value+'%';if(current())status.textContent=word('failed');}});
+  n.addEventListener('change',()=>{try{saveDevicePrefs({volume:Number(n.value)});if(current()&&!runtime()){const v=contextCards.querySelector('.dockContextCard:nth-child(3) .dockContextValue');if(v)v.textContent=state.pref.mute?word('muted'):ctxWord('level')+' '+devicePrefs().volume+'%';}}catch{n.value=devicePrefs().volume;out.textContent=n.value+'%';if(current())status.textContent=word('failed');}});
   body.append(el('label',{class:'dockQuickVolume'},desc('volume'),n,out));
  }
  switch(key){
@@ -218,7 +265,7 @@ export function toggleDock(callbacks,initial=null){
   n.addEventListener('pointerenter',()=>{if(!closing)caption.textContent=desc(k);});
   n.addEventListener('pointerleave',()=>{caption.textContent=desc(selected);});return n;
  });
- rail.replaceChildren(...buttons);dialog.showModal();
+ rail.replaceChildren(...buttons);dialog.showModal();renderContext();
  const initialIndex=entries.indexOf(initial);
  select(initialIndex>=0?initialIndex:Math.max(0,entries.indexOf(selected)),true);
  if(initialIndex>=0&&dockAction(initial,signed(),runtime()).type==='quick'){quick=initial;renderPanel();select(initialIndex);}
