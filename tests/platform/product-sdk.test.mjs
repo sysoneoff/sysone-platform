@@ -65,3 +65,20 @@ test('Per-game SDK uses fixed product/account, no arbitrary routes or provider c
  assert.match(w,/Serialize\(new \{product,account\}\)/);
  assert.doesNotMatch(s,/clientSecret|accessToken|refreshToken/);
 });
+
+
+test('native EXE screenshot targets one live product window without desktop fallback',()=>{
+ const h=read('desktop/ProjectOne/WindowsExeHost.cs'),r=read('desktop/ProjectOne/Shell/NativeRuntime.cs'),g=read('desktop/ProjectOne/Shell/ExeWindowCapture.cs'),a=read('desktop/ProjectOne/Shell/App.cs');
+ assert.match(h,/Running && !closing && Eligible\(window\) && !IsIconic\(window\)/);
+ assert.match(r,/identity.Profile\?\.Id != prepared.Account/);
+ assert.match(r,/product.Product == prepared.Product/);
+ assert.match(r,/SessionId == sessionId/);
+ assert.match(r,/ProductTools.WriteCapture\(prepared, png, Active\)/);
+ assert.match(g,/CreateForWindow\(window, iid, out item\)/);
+ assert.match(g,/Direct3D11CaptureFramePool.CreateFreeThreaded/);
+ assert.match(g,/frame.ContentSize.Width != size.Width/);
+ assert.match(g,/8_400_000/);
+ assert.doesNotMatch(g,/CreateForMonitor|CopyFromScreen|BitBlt|PrintWindow|IsBorderRequired\s*=/);
+ assert.match(a,/Save selected window screenshot/);
+ assert.match(a,/finally \{ captureCancel.Cancel\(\); \}/);
+});

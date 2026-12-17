@@ -1137,7 +1137,53 @@ internal sealed class Home
                     PrimaryButtonText = "Return to product", IsPrimaryButtonEnabled = nativeRuntime.CanSwitch,
                     SecondaryButtonText = "Close product", CloseButtonText = "Close switcher"
                 };
-                var result = await picker.ShowAsync();
+                using var captureCancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+                if (nativeRuntime.IsExe && windows.Count > 0)
+                {
+                    var capture = new Button { Content = "Save selected window screenshot" };
+                    var captureStatus = new TextBlock { TextWrapping = TextWrapping.Wrap,
+                        Text = "Captures only the selected product window; minimized or unsupported windows may be unavailable." };
+                    body.Children.Add(capture);
+                    body.Children.Add(captureStatus);
+                    capture.Click += async (_, _) =>
+                    {
+                        if (!capture.IsEnabled || captureCancel.IsCancellationRequested || runtimeExitPending ||
+                            libraryMutationActive || nativeRuntime.SessionId != sessionId ||
+                            choices.SelectedIndex < 0 || choices.SelectedIndex >= windows.Count) return;
+                        var selectedWindow = windows[choices.SelectedIndex].Handle;
+                        capture.IsEnabled = false;
+                        choices.IsEnabled = false;
+                        picker.IsPrimaryButtonEnabled = false;
+                        picker.IsSecondaryButtonEnabled = false;
+                        try
+                        {
+                            captureStatus.Text = "Capturing product window…";
+                            var saved = await nativeRuntime.CaptureWindow(sessionId, selectedWindow, captureCancel.Token);
+                            if (!captureCancel.IsCancellationRequested)
+                                captureStatus.Text = saved ? "Screenshot saved in Gallery." :
+                                    "Screenshot unavailable for this window.";
+                        }
+                        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
+                            ArgumentException or InvalidOperationException or HttpRequestException or JsonException or
+                            System.Runtime.InteropServices.COMException or System.ComponentModel.Win32Exception or OperationCanceledException)
+                        {
+                            if (!captureCancel.IsCancellationRequested) captureStatus.Text = "Capture unavailable or timed out.";
+                        }
+                        finally
+                        {
+                            if (!captureCancel.IsCancellationRequested && nativeRuntime.SessionId == sessionId)
+                            {
+                                capture.IsEnabled = true;
+                                choices.IsEnabled = true;
+                                picker.IsPrimaryButtonEnabled = nativeRuntime.CanSwitch;
+                                picker.IsSecondaryButtonEnabled = true;
+                            }
+                        }
+                    };
+                }
+                ContentDialogResult result;
+                try { result = await picker.ShowAsync(); }
+                finally { captureCancel.Cancel(); }
                 if (lifetime.IsCancellationRequested || runtimeExitPending || libraryMutationActive ||
                     nativeRuntime.SessionId != sessionId || !nativeRuntime.Running) return;
                 if (result == ContentDialogResult.Secondary)

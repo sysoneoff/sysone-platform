@@ -184,6 +184,27 @@ internal sealed class NativeRuntime(NativePackages packages, Account account) : 
         return true;
     }
 
+    public async Task<bool> CaptureWindow(Guid sessionId, IntPtr window, CancellationToken token)
+    {
+        if (host is not { } current || launch is not { } prepared || sessionCancel == null ||
+            SessionId != sessionId || saving || !current.CanCaptureWindow(window)) return false;
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token, sessionCancel.Token);
+        cancel.CancelAfter(TimeSpan.FromSeconds(8));
+        var ct = cancel.Token;
+        bool Active() => !ct.IsCancellationRequested && SessionId == sessionId &&
+            ReferenceEquals(host, current) && ReferenceEquals(launch, prepared) && !saving &&
+            current.CanCaptureWindow(window);
+        var identity = await account.Me(ct);
+        if (!Active() || identity.Profile?.Id != prepared.Account) return false;
+        var owned = await account.Library(ct);
+        if (!Active() || !System.Linq.Enumerable.Any(owned, product => product.Product == prepared.Product)) return false;
+        var png = await ExeWindowCapture.Take(window, Active, ct);
+        if (png == null || !Active()) return false;
+        // Keep final session validation on the shell dispatcher.
+        ProductTools.WriteCapture(prepared, png, Active);
+        return true;
+    }
+
     public async Task<bool> SaveAndExit(CancellationToken token)
     {
         if (host is not { } current || launch is not { } prepared || !CanSaveAndExit) return false;

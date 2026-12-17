@@ -87,6 +87,9 @@ namespace SysOne.ProjectOne
             return windows;
         }
 
+        internal bool CanCaptureWindow(IntPtr window) =>
+            Running && !closing && Eligible(window) && !IsIconic(window);
+
         internal bool RestoreProductWindow(IntPtr window)
         {
             if (!Running || !Eligible(window)) return false;
