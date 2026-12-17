@@ -38,3 +38,5 @@ test('Context cards mirror the four native groups without exposing navigation du
  assert.deepEqual(dockContextKeys(false),['switcher','downloads','audio','hub']);
  assert.deepEqual(dockContextKeys(true),[]);
 });
+
+test('Gallery is account-only and inaccessible during a live product',()=>{assert.ok(dockModules(true,false,false).includes('gallery'));assert.ok(!dockModules(false,false,false).includes('gallery'));assert.ok(!dockModules(true,true,true).includes('gallery'));});

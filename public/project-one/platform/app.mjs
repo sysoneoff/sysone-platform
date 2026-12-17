@@ -1,4 +1,5 @@
 import {profilePage} from './profile-menu.mjs';
+import {galleryPage} from './gallery-page.mjs';
 import {defaultSpaces,readSpaces,writeSpaces,selectSpace} from './spaces.mjs';
 import {editSpaces} from './spaces-ui.mjs';
 import {auditEvent,auditSnapshot} from './audit.mjs';
@@ -91,7 +92,7 @@ const getNav = () =>
         .map((n) => ({ key: n.id, label: n.label, icon: n.icon }))
     : ['home', 'library', 'apps', 'games'].map((key) => ({ key }));
 function label(k) {
-  return k === 'hub' ? 'Smart Hub' : k === 'profile' ? 'Hisob va profil' : k === 'windows-download' ? 'Download Center' : k === 'guide' ? 'Qo‘llanma' : k === 'ticket' ? 'Murojaat' : k === 'downloads' ? 'Download Manager' : k === 'owner'
+  return k === 'gallery' ? 'Gallery' : k === 'hub' ? 'Smart Hub' : k === 'profile' ? 'Hisob va profil' : k === 'windows-download' ? 'Download Center' : k === 'guide' ? 'Qo‘llanma' : k === 'ticket' ? 'Murojaat' : k === 'downloads' ? 'Download Manager' : k === 'owner'
     ? (state.me?.scopes?.includes('owner')?'Owner Center':'Admin Center')
     : k === 'devices'
       ? 'Qurilmalar'
@@ -598,7 +599,7 @@ async function navigate(name, params = {}, navigation = {}) {
     }
     return;
   }
-  const custom = ['profile','windows-download','guide','ticket','settings','owner','store','product','downloads','achievements','cloud','hub'].includes(name)?null:state.edition?.pages.find((x) => x.id === name);
+  const custom = ['profile','windows-download','guide','ticket','settings','owner','store','product','downloads','achievements','cloud','hub','gallery'].includes(name)?null:state.edition?.pages.find((x) => x.id === name);
   const ownerTitle={storage:'Server Storage Manager',achievements:'Achievement Manager',distribution:'Distribution Server Manager','design-history':'Dizayn nashrlari','legacy-catalog':'Katalog nashrlari',multiplayer:'Multiplayer',tickets:'Murojaatlar',audit:'Audit jurnali',admins:'Adminlar'};
   const title =
     (name==='owner'&&ownerTitle[params.section]) || custom?.title || getNav().find((n) => n.key === name)?.label || label(name);
@@ -625,6 +626,7 @@ async function navigate(name, params = {}, navigation = {}) {
     if(name==='profile')node=profilePage(go,async()=>{await api('auth/logout',{});stopMusic();state.index=0;await refresh();await go('welcome');});
     else if(name==='windows-download')node=launcherDownloadPanel({go});
     else if(name==='hub')node=await smartHub();
+    else if(name==='gallery')node=await galleryPage(go);
     else if (custom) {
       node = list(
         ...custom.blocks.map((b) =>
