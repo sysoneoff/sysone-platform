@@ -123,6 +123,18 @@ export function libraryStatus(product, installed, nativeHost) {
   return product.installable ? 'not-installed' : 'unavailable';
 }
 
+// Server-owned entries only. Browser never infers Windows installation from absent inventory.
+export function filterOwnedLibrary(owned, {query='', filter='all', order='asc'}={}, installed=[], nativeHost=false) {
+  const q=String(query).slice(0,120).trim().toLocaleLowerCase();
+  const rows=owned.filter(p=>String(p.name||'').toLocaleLowerCase().includes(q)&&
+    (filter==='all'||(nativeHost?
+      filter==='installed'&&installed.includes(p.product)||filter==='not-installed'&&!installed.includes(p.product):
+      filter==='browser'&&['web/1','external/web'].includes(p.runtime)||
+      filter==='windows'&&['windows.exe/1','native.canvas/1','web/1'].includes(p.runtime))));
+  return rows.sort((a,b)=>(order==='desc'?-1:1)*String(a.name).localeCompare(String(b.name),undefined,{sensitivity:'base'})||
+    (a.product<b.product?-1:a.product>b.product?1:0));
+}
+
 export const SHELL_MOTION = Object.freeze({duration:460,easing:'cubic-bezier(.22,.75,.22,1)'});
 export function shellBoxTransform(before, after) {
   if (!before || !after || ![before.left,before.top,before.width,before.height,after.left,after.top,after.width,after.height].every(Number.isFinite) ||

@@ -2367,3 +2367,10 @@ body:not(.contrast) .downloadCentered .launcherReleaseActions button{font-size:1
  @media(max-width:1000px){body:not(.contrast) #page .ownerV2{grid-template-columns:180px minmax(0,1fr)}}
  @media(max-width:720px){body:not(.contrast) #page .ownerV2{grid-template-columns:minmax(0,1fr);gap:12px}body:not(.contrast) #page .ownerV2Rail{max-width:100%;padding:2px 2px 6px}body:not(.contrast) #page .ownerV3Subnav{flex-wrap:nowrap}body:not(.contrast) #page .ownerV3Subnav button{flex:none}}
 }
+/* V3 cross-platform Library filters: responsive, keyboard-accessible, compact. */
+#page .libraryFilters{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 14px}
+#page .libraryFilters input,#page .libraryFilters select,#page .libraryFilters button{min-height:40px;max-width:100%;width:auto}
+#page .libraryFilters input{flex:1 1 180px;min-width:0}
+#page .libraryFilters [role=status]{margin-inline-start:auto}
+#page .libraryPlatformNote{font-size:12px;margin:0 0 14px}
+#page .libraryPreview[hidden]{display:none}

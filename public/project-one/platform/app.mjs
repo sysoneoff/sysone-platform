@@ -31,7 +31,7 @@ import {devicePrefs,applyDevicePrefs,setAdaptiveQuality,motionReduced} from './s
 import {startAdaptivePerformance} from './adaptive-performance.mjs';
 import {routeSnapshot,recordRoute,previousRoute,railIndex,createBrowserBackBridge} from './navigation.mjs';
 import { toggleDock, closeDock, dockOpen, dockShortcut, moveDock, desktopPowerAvailable, powerTitle } from './command-dock.mjs';
-import { carouselOffset, startScene, homeProducts, wheelPixels, isConsoleRoute, libraryStatus, SHELL_MOTION, shellBoxTransform, navigationMotion } from './scene.mjs';
+import { carouselOffset, startScene, homeProducts, wheelPixels, isConsoleRoute, libraryStatus, filterOwnedLibrary, SHELL_MOTION, shellBoxTransform, navigationMotion } from './scene.mjs';
 const homeRoutes = new Set(['home','apps','games']);
 let routeHistory=[], routeParams={}, historyAccount;
 function activeAccount(){return state.me?.profile?.id||null;}
@@ -326,11 +326,13 @@ function home(main, filter = 'home', previousKey = null) {
 function selectedRailKey() {
   return $('#page .consoleRow .tile.active')?.dataset.railKey || null;
 }
+let libraryFilters={query:'',filter:'all',order:'asc'};
 function renderLibrary(main, preferredKey = null) {
   const panel = el('section',{class:'libraryPanel',ariaLabel:tr('library')});
   const account = state.me?.profile?.id;
   const owned = account ? state.lib : [];
   const ids = inventory.account === account ? inventory.ids : [];
+  const nativeHost=Boolean(window.chrome?.webview);
   panel.append(el('div',{class:'libraryHeading'},
     el('h2',{},tr('library')),
     el('span',{class:'muted'},String(owned.length) + ' ta mahsulot'),...(account&&window.chrome?.webview?[btn('Yangilanishlarni tekshirish',async()=>{await refresh();if(state.route==='library')await go('library');})]:[])));
@@ -339,6 +341,14 @@ function renderLibrary(main, preferredKey = null) {
       account ? 'Do‘kondan olingan mahsulotlaringiz shu yerda ko‘rinadi.' : 'Shaxsiy mahsulotlaringizni ko‘rish uchun hisobga kiring.'),
       btn(account ? tr('store') : tr('signin'),()=>go(account ? 'store' : 'signin'),{class:'primary'}));
   } else {
+    const query=el('input',{type:'search',maxLength:120,value:libraryFilters.query,placeholder:'Mahsulotlarni qidirish',ariaLabel:'Kutubxonadan qidirish'});
+    const options=nativeHost?[['all','Barcha mahsulotlar'],['installed','O‘rnatilgan'],['not-installed','O‘rnatilmagan']]:
+      [['all','Barcha mahsulotlar'],['browser','Brauzerga mos'],['windows','Windows’ga mos']];
+    const filter=el('select',{ariaLabel:nativeHost?'O‘rnatish holati':'Platforma'},options.map(([value,text])=>el('option',{value},text)));
+    const sort=el('select',{ariaLabel:'Nom bo‘yicha saralash'},el('option',{value:'asc'},'Nom A–Z'),el('option',{value:'desc'},'Nom Z–A'));
+    filter.value=options.some(([value])=>value===libraryFilters.filter)?libraryFilters.filter:'all';
+    sort.value=libraryFilters.order;
+    const count=el('span',{class:'muted',role:'status','aria-live':'polite'});
     const grid = el('div',{class:'libraryGrid',role:'group',ariaLabel:'Kutubxona mahsulotlari'});
     const title=el('h3',{class:'libraryPreviewTitle'}),meta=el('div',{class:'libraryPreviewMeta'}),description=el('p',{class:'libraryPreviewDescription'});
     const preview=el('section',{class:'libraryPreview',ariaLabel:'Tanlangan mahsulot'},el('span',{class:'storeKicker'},'TANLANGAN MAHSULOT'),title,meta,description);
@@ -354,7 +364,15 @@ function renderLibrary(main, preferredKey = null) {
       meta.replaceChildren(el('span',{},productKinds[entry.p.kind]||entry.p.kind),runtimeBadge(entry.p.runtime),el('span',{class:'libraryStatus','data-status':entry.update?'update':entry.status},entry.badge));
       description.textContent=entry.p.about||'';description.hidden=!description.textContent;
     }
-    for (const p of owned) {
+    function draw(preferred=selected?.product){
+      if(activeAccount()!==account)return;
+      libraryFilters={query:query.value,filter:filter.value,order:sort.value};
+      const visible=filterOwnedLibrary(owned,libraryFilters,ids,nativeHost);
+      selected=null;cards.length=0;entries.length=0;grid.replaceChildren();
+      count.textContent=visible.length+' / '+owned.length+' ta mahsulot';
+      preview.hidden=!visible.length;
+      if(!visible.length){grid.append(empty('Mahsulot topilmadi','Qidiruv yoki filtrlarni o‘zgartiring.'));return;}
+      for (const p of visible) {
       const status = libraryStatus(p,ids,Boolean(window.chrome?.webview));
       const update=status==='installed'&&inventory.account===account&&productUpdate(p,inventory.packages[p.product]);
       const badge = update?'Yangilanish mavjud':{web:'Web',installed:'O‘rnatilgan','not-installed':'O‘rnatilmagan',unavailable:'Nashr mavjud emas'}[status];
@@ -370,8 +388,16 @@ function renderLibrary(main, preferredKey = null) {
       card.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();detail(p,go);}});
       cards.push(card);grid.append(card);
     }
+      selectProduct(Math.max(0,visible.findIndex(p=>p.product===preferred)));
+    }
+    query.addEventListener('input',()=>draw());
+    filter.addEventListener('change',()=>draw());
+    sort.addEventListener('change',()=>draw());
+    const reset=btn('Filtrlarni tiklash',()=>{query.value='';filter.value='all';sort.value='asc';draw();});
+    panel.append(el('div',{class:'libraryFilters'},query,filter,sort,reset,count));
+    if(!nativeHost)panel.append(el('p',{class:'muted libraryPlatformNote'},'Windows paketlarining o‘rnatilgan holati faqat Launcher orqali tekshiriladi.'));
     panel.append(el('div',{class:'libraryCollection'},grid,preview));
-    selectProduct(Math.max(0,owned.findIndex(p=>p.product===preferredKey)));
+    draw(preferredKey);
   }
   main.append(panel);
 }
@@ -461,6 +487,7 @@ async function navigate(name, params = {}, navigation = {}) {
   const account=activeAccount();
   const current=routeSnapshot(from,{...routeParams,...(from==='settings'?{section:$('#page .settingsShell')?.dataset.section||routeParams.section}:{}),...(from==='signin'?{mode:$('#page .authPanel')?.dataset.mode||routeParams.mode}:{})},selectedRailKey());
   routeHistory=recordRoute(routeHistory,current,name,{accountChanged:historyAccount!==account,back:!!navigation.back,nextParams:params});
+  if(historyAccount!==account)libraryFilters={query:'',filter:'all',order:'asc'};
   historyAccount=account;routeParams=params;
   if (homeRoutes.has(from) && name === 'library') lastHomeKey = selectedRailKey();
   const previousKey = navigation.railKey || (from === 'library' && homeRoutes.has(name) ? lastHomeKey : null);
