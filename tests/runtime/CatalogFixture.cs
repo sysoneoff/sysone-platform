@@ -159,6 +159,19 @@ internal static class CatalogFixture
             catch (OperationCanceledException) { }
             // A real 1x1 PNG; preview reads bytes without decoding them in this platform-neutral fixture.
             var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=");
+            var handoffId = Guid.NewGuid().ToString("N");
+            var handoff = Path.Combine(folder, ".sysone-capture-" + handoffId + ".png");
+            var submission = new SdkRequest { slot = handoffId, size = png.Length, digest = PackageFormat.Digest(png) };
+            File.WriteAllBytes(handoff, png);
+            if (!(CaptureIndex.ReadSubmittedScreenshot(folder, submission)?.SequenceEqual(png) ?? false))
+                throw new Exception("Valid screenshot handoff rejected");
+            submission.digest = new string('0', 64);
+            if (CaptureIndex.ReadSubmittedScreenshot(folder, submission) != null)
+                throw new Exception("Capture digest mismatch accepted");
+            submission.slot = "../bad";
+            if (CaptureIndex.ReadSubmittedScreenshot(folder, submission) != null || !File.Exists(handoff))
+                throw new Exception("Capture handoff path or source preservation failed");
+            File.Delete(handoff);
             var screenshot = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".png");
             File.WriteAllBytes(screenshot, png);
             var shot = CaptureIndex.Scan(gallery.FullName, owned, default).Single(e => !e.IsVideo);

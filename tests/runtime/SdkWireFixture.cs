@@ -31,11 +31,11 @@ internal static class SdkWireFixture
 
     private static SdkReply Call(ProductSdk sdk, string nonce, string method,
         string capability = null, string slot = null, string saveRequest = null, int protocol = 1,
-        bool split = false)
+        bool split = false, string digest = null, int size = 0)
     {
         var id = Guid.NewGuid().ToString("N");
         var request = new SdkRequest { v = protocol, id = id, nonce = nonce, method = method,
-            capability = capability, slot = slot, saveRequest = saveRequest };
+            capability = capability, slot = slot, saveRequest = saveRequest, digest = digest, size = size };
         var frame = PackageFormat.Serialize(request);
         using var client = Connect(sdk);
         using var stream = client.GetStream();
@@ -84,12 +84,12 @@ internal static class SdkWireFixture
     internal static void Run()
     {
         long clock = 0;
-        int active = 1, readyCount = 0;
+        int active = 1, readyCount = 0, captures = 0;
         var session = new CooperativeSession("previous", () => Interlocked.Read(ref clock));
         string firstId = Guid.NewGuid().ToString("N"), otherId = Guid.NewGuid().ToString("N");
         using var first = new ProductSdk("sdk-wire", "1.0", "account-a", Path.GetTempPath(),
             () => Volatile.Read(ref active) == 1, ready: () => Interlocked.Increment(ref readyCount),
-            session: session, sessionId: firstId);
+            session: session, sessionId: firstId, capture: _ => { Interlocked.Increment(ref captures); return true; });
         using var other = new ProductSdk("sdk-wire", "1.0", "account-b", Path.GetTempPath(),
             () => true, sessionId: otherId);
 
@@ -103,6 +103,17 @@ internal static class SdkWireFixture
         Check(Call(first, first.Nonce, "ping", protocol: 2).error == "invalid_request", "protocol version");
         Check(Call(first, first.Nonce, "hello").methods.Contains("session.poll"), "cooperative discovery");
         Check(!Call(other, other.Nonce, "hello").methods.Contains("session.poll"), "optional method discovery");
+        Check(Call(first, first.Nonce, "hello").methods.Contains("capture.submit") &&
+            !Call(other, other.Nonce, "hello").methods.Contains("capture.submit"), "optional capture discovery");
+        var shot = Guid.NewGuid().ToString("N");
+        string hash = new string('a', 64);
+        Check(!Call(first, other.Nonce, "capture.submit", "capture-png/1", shot, digest: hash, size: 128).ok &&
+            !Call(first, first.Nonce, "capture.submit", "capture-png/1", "../bad", digest: hash, size: 128).ok &&
+            !Call(first, first.Nonce, "capture.submit", "capture-png/1", shot, digest: hash, size: 9*1024*1024).ok &&
+            Volatile.Read(ref captures) == 0, "capture request validation");
+        Check(Call(first, first.Nonce, "capture.submit", "capture-png/1", shot, digest: hash, size: 128).ok &&
+            !Call(first, first.Nonce, "capture.submit", "capture-png/1", shot, digest: hash, size: 128).ok &&
+            Volatile.Read(ref captures) == 1, "capture rate limit and callback");
 
         RejectFrame(first, new byte[] { 10 });
         RejectFrame(first, Encoding.UTF8.GetBytes("{\n"));

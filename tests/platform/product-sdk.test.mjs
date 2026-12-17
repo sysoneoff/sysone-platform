@@ -10,7 +10,7 @@ test('SDK transport is per launch, local-only and capability scoped',()=>{
  assert.match(s,/MaxRequest=4096,MaxResponse=8192,DeadlineMs=3000/);
  assert.match(s,/if\(!SameNonce\(request.nonce,nonce\)\)/);
  assert.match(s,/if\(!active\)/);
- assert.deepEqual([...s.matchAll(/case "([^"]+)":/g)].map(x=>x[1]),['hello','ping','context','session.ready','session.poll','session.saved','session.restored','achievement.report','cloud.ticket','game.integration']);
+ assert.deepEqual([...s.matchAll(/case "([^"]+)":/g)].map(x=>x[1]),['hello','ping','context','session.ready','session.poll','session.saved','session.restored','capture.submit','achievement.report','cloud.ticket','game.integration']);
  assert.match(h,/env\["SYSONE_SDK_NONCE"\]=sdk.Nonce/);
  assert.match(h,/sdk\?\.Dispose\(\)/);
  assert.match(w,/m.version,envelope.account,/);
@@ -59,7 +59,7 @@ test('Per-game SDK uses fixed product/account, no arbitrary routes or provider c
  assert.match(s,/reply.integration=task.Result/);
  assert.match(s,/task.Result.Valid\(context.product\)/);
  assert.match(s,/pendingIntegration!=null&&!pendingIntegration.IsCompleted/);
- assert.match(h,/new ProductSdk\(product,version,account,save,\(\)=>Running,report,saveTicket,gameIntegration,\(\)=>sdkReady=true,session,sessionId\)/);
+ assert.match(h,/new ProductSdk\(product,version,account,save,\(\)=>Running,report,saveTicket,gameIntegration,\(\)=>sdkReady=true,session,sessionId,capture\)/);
  assert.match(w,/\(\)=>RequestGameIntegration\(host,id,account\)/);
  assert.match(w,/PrivateGet\("\/api\/v1\/multiplayer\/integration",4096,json\)/);
  assert.match(w,/Serialize\(new \{product,account\}\)/);

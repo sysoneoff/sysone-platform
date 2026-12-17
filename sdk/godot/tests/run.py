@@ -1,5 +1,6 @@
 """Run the Godot SDK in a real Godot process against bounded mock loopback replies."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,7 @@ INTEGRATION_CASES = ("integration-eos", "integration-custom", "integration-disab
 
 
 CHECKPOINT_CASES = ("checkpoint-flow", "checkpoint-invalid", "checkpoint-disconnect")
+CAPTURE_CASES = ("capture-accept", "capture-deny")
 
 
 def checkpoint_exchange(listener, nonce, directory, mode):
@@ -67,7 +69,8 @@ def run_case(godot, mode):
     env = {k: v for k, v in os.environ.items() if not k.startswith("SYSONE_")}
     integration_case = mode.startswith("integration-")
     checkpoint_case = mode in CHECKPOINT_CASES
-    expected = "unavailable" if mode in ("absent", "malformed") else ("connected" if mode == "fragmented" or integration_case or checkpoint_case else "disconnected")
+    capture_case = mode in CAPTURE_CASES
+    expected = "unavailable" if mode in ("absent", "malformed") else ("connected" if mode == "fragmented" or integration_case or checkpoint_case or capture_case else "disconnected")
     env["SYSONE_TEST_MODE"] = mode
     env["SYSONE_TEST_EXPECTED"] = expected
     listener = None
@@ -93,7 +96,7 @@ def run_case(godot, mode):
                     with listener:
                         client, _ = listener.accept()
                         # Integration fixtures accept a second, independent request.
-                        if not integration_case and not checkpoint_case:
+                        if not integration_case and not checkpoint_case and not capture_case:
                             listener.close()
                         with client:
                             client.settimeout(5)
@@ -115,6 +118,21 @@ def run_case(godot, mode):
                                 if part != raw[81:]:
                                     time.sleep(0.025)
                             # Match the native host: close immediately after the complete response.
+                        if capture_case:
+                            capture_client, _ = listener.accept()
+                            with capture_client:
+                                capture_client.settimeout(5)
+                                with capture_client.makefile("rb") as reader:
+                                    request = json.loads(reader.readline(4097))
+                                assert set(request) == {"v", "id", "nonce", "method", "capability", "slot", "size", "digest"}
+                                assert request["v"] == 1 and request["nonce"] == nonce and request["method"] == "capture.submit"
+                                assert request["capability"] == "capture-png/1"
+                                slot = request["slot"]
+                                assert len(slot) == 32 and all(ch in "0123456789abcdef" for ch in slot)
+                                png = (Path(directory) / (".sysone-capture-" + slot + ".png")).read_bytes()
+                                assert png.startswith(b"\x89PNG\r\n\x1a\n") and len(png) == request["size"]
+                                assert hashlib.sha256(png).hexdigest() == request["digest"]
+                                capture_client.sendall(json.dumps({"v": 1, "id": request["id"], "ok": mode == "capture-accept"}).encode("utf-8") + b"\n")
                         if checkpoint_case:
                             checkpoint_exchange(listener, nonce, directory, mode)
                         if integration_case:
@@ -179,14 +197,14 @@ def run_case(godot, mode):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--godot", default="godot")
-    parser.add_argument("--case", action="append", choices=BASE_CASES + INTEGRATION_CASES + CHECKPOINT_CASES,
+    parser.add_argument("--case", action="append", choices=BASE_CASES + INTEGRATION_CASES + CHECKPOINT_CASES + CAPTURE_CASES,
                         help="Run a selected fixture; repeat to select multiple")
     args = parser.parse_args()
     version_env = {k: v for k, v in os.environ.items() if not k.startswith("SYSONE_")}
     version = subprocess.run([args.godot, "--version"], env=version_env, capture_output=True,
                              text=True, errors="replace", timeout=10, check=True)
     print("GODOT VERSION:", version.stdout.strip(), flush=True)
-    selected = args.case or (BASE_CASES + INTEGRATION_CASES + CHECKPOINT_CASES)
+    selected = args.case or (BASE_CASES + INTEGRATION_CASES + CHECKPOINT_CASES + CAPTURE_CASES)
     for mode in selected:
         run_case(args.godot, mode)
     print(f"GODOT FIXTURES: {len(selected)}/{len(selected)} PASS", flush=True)

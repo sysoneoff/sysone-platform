@@ -133,7 +133,16 @@ internal sealed class NativeRuntime(NativePackages packages, Account account) : 
                     if (!candidate.Running || requests.IsCancellationRequested) return null!;
                     var integration = await account.GameIntegration(sessionLaunch.Product, sessionLaunch.Account, requests.Token);
                     return candidate.Running && !requests.IsCancellationRequested ? integration! : null!;
-                }, cancellation: token, cooperative: true, resumeSlot: resumeSlot), token);
+                }, cancellation: token, cooperative: true, resumeSlot: resumeSlot,
+                capture: request =>
+                {
+                    bool Active() => candidate.Running && !requests.IsCancellationRequested;
+                    if (!Active()) return false;
+                    var bytes = CaptureIndex.ReadSubmittedScreenshot(sessionLaunch.SaveDirectory, request);
+                    if (bytes == null || !Active()) return false;
+                    ProductTools.WriteCapture(sessionLaunch, bytes, Active);
+                    return true;
+                }), token);
             token.ThrowIfCancellationRequested();
             if (!candidate.Running) throw new InvalidOperationException("Product exited during startup.");
             host = candidate;

@@ -42,6 +42,19 @@ func _ready() -> void:
 					if SysOne.matches_multiplayer_build(snapshot, build):
 						_fail("wrong deployment accepted")
 						return
+		if mode.begins_with("capture-"):
+			var image := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+			image.fill(Color(0.2, 0.4, 0.8, 1))
+			var accepted := await SysOne.submit_screenshot(image)
+			if accepted != (mode == "capture-accept") or not SysOne.is_connected_to_launcher():
+				_fail("capture result mismatch")
+				return
+			if not DirAccess.get_files_at(SysOne.get_save_directory()).is_empty():
+				_fail("capture handoff not cleaned up")
+				return
+			print("SYSONE_GODOT_PASS " + expected)
+			get_tree().quit(0)
+			return
 		if mode.begins_with("checkpoint-"):
 			if not await _checkpoint_case(mode):
 				_fail("checkpoint case failed: " + mode)

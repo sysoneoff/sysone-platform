@@ -123,6 +123,32 @@ func _session_request(method: String, payload: Dictionary = {}) -> Dictionary:
 		_mark_disconnected()
 	return reply
 
+## Explicit game-owned screenshot, invoked only in response to the player's action.
+## Pass the game's rendered Image (e.g. after RenderingServer.frame_post_draw), never a desktop image.
+func submit_screenshot(image: Image) -> bool:
+	if not is_connected_to_launcher() or _busy or image == null or image.is_empty():
+		return false
+	if image.get_width() > 8192 or image.get_height() > 8192 or image.get_width() * image.get_height() > 8400000:
+		return false
+	var png := image.save_png_to_buffer()
+	if png.size() < 24 or png.size() > 8 * 1024 * 1024:
+		return false
+	var digest := CloudTransfer.digest(png)
+	if not Transport.valid_hex(digest, 64):
+		return false
+	var slot := Crypto.new().generate_random_bytes(16).hex_encode()
+	var path := get_save_directory().path_join(".sysone-capture-" + slot + ".png")
+	if FileAccess.file_exists(path):
+		return false
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_buffer(png)
+	file.close()
+	var response := await _session_request("capture.submit", {"slot": slot, "size": png.size(), "digest": digest})
+	DirAccess.remove_absolute(path)
+	return response.get("ok") == true
+
 func get_player_id() -> String:
 	return str(_context.get("player", "")) if is_connected_to_launcher() else ""
 

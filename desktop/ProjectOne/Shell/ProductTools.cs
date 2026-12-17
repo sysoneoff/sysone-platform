@@ -178,8 +178,9 @@ internal static class ProductTools
             throw new IOException("Insufficient disk space.");
     }
 
-    private static void WriteCapture(InstalledLaunch launch, byte[] bytes)
+    internal static void WriteCapture(InstalledLaunch launch, byte[] bytes, Func<bool>? active = null)
     {
+        if (active != null && !active()) throw new InvalidOperationException("Capture session ended.");
         if (bytes.Length == 0 || bytes.Length > MaxCaptureBytes) throw new IOException("Invalid capture size.");
         var folder = CaptureFolder(launch);
         using var lease = ReserveCapture(folder, bytes.Length);
@@ -189,6 +190,7 @@ internal static class ProductTools
         {
             using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 stream.Write(bytes);
+            if (active != null && !active()) throw new InvalidOperationException("Capture session ended.");
             File.Move(temp, path);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }

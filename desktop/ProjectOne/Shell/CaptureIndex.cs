@@ -201,6 +201,28 @@ internal static class CaptureIndex
         { return false; }
     }
 
+    // Only the exact per-game save-root handoff file; the SDK never receives an arbitrary path.
+    internal static byte[]? ReadSubmittedScreenshot(string saveRoot, SdkRequest request)
+    {
+        if (request.slot == null || request.slot.Length != 32 ||
+            !Guid.TryParseExact(request.slot, "N", out _) ||
+            request.size < 24 || request.size > 8 * 1024 * 1024 ||
+            request.digest == null || request.digest.Length != 64) return null;
+        try
+        {
+            var path = Path.Combine(saveRoot, ".sysone-capture-" + request.slot + ".png");
+            NativePackages.NoReparse(path);
+            if (!File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return null;
+            using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (input.Length != request.size) return null;
+            var bytes = new byte[request.size];
+            input.ReadExactly(bytes);
+            return ValidPngHeader(bytes) && PackageFormat.Digest(bytes) == request.digest ? bytes : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        { return null; }
+    }
+
     internal static string? Resolve(string root, CaptureEntry entry, OwnedProduct[] owned)
     {
         if (!PackageFormat.Id(entry.ProductId) || !ValidName(entry.FileName) ||
