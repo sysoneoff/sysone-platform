@@ -19,3 +19,9 @@ test('Price sorting ignores legacy values and keeps unpriced key products last',
  assert.deepEqual(filterCatalog(priced,{sort:'low'}).map(p=>p.product),['a','d','c','b']);
  assert.deepEqual(filterCatalog(priced,{sort:'high'}).map(p=>p.product),['c','d','a','b']);
 });
+
+test('Store offers name ordering in both directions without changing catalog input',()=>{
+ assert.deepEqual(filterCatalog(items,{sort:'name'}).map(x=>x.product),['a','b']);
+ assert.deepEqual(filterCatalog(items,{sort:'name-desc'}).map(x=>x.product),['b','a']);
+ assert.equal(items[0].product,'a');
+});

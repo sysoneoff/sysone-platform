@@ -2395,3 +2395,15 @@ body:not(.contrast) .downloadCentered .launcherReleaseActions button{font-size:1
 #commandDock .dockContextTitle{font-size:12px;opacity:.8}
 #commandDock .dockContextValue{font-size:13px;overflow-wrap:anywhere}
 @media(max-width:420px){#commandDock .dockContextCards{grid-template-columns:1fr}}
+/* Shared Home appearance choices; scoped to Home, not Store/Library or running products. */
+body[data-hide-home-artwork=true][data-route=home] #wall .wallScene{visibility:hidden}
+body[data-compact-home-tiles=true] #page.consoleHome:not(.consoleLibrary) .homeEditorial{--portrait-w:calc(clamp(86px,12.1vw,168px)*var(--card-scale,1)*var(--home-compact,1))}
+@media(max-width:650px){body[data-compact-home-tiles=true] #page.consoleHome:not(.consoleLibrary) .homeEditorial{--portrait-w:calc(clamp(82px,24vw,125px)*var(--card-scale,1)*var(--home-compact,1))}}
+@media(max-height:520px){body[data-compact-home-tiles=true] #page.consoleHome:not(.consoleLibrary) .homeEditorial{--portrait-w:calc(clamp(58px,9vw,95px)*var(--card-scale,1)*var(--home-compact,1))}}
+body[data-large-home-text=true] #page.consoleHome:not(.consoleLibrary) .homeEditorial .selectedTitle{font-size:clamp(26px,3.2vw,43px)}
+body[data-large-home-text=true] #page.consoleHome:not(.consoleLibrary) .homeEditorial .homeDescription{font-size:clamp(15px,1.3vw,18px)}
+@media(max-height:520px){body[data-large-home-text=true] #page.consoleHome:not(.consoleLibrary) .homeEditorial .selectedTitle{font-size:clamp(23px,2.9vw,35px)}}
+#page .helpSearch{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#page .helpSearch input{flex:1 1 180px;min-width:0;max-width:100%}
+#page .helpSearch button{width:auto;max-width:100%}
+#page .helpGuides{display:grid;gap:10px}

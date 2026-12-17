@@ -29,6 +29,11 @@ import {
   refresh,
   fileDownload,
 } from './ui.mjs';
+// Filters only the published guides already returned by the existing API.
+export function matchingGuides(guides,query=''){
+ const q=String(query).slice(0,120).trim().toLocaleLowerCase();
+ return guides.filter(g=>!q||[g.title,g.body].some(v=>String(v||'').toLocaleLowerCase().includes(q)));
+}
 const yes = (name, action) => btn(name, action, { class: 'primary' });
 const row = (...children) => el('div', { class: 'actions' }, children);
 export function detail(p,go){return go('product',{product:p.product});}
@@ -337,11 +342,18 @@ export async function screen(name, go, params = {}) {
     const guides = (
         await api('guides?locale=' + encodeURIComponent(state.locale))
       ).items,
-      children = guides.map((g) =>
-        item(g.title, 'Qo‘llanma', [
-          btn('O‘qish', () => go('guide',{id:g.id})),
-        ]),
-      );
+      children = [];
+    const search=el('input',{type:'search',maxLength:120,placeholder:'Qo‘llanmalarni qidirish',ariaLabel:'Qo‘llanmalarni qidirish'});
+    const guideList=el('div',{class:'helpGuides'}),count=el('span',{role:'status','aria-live':'polite'});
+    function drawGuides(){
+      const rows=matchingGuides(guides,search.value);
+      count.textContent=rows.length+' / '+guides.length+' ta qo‘llanma';
+      guideList.replaceChildren(...rows.map(g=>item(g.title,'Qo‘llanma',[btn('O‘qish',()=>go('guide',{id:g.id}))])));
+      if(!rows.length)guideList.append(empty(guides.length?'Qo‘llanma topilmadi':'Qo‘llanmalar hali nashr qilinmagan'));
+    }
+    search.addEventListener('input',drawGuides);
+    drawGuides();
+    const guidePanel=el('section',{},el('div',{class:'helpSearch'},search,btn('Tozalash',()=>{search.value='';drawGuides();search.focus();}),count),guideList);
     if (profile) {
       children.unshift(
         yes('Murojaat ochish', () =>
@@ -370,12 +382,8 @@ export async function screen(name, go, params = {}) {
     }
     if (!guides.length && profile && children.length===1)
       children.push(empty('Murojaatlar yo‘q','Yordam kerak bo‘lsa, yangi murojaat ochishingiz mumkin.'));
-    if (!children.length)
-      children.push(
-        empty('Qo‘llanmalar hali nashr qilinmagan'),
-        btn(tr('signin'), () => go('signin')),
-      );
-    return list(children);
+    if (!profile)children.push(btn(tr('signin'), () => go('signin')));
+    return list(guidePanel,children);
   }
   if (!profile)
     return list(

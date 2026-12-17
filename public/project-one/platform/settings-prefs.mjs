@@ -1,5 +1,5 @@
 // Device-only preferences. No account credentials, product data or server claims.
-export const DEFAULT_PREFS=Object.freeze({scale:100,cards:100,light:80,rays:true,particles:true,particleFPS:30,blur:20,volume:75,bootSound:true,uiSound:true,noticeSound:true,shortcut:'F8',wheel:100,clock:'24',quality:'balanced',motionMode:'system'});
+export const DEFAULT_PREFS=Object.freeze({scale:100,cards:100,light:80,rays:true,particles:true,particleFPS:30,blur:20,volume:75,bootSound:true,uiSound:true,noticeSound:true,shortcut:'F8',wheel:100,clock:'24',quality:'balanced',motionMode:'system',hideHomeArtwork:false,compactHomeTiles:false,largeHomeText:false,backspaceNavigation:false});
 export const PRESETS=Object.freeze({eco:{rays:false,particles:false,particleFPS:15,blur:6,light:45},balanced:{rays:true,particles:true,particleFPS:30,blur:20,light:80},quality:{rays:true,particles:true,particleFPS:60,blur:26,light:100}});
 const choices={motionMode:['system','full'],shortcut:['F8','Ctrl+Shift+Space'],clock:['24','12'],quality:['auto','eco','balanced','quality','custom'],particleFPS:[15,30,60]};
 const ranges={scale:[85,125],cards:[80,115],light:[0,100],blur:[0,26],volume:[0,100],wheel:[50,200]};
@@ -44,8 +44,11 @@ export function applyDevicePrefs(){
  const stored=devicePrefs(),p=effectiveDevicePrefs(stored),r=document.documentElement,b=document.body;
  b.dataset.quality=p.effectiveQuality;
  b.dataset.qualityMode=stored.quality;
+ b.dataset.hideHomeArtwork=String(stored.hideHomeArtwork);
+ b.dataset.largeHomeText=String(stored.largeHomeText);
+ b.dataset.compactHomeTiles=String(stored.compactHomeTiles);
  applyMotionPrefs(stored);
- for(const [k,v] of Object.entries({'ui-scale':p.scale/100,'card-scale':p.cards/100,'light-level':p.light/100,'glass-blur':p.blur+'px'}))r.style.setProperty('--'+k,String(v));
+ for(const [k,v] of Object.entries({'ui-scale':p.scale/100,'card-scale':p.cards/100,'home-compact':stored.compactHomeTiles?0.82:1,'light-level':p.light/100,'glass-blur':p.blur+'px'}))r.style.setProperty('--'+k,String(v));
  b.dataset.rays=String(p.rays);b.dataset.particles=String(p.particles);b.dataset.particleFps=String(p.particleFPS);
  document.querySelectorAll('[data-dock-shortcut]').forEach(n=>n.textContent=p.shortcut);
  document.dispatchEvent(new Event('sysone:device-settings'));return stored;
@@ -63,3 +66,6 @@ export function isDockKey(e,shortcut='F8'){
  if(shortcut==='Ctrl+Shift+Space')return e.code==='Space'&&e.ctrlKey&&e.shiftKey;
  return e.key==='F8'&&!e.ctrlKey&&!e.shiftKey;
 }
+
+// Browser Backspace navigation is explicitly opt-in and never handles editable fields.
+export function backspaceBack(e,p,blocked=false){return !blocked&&p?.backspaceNavigation===true&&e.key==='Backspace'&&!e.defaultPrevented&&!e.repeat&&!e.isComposing&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.shiftKey&&!e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]');}

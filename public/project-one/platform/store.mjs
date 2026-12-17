@@ -35,7 +35,7 @@ export function filterCatalog(items,filters,owned=new Set()){
    if(x===null||y===null)return x===y?sortName(a,b):x===null?1:-1;
    return (filters.sort==='low'?x-y:y-x)||sortName(a,b);
  });
- return rows.sort(filters.sort==='new'?sortRecent:sortName);
+ return rows.sort(filters.sort==='new'?sortRecent:filters.sort==='name-desc'?(a,b)=>b.name.localeCompare(a.name)||a.product.localeCompare(b.product):sortName);
 }
 const fallback=()=>el('span',{class:'storeFallback','aria-hidden':'true'},'SYSONE');
 function artwork(p,kind){
@@ -75,7 +75,7 @@ export async function storePage(go){
  const select=(label,values,key)=>{const n=el('select',{ariaLabel:label},values.map(([v,t])=>el('option',{value:v},t)));n.value=filters[key];n.addEventListener('change',()=>{filters[key]=n.value;render();});return n;};
  const cost=select('Narx',[['all','Barcha narxlar'],['free','Bepul'],['paid','Pullik'],...(!data.offline&&state.me?.profile?[['owned','Kutubxonada']]:[])],'cost');
  const platform=select('Platforma',[['all','Barcha platformalar'],['windows','Windows'],['browser','Browser']],'platform');
- const sort=select('Tartiblash',[['new','Yangi nashrlar'],['name','Nomi bo‘yicha'],['low','Arzonidan'],['high','Qimmatidan']],'sort');
+ const sort=select('Tartiblash',[['new','Yangi nashrlar'],['name','Nom A–Z'],['name-desc','Nom Z–A'],['low','Arzonidan'],['high','Qimmatidan']],'sort');
  const grid=el('div',{class:'storeGrid'}),count=el('p',{class:'muted',role:'status'}),heading=el('h2',{},'Barcha mahsulotlar');
  const more=btn('Yana ko‘rsatish',()=>{limit+=24;drawGrid();});let limit=24;
  for(const [kind,title] of [['','Barchasi'],['GAME','O‘yinlar'],['SOFTWARE','Dasturlar'],['THEME','Mavzular']])categories.append(btn(title,()=>{filters.kind=kind;render();},{'data-kind':kind,'aria-pressed':String(kind===filters.kind)}));

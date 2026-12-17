@@ -15,7 +15,7 @@ internal sealed class StoreSurface : Grid
     private readonly ComboBox category = new() { Header = "Category", ItemsSource = new[] { "All", "Games", "Apps" }, SelectedIndex = 0, MinWidth = 118 };
     private readonly ComboBox access = new() { Header = "Access", ItemsSource = new[] { "All", "Free", "Product Key" }, SelectedIndex = 0,
         MinWidth = 132 };
-    private readonly ComboBox order = new() { Header = "Order", ItemsSource = new[] { "Name", "Price ↑", "Price ↓" }, SelectedIndex = 0,
+    private readonly ComboBox order = new() { Header = "Order", ItemsSource = new[] { "Name A–Z", "Price ↑", "Price ↓", "Name Z–A" }, SelectedIndex = 0,
         MinWidth = 132 };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.8 };
     private string catalogState = "";
@@ -109,9 +109,9 @@ internal sealed class StoreSurface : Grid
     {
         if (catalog is null) { Products.ItemsSource = null; status.Text = catalogState; return; }
         var selected = (Products.SelectedItem as Product)?.ProductId;
-        var filtered = Catalog.Filter(catalog, 2, query.Text, access.SelectedIndex, order.SelectedIndex)
+        var filtered = Catalog.Filter(catalog, 2, query.Text, access.SelectedIndex, order.SelectedIndex == 3 ? 0 : order.SelectedIndex)
             .Where(p => category.SelectedIndex <= 0 || p.Kind == (category.SelectedIndex == 1 ? "GAME" : "SOFTWARE"));
-        var visible = (order.SelectedIndex <= 0 ? filtered.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase) : filtered).ToArray();
+        var visible = (order.SelectedIndex == 3 ? filtered.OrderByDescending(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(p => p.ProductId, StringComparer.Ordinal) : order.SelectedIndex <= 0 ? filtered.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(p => p.ProductId, StringComparer.Ordinal) : filtered).ToArray();
         Products.ItemsSource = visible;
         Products.SelectedItem = visible.FirstOrDefault(p => p.ProductId == selected);
         var resultState = visible.Length == 0
