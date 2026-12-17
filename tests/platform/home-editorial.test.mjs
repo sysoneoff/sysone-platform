@@ -5,7 +5,9 @@ const read=n=>readFileSync(new URL('../../public/project-one/platform/'+n,import
 const a=read('app.mjs'),c=read('platform.css');
 const h=a.slice(a.indexOf('function home('),a.indexOf('function selectedRailKey('));
 test('Home editorial stage stays connected to the real selection and existing activation',()=>{
- assert.match(h,/homeProducts\(state.lib/);
+ assert.match(h,/const eligible = homeProducts\(account\?state\.lib:\[\], inventory\.account === account \? inventory\.ids : \[\], filter, Boolean\(window\.chrome\?\.webview\)\)/);
+ assert.match(h,/const products = filter==='home'\?selectSpace\(eligible,layout\.spaces\.find\(s=>s\.name===layout\.active\)\):eligible/);
+ assert.match(h,/\.\.\.products\.map\(p => \(\{k:p\.product/);
  assert.match(h,/el\('div',\{class:'railViewport'\},mask,prev,next\), hero/);
  assert.doesNotMatch(h,/homeRailHeader|homePosition|Sizning platformangiz/);
  assert.match(h,/title.textContent = x.title/);
