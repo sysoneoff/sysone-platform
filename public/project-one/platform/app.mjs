@@ -73,6 +73,7 @@ const info = {
   library: 'Hisobingizga olingan mahsulotlar va o‘rnatish imkoniyatlari.',
   music: 'Qurilmangizdagi musiqalarni tanlang va navbat bilan tinglang.',
   support: 'Qo‘llanmalarni o‘qing yoki yordam xizmatiga murojaat qiling.',
+  hub: 'Katalog, hisob va joriy brauzer holatini tekshiring.',
   search: 'Katalog va qo‘llanmalarni qidiring.',
   settings: 'Til, ovoz, harakat va maxfiylikni moslang.',
 };
@@ -81,6 +82,7 @@ const meta = {
   library: 'Shaxsiy to‘plam',
   music: 'Media',
   support: 'SysOne yordam xizmati',
+  hub: 'SYSONE / SMART HUB',
 };
 const getNav = () =>
   state.edition
@@ -89,7 +91,7 @@ const getNav = () =>
         .map((n) => ({ key: n.id, label: n.label, icon: n.icon }))
     : ['home', 'library', 'apps', 'games'].map((key) => ({ key }));
 function label(k) {
-  return k === 'profile' ? 'Hisob va profil' : k === 'windows-download' ? 'Download Center' : k === 'guide' ? 'Qo‘llanma' : k === 'ticket' ? 'Murojaat' : k === 'downloads' ? 'Download Manager' : k === 'owner'
+  return k === 'hub' ? 'Smart Hub' : k === 'profile' ? 'Hisob va profil' : k === 'windows-download' ? 'Download Center' : k === 'guide' ? 'Qo‘llanma' : k === 'ticket' ? 'Murojaat' : k === 'downloads' ? 'Download Manager' : k === 'owner'
     ? (state.me?.scopes?.includes('owner')?'Owner Center':'Admin Center')
     : k === 'devices'
       ? 'Qurilmalar'
@@ -268,9 +270,13 @@ function home(main, filter = 'home', previousKey = null) {
     main.append(el('div',{class:'homeSpaces'},pick,btn('Manage spaces',()=>{if(current())editSpaces(layout,eligible,account,current,apply);},{ariaLabel:'Manage spaces'})));
   }
   const items = [
-    ...(filter === 'home' ? [{k:'store',title:label('store'),icon:'store'}] : []),
+    ...(filter === 'home' ? [
+      {k:'store',title:label('store'),icon:'store'},
+      {k:'support',title:label('support'),icon:'info'},
+      {k:'library',title:label('library'),icon:'library'},
+      {k:'hub',title:label('hub'),icon:'studio'}
+    ] : []),
     ...products.map(p => ({k:p.product,title:p.name,icon:p.kind === 'GAME' ? 'games' : 'apps',product:p})),
-    ...(filter === 'home' ? [{k:'support',title:label('support'),icon:'info'}] : []),
   ];
   showWallpaper();
   if (!items.length) {
@@ -352,6 +358,21 @@ function home(main, filter = 'home', previousKey = null) {
     if(touchX !== null && Math.abs(dx)>38 && Math.abs(dx)>Math.abs(dy)) state.move?.(dx<0?1:-1);
     touchX=touchY=null;
   },{passive:true});
+}
+// A browser Hub reports browser facts, never Windows disk, GPU or package trust.
+async function smartHub(){
+  const account=activeAccount();
+  const catalog=await warmCatalog();
+  const same=activeAccount()===account;
+  const catalogText=Array.isArray(catalog?.items)?
+    (catalog.offline?'Saqlangan katalog: ':'Nashr qilingan mahsulotlar: ')+catalog.items.length:'Katalog mavjud emas';
+  const connection=state.online===true?'Server bilan aloqa tasdiqlangan':state.online===false?'Server bilan aloqa mavjud emas':'Server holati noma’lum';
+  const ownership=!same||!account?'Hisobga kirish kerak':state.serviceIssues?.includes('library')?'Kutubxona holati tasdiqlanmagan':String(state.lib.length)+' ta mahsulot';
+  const facts=[['Katalog',catalogText],['Ulanish',connection],['Kutubxona',ownership],
+    ['Grafik rejim',devicePrefs().quality],['Native resurslar','Windows resurslari va imzo holati Native Launcher orqali tekshiriladi.']];
+  return el('section',{class:'smartHubWeb'},el('div',{class:'smartHubFacts'},facts.map(([title,value])=>
+    el('article',{class:'smartHubFact'},el('h2',{},title),el('p',{},value)))),
+    el('div',{class:'spaceActions'},btn('Kutubxona',()=>go('library'),{class:'primary'}),btn('Sozlamalar',()=>go('settings')),btn('Yangilash',()=>go('hub'))));
 }
 function selectedRailKey() {
   return $('#page .consoleRow .tile.active')?.dataset.railKey || null;
@@ -559,7 +580,7 @@ async function navigate(name, params = {}, navigation = {}) {
     }
     return;
   }
-  const custom = ['profile','windows-download','guide','ticket','settings','owner','store','product','downloads','achievements','cloud'].includes(name)?null:state.edition?.pages.find((x) => x.id === name);
+  const custom = ['profile','windows-download','guide','ticket','settings','owner','store','product','downloads','achievements','cloud','hub'].includes(name)?null:state.edition?.pages.find((x) => x.id === name);
   const ownerTitle={storage:'Server Storage Manager',achievements:'Achievement Manager',distribution:'Distribution Server Manager','design-history':'Dizayn nashrlari','legacy-catalog':'Katalog nashrlari',multiplayer:'Multiplayer',tickets:'Murojaatlar',audit:'Audit jurnali',admins:'Adminlar'};
   const title =
     (name==='owner'&&ownerTitle[params.section]) || custom?.title || getNav().find((n) => n.key === name)?.label || label(name);
@@ -585,6 +606,7 @@ async function navigate(name, params = {}, navigation = {}) {
     let node;
     if(name==='profile')node=profilePage(go,async()=>{await api('auth/logout',{});stopMusic();state.index=0;await refresh();await go('welcome');});
     else if(name==='windows-download')node=launcherDownloadPanel({go});
+    else if(name==='hub')node=await smartHub();
     else if (custom) {
       node = list(
         ...custom.blocks.map((b) =>

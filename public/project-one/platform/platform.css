@@ -2381,3 +2381,10 @@ body:not(.contrast) .downloadCentered .launcherReleaseActions button{font-size:1
 .spaceEditor select,.spaceEditor input{max-width:100%;min-width:0}
 .spaceEditor .spaceActions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .spaceEditor .spaceActions button{width:auto;max-width:100%}
+/* Web Smart Hub: honest platform-specific facts. */
+.smartHubWeb{display:grid;gap:16px}
+.smartHubFacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
+.smartHubFact{padding:14px;border:1px solid #ffffff26;border-radius:12px;min-width:0}
+.smartHubFact h2{font-size:14px;margin:0 0 8px}
+.smartHubFact p{font-size:14px;color:var(--muted);margin:0;overflow-wrap:anywhere}
+.smartHubWeb .spaceActions{display:flex;gap:8px;flex-wrap:wrap}

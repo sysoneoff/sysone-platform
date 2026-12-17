@@ -147,3 +147,8 @@ The grouped batch list is sequencing, not a substitute for the 160 feature dossi
 ### V3-PARITY-02a Hotfix 1
 - SHA 92327c34dfa068577088eec1414fe7d24d00f9ce: Windows CI 50024186178 failed at platform validation (235/236 passed, job 154205025041); native WinUI and Godot passed; Android 50024186291 passed; web candidate 50024186175 failed. Windows failure traced to outdated Home editorial source assertion expecting unguarded state.lib.
 - Replaced only that stale assertion with stricter checks for account-guarded library input, scoped inventory, Spaces projection and use of projected items in the rail. Existing launch/layout assertions and functional Spaces tests retained. No runtime, hash manifest, deployment or publisher change. CI pending.
+
+## V3-PARITY-02b — Home system rail and browser Smart Hub
+- Hotfix SHA 5e22827f5357e879c7b826668f55438e53a00dad: Owner Linux 236/236; Windows 50025775236 and Android 50025774917 passed. Previous web candidate failed; new web candidate validation required.
+- Home system rail now follows native Store, Help (existing support route), Library, Smart Hub order before products. Existing owned, platform-eligible product projection and launch gates retained. Browser Smart Hub reports real catalog/cache, last server connection status, account-scoped library count and selected graphics mode; native resource/trust metrics explicitly unavailable. Existing navigation aliases remain for compatibility.
+- Updated shell integrity manifest and source regression test. Browser/Windows CI and interactive visual acceptance pending. Native published-catalog versus browser owned-product policy, device synchronization and visual parity remain open. No deploy, game repository, native runtime or publisher changes.

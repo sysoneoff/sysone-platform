@@ -30,3 +30,17 @@ test('Home layout has bounded short-screen rules and no new animated effects',()
  assert.doesNotMatch(layer,/homeRailHeader|homePosition/);
  assert.doesNotMatch(layer,/@keyframes|backdrop-filter:blur|url\(/);
 });
+
+test('Home system rail matches native order and Smart Hub uses actual browser facts',()=>{
+ const keys=['store','support','library','hub'];
+ let previous=-1;
+ for(const key of keys){const i=h.indexOf("{k:'"+key+"'");assert.ok(i>previous);previous=i;}
+ assert.ok(h.indexOf('...products.map')>previous);
+ assert.match(a,/else if\(name==='hub'\)node=await smartHub\(\)/);
+ const hub=a.slice(a.indexOf('async function smartHub()'),a.indexOf('function selectedRailKey()'));
+ assert.match(hub,/await warmCatalog\(\)/);
+ assert.match(hub,/catalog\.offline/);
+ assert.match(hub,/activeAccount\(\)===account/);
+ assert.match(hub,/state\.serviceIssues\?\.includes\('library'\)/);
+ assert.doesNotMatch(hub,/deviceMemory|hardwareConcurrency|navigator\.storage\.estimate/);
+});
