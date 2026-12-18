@@ -92,6 +92,8 @@ try{
  // a paused scene behind after it closes.
  await page.keyboard.press('F8');
  await page.locator('#commandDock[open]').waitFor();
+ assert.equal(await page.locator('#commandDock .dockContextCard').count(),4);
+ await page.waitForFunction(()=>document.querySelector('#commandDock .dockContextCard:last-child .dockContextValue')?.textContent.trim().length>0);
  await frozen();
  await page.keyboard.press('Escape');
  await page.locator('#commandDock[open]').waitFor({state:'detached'});

@@ -90,7 +90,7 @@ function renderContext(){
  const put=(key,value)=>{values.get(key).textContent=value;};
  put('switcher',ctxWord('idle'));
  put('audio',state.pref.mute?word('muted'):ctxWord('level')+' '+devicePrefs().volume+'%');
- put('catalog',ctxWord('loading'));
+ put('hub',ctxWord('loading'));
  const native=desktopPowerAvailable();
  put('downloads',!native?ctxWord('browser'):!account?ctxWord('login'):ctxWord('pending'));
  if(native&&account){
@@ -104,7 +104,7 @@ function renderContext(){
   try{downloadCommand('snapshot');}catch{put('downloads',ctxWord('unavailable'));}
  }
  void warmCatalog().then(c=>{
-  if(current())put('catalog',Array.isArray(c?.items)?(c.offline?ctxWord('saved')+' · ':'')+c.items.length+' '+ctxWord('published'):ctxWord('unavailable'));
+  if(current())put('hub',Array.isArray(c?.items)?(c.offline?ctxWord('saved')+' · ':'')+c.items.length+' '+ctxWord('published'):ctxWord('unavailable'));
  });
 }
 function action(label,fn,attrs={}){
