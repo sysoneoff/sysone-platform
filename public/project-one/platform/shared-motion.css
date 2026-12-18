@@ -1,0 +1,44 @@
+/* PARITY-09 — shared Card → Window surface. The browser morphs the actual tile
+   snapshot into the destination snapshot, not a clipping mask on existing text.
+   The outgoing Home remains visible through the transition as a soft backdrop. */
+html[data-shared-motion]::view-transition-group(root){animation:none;z-index:0}
+html[data-shared-motion]::view-transition-group(so-fluid-card){
+ animation-duration:var(--so-shared-ms,420ms);animation-timing-function:cubic-bezier(.333333,0,.666667,1);z-index:1;
+}
+html[data-shared-motion]::view-transition-image-pair(root),
+html[data-shared-motion]::view-transition-image-pair(so-fluid-card){isolation:isolate}
+html[data-shared-motion]::view-transition-old(root),
+html[data-shared-motion]::view-transition-new(root),
+html[data-shared-motion]::view-transition-old(so-fluid-card),
+html[data-shared-motion]::view-transition-new(so-fluid-card){mix-blend-mode:normal;animation-fill-mode:both}
+html[data-shared-motion]::view-transition-image-pair(so-fluid-card){
+ overflow:hidden;animation-duration:var(--so-shared-ms,420ms);animation-timing-function:cubic-bezier(.333333,0,.666667,1);animation-fill-mode:both;
+}
+html[data-shared-motion=open]::view-transition-image-pair(so-fluid-card){animation-name:so-vt-radius-open}
+html[data-shared-motion=close]::view-transition-image-pair(so-fluid-card){animation-name:so-vt-radius-close}
+html[data-shared-motion]::view-transition-old(so-fluid-card),
+html[data-shared-motion]::view-transition-new(so-fluid-card){
+ width:100%;height:100%;object-fit:fill;animation-duration:var(--so-shared-ms,420ms);animation-timing-function:linear;
+}
+html[data-shared-motion=open]::view-transition-old(root){animation:so-vt-blur-open var(--so-shared-ms,420ms) cubic-bezier(.333333,0,.666667,1) both}
+html[data-shared-motion=open]::view-transition-new(root){animation:none;opacity:0}
+html[data-shared-motion=close]::view-transition-old(root){animation:none;opacity:0}
+html[data-shared-motion=close]::view-transition-new(root){animation:so-vt-blur-close var(--so-shared-ms,360ms) cubic-bezier(.333333,0,.666667,1) both}
+html[data-shared-motion=open]::view-transition-old(so-fluid-card){animation-name:so-vt-icon-out}
+html[data-shared-motion=open]::view-transition-new(so-fluid-card){animation-name:so-vt-content-in}
+html[data-shared-motion=close]::view-transition-old(so-fluid-card){animation-name:so-vt-content-out}
+html[data-shared-motion=close]::view-transition-new(so-fluid-card){animation-name:so-vt-icon-in}
+@keyframes so-vt-radius-open{from{border-radius:14px}to{border-radius:0}}
+@keyframes so-vt-radius-close{from{border-radius:0}to{border-radius:14px}}
+@keyframes so-vt-icon-out{0%,22%{opacity:1}62%,100%{opacity:0}}
+@keyframes so-vt-content-in{0%,22%{opacity:0}62%,100%{opacity:1}}
+@keyframes so-vt-content-out{0%,38%{opacity:1}78%,100%{opacity:0}}
+@keyframes so-vt-icon-in{0%,38%{opacity:0}78%,100%{opacity:1}}
+@keyframes so-vt-blur-open{
+ 0%{filter:blur(0);transform:scale(1)}
+ 28%,100%{filter:blur(10px) brightness(.74);transform:scale(1.035)}
+}
+@keyframes so-vt-blur-close{
+ 0%,72%{filter:blur(10px) brightness(.74);transform:scale(1.035)}
+ 100%{filter:blur(0);transform:scale(1)}
+}

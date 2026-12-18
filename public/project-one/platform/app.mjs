@@ -1,4 +1,4 @@
-import {MOTION_EASING,motionLevel,motionDuration,fluidPlan,fadePlan,createMotionController} from './motion-engine.mjs';
+import {MOTION_EASING,motionLevel,motionDuration,sharedCardPlan,fadePlan,createMotionController} from './motion-engine.mjs';
 import {profilePage} from './profile-menu.mjs';
 import {galleryPage} from './gallery-page.mjs';
 import {defaultSpaces,readSpaces,writeSpaces,selectSpace} from './spaces.mjs';
@@ -44,7 +44,7 @@ function back(){
   if(dockOpen()){closeDock();return;}
   if($('#sheet').open){close();return;}
   if(document.body.classList.contains('booting')||!$('#boot').hidden||$('#productRuntime'))return;
-  const target=backTarget();if(!target){if(transitioning){routeMotion.cancel();setRouteTransition(false);}return;}
+  const target=backTarget();if(!target){if(transitioning){routeMotion.cancel();cancelSharedMotion();setRouteTransition(false);}return;}
   return go(target.name,target.params,{back:true,backEntry:target,railKey:target.railKey,origin:target.motionOrigin});
 }
 // Browser chrome Back uses the same target, overlay priority and account checks as SYSONE Back.
@@ -513,6 +513,7 @@ function setRouteTransition(active){
   if(document.body.dataset.routeMotion!==value)document.body.dataset.routeMotion=value;
 }
 const routeMotion=createMotionController();
+let sharedMotion=null;
 // Store only bounded source geometry and identifiers in the existing in-memory route history.
 function sourceFor(name,params){
   const page=$('#page'),rail=page.querySelector('.tile.active');
@@ -543,9 +544,12 @@ function matchingOrigin(origin,from){
   const current=rectOf($('.workspace'));
   return ['left','top','width','height'].every(k=>Math.abs(current[k]-origin.viewport[k])<2);
 }
+function findSource(origin,main){
+  if(!origin||origin.account!==activeAccount())return null;
+  return [...main.querySelectorAll('[data-rail-key],[data-product-key]')].find(n=>(n.dataset.railKey||n.dataset.productKey)===origin.key)||null;
+}
 function restoreSource(origin,main){
-  if(!origin||origin.account!==activeAccount())return false;
-  const node=[...main.querySelectorAll('[data-rail-key],[data-product-key]')].find(n=>(n.dataset.railKey||n.dataset.productKey)===origin.key);
+  const node=findSource(origin,main);
   if(!node||!node.isConnected||node.getBoundingClientRect().width<2)return false;
   if(!node.dataset.railKey)node.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
   node.focus({preventScroll:true});return true;
@@ -553,12 +557,76 @@ function restoreSource(origin,main){
 function interruptedFrame(surface){
   if(routeMotion.surface!==surface)return null;
   const style=getComputedStyle(surface),frame={opacity:style.opacity};
-  if(style.clipPath&&style.clipPath!=='none')frame.clipPath=style.clipPath;
   if(style.transform&&style.transform!=='none')frame.transform=style.transform;
   return frame;
 }
+// The browser captures the old tile and destination window as two snapshots of
+// the SAME named surface. The rest of the outgoing page stays behind it, blurred.
+function nameShared(session,node){
+  if(!node)return;
+  session.names.set(node,node.style.getPropertyValue('view-transition-name'));
+  node.style.setProperty('view-transition-name','so-fluid-card');
+}
+function unnameShared(session,node){
+  if(!session.names.has(node))return;
+  const old=session.names.get(node);
+  if(old)node.style.setProperty('view-transition-name',old);else node.style.removeProperty('view-transition-name');
+  session.names.delete(node);
+}
+function releaseShared(session){
+  if(sharedMotion!==session)return;
+  for(const node of session.names.keys())unnameShared(session,node);
+  sharedMotion=null;
+  const root=document.documentElement;
+  delete root.dataset.sharedMotion;root.style.removeProperty('--so-shared-ms');
+}
+function cancelSharedMotion(){
+  const session=sharedMotion;
+  if(!session)return;
+  try{session.transition?.skipTransition();}catch{}
+  releaseShared(session);
+}
+function reverseSharedMotion(origin){
+  const session=sharedMotion;
+  if(!session?.ready||session.reversing||session.direction!=='open'||session.origin?.key!==origin?.key||session.origin?.account!==activeAccount())return null;
+  const animations=document.getAnimations().filter(a=>a.effect?.pseudoElement?.startsWith('::view-transition')||/^(so-vt-|-ua-view-transition)/.test(a.animationName||''));
+  if(!animations.some(a=>(a.effect?.pseudoElement?.includes('so-fluid-card')||a.animationName?.includes('so-fluid-card'))&&a.playState==='running'))return null;
+  try{animations.forEach(a=>a.reverse());session.reversing=true;return session;}catch{return null;}
+}
+async function playSharedMotion(id,plan,origin,source,workspace,main,commitRoute){
+  const session={direction:plan.direction,origin,names:new Map(),ready:false,reversing:false,transition:null};
+  sharedMotion=session;
+  const root=document.documentElement;
+  root.dataset.sharedMotion=plan.direction;root.style.setProperty('--so-shared-ms',plan.duration+'ms');
+  const before=plan.direction==='open'?source:workspace;
+  nameShared(session,before);
+  let render=Promise.resolve(),committed=false;
+  const commit=async()=>{
+    if(committed||!routeMotion.current(id)||sharedMotion!==session)return;
+    committed=true;unnameShared(session,before);
+    render=commitRoute();void render.catch(()=>{});
+    if(plan.direction==='open')nameShared(session,workspace);
+    else {
+      // Home/Library render immediately. A Store product target may need cached data;
+      // never hold a visual snapshot waiting on unbounded network work.
+      if(!findSource(origin,main))await Promise.race([render.catch(()=>{}),new Promise(r=>setTimeout(r,100))]);
+      if(!routeMotion.current(id)||sharedMotion!==session)return;
+      const target=findSource(origin,main);
+      if(target&&!target.dataset.railKey)target.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+      nameShared(session,target);
+    }
+  };
+  try{
+    session.transition=document.startViewTransition(commit);
+    void session.transition.ready.then(()=>{session.ready=true;},()=>{});
+    await session.transition.finished.catch(()=>{});
+  }catch{if(routeMotion.current(id)&&!committed){render=commitRoute();}}
+  finally{releaseShared(session);}
+  return {render};
+}
 function settleMotion(){
   routeMotion.settle();
+  try{sharedMotion?.transition?.skipTransition();}catch{}
   shellAnimations.forEach(a=>a.cancel());shellAnimations=[];
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)settleMotion();});
@@ -587,32 +655,42 @@ export async function go(name, params = {}, navigation = {}) {
   const reverse=navigation.back&&matchingOrigin(navigation.origin,from);
   const level=document.hidden?'off':shellLevel();
   const surface=workspace;
-  const interrupted=interruptedFrame(surface),fraction=routeMotion.progress;
+  const interrupted=interruptedFrame(surface);
   const id=routeMotion.begin();
-  const closing=reverse&&fluidPlan(navigation.origin.rect,rectOf(surface),false,level,interrupted,interrupted?.clipPath?fraction:null);
-  const opening=origin&&fluidPlan(origin.rect,rectOf(surface),true,level);
+  const reversing=reverse&&reverseSharedMotion(navigation.origin);
+  if(!reversing)cancelSharedMotion();
+  const supported=typeof document.startViewTransition==='function';
+  const source=origin&&sourceFor(name,params);
+  const closing=reverse&&sharedCardPlan(navigation.origin.rect,rectOf(surface),false,level,supported);
+  const opening=source&&sharedCardPlan(origin.rect,origin.viewport,true,level,supported);
+  const cardPlan=closing||opening;
   const fullPlan=from&&(from!==name||changedOwner)?
     (changedOwner?fadePlan(level,'drawer'):sectionMotion(from,name,false,level)||
       navigationMotion(from,name,main.clientWidth,false,level)||fadePlan(level,'soft')):null;
-  const animate=Boolean((closing||opening||fullPlan)&&typeof surface.animate==='function'&&
+  const animate=Boolean((reversing||cardPlan||fullPlan)&&typeof surface.animate==='function'&&
     !(desktopLocal()&&(!from||document.body.classList.contains('booting')))&&!document.body.classList.contains('booting'));
   setRouteTransition(animate);
   try {
     close();
-    if(animate&&closing){
-      await routeMotion.play(id,surface,closing.frames,closing.options);
-    }else if(animate&&!opening&&fullPlan){
-      const frames=interrupted?[{...fullPlan.exit[0],...interrupted},{...fullPlan.exit[1],...(interrupted.clipPath?{clipPath:interrupted.clipPath}:{})}]:fullPlan.exit;
-      await routeMotion.play(id,surface,frames,fullPlan.exitOptions);
-    }
-    if(!routeMotion.current(id))return;
-    // navigate commits the route and renders its loading state synchronously; network work
-    // must never lock the shell or keep it invisible while data is being fetched.
-    const render=navigate(name,params,{...navigation,motionOrigin:origin});
-    if(animate&&!document.hidden&&shellLevel()!=='off'&&!closing){
-      const stable=level===shellLevel()?fullPlan:fadePlan(shellLevel(),'balanced');
-      const enter=level===shellLevel()&&opening||stable&&{frames:stable.enter,options:stable.enterOptions};
-      if(enter)await routeMotion.play(id,surface,enter.frames,enter.options);
+    const commitRoute=()=>navigate(name,params,{...navigation,motionOrigin:origin});
+    let render;
+    if(animate&&reversing){
+      await reversing.transition.finished.catch(()=>{});
+      if(!routeMotion.current(id))return;
+      render=commitRoute();
+    }else if(animate&&cardPlan){
+      ({render}=await playSharedMotion(id,cardPlan,closing?navigation.origin:origin,source,workspace,main,commitRoute));
+    }else{
+      if(animate&&fullPlan){
+        const frames=interrupted?[{...fullPlan.exit[0],...interrupted},fullPlan.exit[1]]:fullPlan.exit;
+        await routeMotion.play(id,surface,frames,fullPlan.exitOptions);
+      }
+      if(!routeMotion.current(id))return;
+      render=commitRoute();
+      if(animate&&!document.hidden&&shellLevel()!=='off'&&fullPlan){
+        const stable=level===shellLevel()?fullPlan:fadePlan(shellLevel(),'balanced');
+        await routeMotion.play(id,surface,stable.enter,stable.enterOptions);
+      }
     }
     if(routeMotion.current(id)){
       setRouteTransition(false);

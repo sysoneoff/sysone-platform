@@ -18,24 +18,14 @@ export function motionDuration(level, kind) {
 }
 const options=duration=>({duration,easing:MOTION_EASING,fill:'both'});
 const finiteRect=r=>r&&[r.left,r.top,r.width,r.height].every(Number.isFinite)&&r.width>0&&r.height>0;
-export function fluidClip(source, viewport) {
-  if(!finiteRect(source)||!finiteRect(viewport))return null;
-  const left=Math.max(0,source.left-viewport.left),top=Math.max(0,source.top-viewport.top);
-  const right=Math.max(0,viewport.left+viewport.width-source.left-source.width);
-  const bottom=Math.max(0,viewport.top+viewport.height-source.top-source.height);
-  if(viewport.width-left-right<2||viewport.height-top-bottom<2)return null;
-  const px=n=>Math.round(n*100)/100+'px';
-  return 'inset('+[top,right,bottom,left].map(px).join(' ')+' round 14px)';
-}
-export const FULL_CLIP='inset(0px 0px 0px 0px round 0px)';
-export function fluidPlan(source,viewport,opening,level,interrupted=null,fraction=null) {
-  const clip=level==='max'?fluidClip(source,viewport):null;
-  if(!clip)return null;
-  const small={clipPath:clip,opacity:0.72},full={clipPath:FULL_CLIP,opacity:1};
-  const start=opening?small:full,end=opening?full:small;
-  const fullDuration=motionDuration(level,opening?'fluidOpen':'fluidClose');
-  const duration=!opening&&interrupted&&Number.isFinite(fraction)?Math.max(60,Math.round(fullDuration*Math.min(1,Math.max(0,fraction)))):fullDuration;
-  return {frames:[{...start,...(interrupted||{})},end],options:options(duration)};
+// Native View Transitions interpolate the actual old tile and new window geometry.
+// Do not substitute a clip of an already full-size page. Older browsers use fadePlan.
+export function sharedCardPlan(source,viewport,opening,level,supported=true) {
+  if(!supported||!['max','balanced'].includes(level)||!finiteRect(source)||!finiteRect(viewport))return null;
+  const w=Math.min(source.left+source.width,viewport.left+viewport.width)-Math.max(source.left,viewport.left);
+  const h=Math.min(source.top+source.height,viewport.top+viewport.height)-Math.max(source.top,viewport.top);
+  if(w<2||h<2)return null;
+  return {direction:opening?'open':'close',duration:motionDuration(level,opening?'fluidOpen':'fluidClose')};
 }
 export function fadePlan(level,kind='balanced',direction=0) {
   if(level==='off')return null;

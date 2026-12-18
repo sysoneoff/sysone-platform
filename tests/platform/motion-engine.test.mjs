@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MOTION,MOTION_EASING,motionLevel,motionDuration,fluidClip,fluidPlan,fadePlan,createMotionController,FULL_CLIP} from '../../public/project-one/platform/motion-engine.mjs';
+import {MOTION,MOTION_EASING,motionLevel,motionDuration,sharedCardPlan,fadePlan,createMotionController} from '../../public/project-one/platform/motion-engine.mjs';
 test('Web and native use the same v3 timing and curve contract',()=>{
  const cs=readFileSync(new URL('../../desktop/ProjectOne/Shell/MotionCurve.cs',import.meta.url),'utf8');
  for(const [key,value] of Object.entries(MOTION)){
@@ -22,21 +22,17 @@ test('Web and native use the same v3 timing and curve contract',()=>{
 });
 const viewport={left:10,top:20,width:1000,height:700};
 const source={left:60,top:500,width:140,height:180};
-test('fluid expand uses actual source rect, exact reverse and clipping for off-screen geometry',()=>{
- assert.equal(fluidClip(source,viewport),'inset(480px 810px 40px 50px round 14px)');
- const open=fluidPlan(source,viewport,true,'max'),close=fluidPlan(source,viewport,false,'max');
- assert.equal(open.options.duration,420);
- assert.equal(close.options.duration,360);
- assert.deepEqual(open.frames,close.frames.slice().reverse());
- assert.equal(open.frames[1].clipPath,FULL_CLIP);
- assert.equal(fluidPlan(source,viewport,true,'balanced'),null);
- assert.equal(fluidClip({...source,left:-1000},viewport),null);
- assert.equal(fluidClip({...source,width:0},viewport),null);
- assert.equal(fluidClip({...source,height:NaN},viewport),null);
- assert.equal(fluidClip({...source,left:0},viewport),'inset(480px 870px 40px 0px round 14px)');
- const frame={clipPath:'inset(200px 300px 20px 20px round 7px)',opacity:.9};
- assert.deepEqual(fluidPlan(source,viewport,false,'max',frame).frames[0],frame);
- assert.equal(fluidPlan(source,viewport,false,'max',frame,.5).options.duration,180);
+test('shared card morph supports visible source geometry, timings and compatible fallback',()=>{
+ assert.deepEqual(sharedCardPlan(source,viewport,true,'max'),{direction:'open',duration:420});
+ assert.deepEqual(sharedCardPlan(source,viewport,false,'max'),{direction:'close',duration:360});
+ assert.deepEqual(sharedCardPlan(source,viewport,true,'balanced'),{direction:'open',duration:180});
+ assert.equal(sharedCardPlan(source,viewport,true,'performance'),null);
+ assert.equal(sharedCardPlan(source,viewport,true,'off'),null);
+ assert.equal(sharedCardPlan(source,viewport,true,'max',false),null);
+ assert.equal(sharedCardPlan({...source,left:-1000},viewport,true,'max'),null);
+ assert.equal(sharedCardPlan({...source,width:0},viewport,true,'max'),null);
+ assert.equal(sharedCardPlan({...source,height:NaN},viewport,true,'max'),null);
+ assert.ok(sharedCardPlan({...source,left:0},viewport,true,'max'));
 });
 function mockSurface(){
  const animations=[];
