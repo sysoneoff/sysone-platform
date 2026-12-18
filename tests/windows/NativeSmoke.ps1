@@ -1,6 +1,11 @@
 # Run only against the unpacked native preview produced by this Windows job.
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$Archive)
+param(
+    [Parameter(Mandatory=$true)][string]$Archive,
+    [ValidateRange(0,100)][int]$StressCycles = 0,
+    [string]$EvidenceDirectory
+)
+if ($StressCycles -gt 0 -and !$EvidenceDirectory) { throw 'Stress cycles require an evidence directory.' }
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient
@@ -15,7 +20,7 @@ Expand-Archive -LiteralPath $Archive -DestinationPath $dir
 $binary = Join-Path $dir 'SysOne.exe'
 $process = Start-Process -FilePath $binary -WorkingDirectory $dir -PassThru
 function Wait-SysOneControl {
-    param([string]$Name, [int]$Timeout = 20, [switch]$AllowDisabled)
+    param([string]$Name, [int]$Timeout = 20, [switch]$AllowDisabled, [int]$PollMs = 250)
     $condition = [System.Windows.Automation.PropertyCondition]::new(
         [System.Windows.Automation.AutomationElement]::NameProperty, $Name)
     $deadline = [DateTime]::UtcNow.AddSeconds($Timeout)
@@ -31,7 +36,7 @@ function Wait-SysOneControl {
                 # The initial XAML visual tree may have changed.
             }
         }
-        Start-Sleep -Milliseconds 250
+        Start-Sleep -Milliseconds $PollMs
     } while ([DateTime]::UtcNow -lt $deadline)
     throw "Timed out waiting for $Name"
 }
@@ -41,7 +46,7 @@ function Invoke-SysOneButton {
     $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
 function Open-SysOneTile {
-    param([string]$Name)
+    param([string]$Name, [switch]$Immediate)
     $nameCondition = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $Name)
     $typeCondition = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)
     $condition = [System.Windows.Automation.AndCondition]::new($nameCondition, $typeCondition)
@@ -50,7 +55,8 @@ function Open-SysOneTile {
     if ($null -eq $tile) { throw "Missing Home rail item: $Name" }
     $tile.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
     $tile.SetFocus()
-    Send-SysOneKey '{ENTER}'
+    if ($Immediate) { [System.Windows.Forms.SendKeys]::SendWait('{ENTER}') }
+    else { Send-SysOneKey '{ENTER}' }
 }
 function Send-SysOneKey {
     param([string]$Key)
@@ -64,6 +70,113 @@ function Assert-SysOneControlGone {
     $root = [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
     if ($null -ne $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)) {
         throw "$Name remained visible after keyboard Back"
+    }
+}
+function Wait-SysOneControlGone {
+    param([string]$Name)
+    $condition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::NameProperty, $Name)
+    $deadline = [DateTime]::UtcNow.AddSeconds(15)
+    do {
+        $process.Refresh()
+        if ($process.HasExited) { throw "Preview exited before $Name closed" }
+        try {
+            $root = [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
+            if ($null -eq $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)) { return }
+        } catch [System.Windows.Automation.ElementNotAvailableException] {}
+        Start-Sleep -Milliseconds 50
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Timed out waiting for $Name to close"
+}
+function Assert-SysOneRailSelection {
+    param([string]$Name)
+    $rail = Wait-SysOneControl 'Home carousel'
+    $nameCondition = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $Name)
+    $typeCondition = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)
+    $condition = [System.Windows.Automation.AndCondition]::new($nameCondition, $typeCondition)
+    $deadline = [DateTime]::UtcNow.AddSeconds(5)
+    do {
+        $tile = $rail.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+        if ($null -ne $tile -and $tile.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { return }
+        Start-Sleep -Milliseconds 50
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Source tile selection was not restored: $Name"
+}
+function Invoke-SysOneNavigationStress {
+    # Only the existing guest shell and public catalog are exercised. No account credentials.
+    # UIA wall clock observations are not compositor FPS or input-presentation latency.
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class SysOneQaWindow {
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll", SetLastError=true)]
+    public static extern bool GetWindowRect(IntPtr window, out RECT rect);
+    [DllImport("user32.dll", SetLastError=true)]
+    public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int w, int h, uint flags);
+}
+"@
+    [void](New-Item -ItemType Directory -Force -Path $EvidenceDirectory)
+    $path = Join-Path $EvidenceDirectory 'navigation-stress.json'
+    $samples = New-Object 'System.Collections.Generic.List[object]'
+    $process.Refresh()
+    $hwnd = $process.MainWindowHandle
+    $original = New-Object SysOneQaWindow+RECT
+    if (![SysOneQaWindow]::GetWindowRect($hwnd, [ref]$original)) { throw 'Cannot read preview window bounds' }
+    $originalWidth = $original.Right - $original.Left
+    $originalHeight = $original.Bottom - $original.Top
+    $targetWidth = if ($originalWidth -gt 920) { 840 } else { 1040 }
+    $targetHeight = if ($originalHeight -gt 650) { 600 } else { 700 }
+    $result = 'FAIL'
+    try {
+        for ($i = 0; $i -lt $StressCycles; $i++) {
+            $tileName = @('Store','Help','Library')[$i % 3]
+            $backName = "$tileName Back"
+            $kind = if ($i % 4 -eq 0) { 'resize-during-route' } elseif ($i % 4 -eq 1) { 'settled-route' } else { 'early-back' }
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            Open-SysOneTile $tileName -Immediate
+            $backButton = Wait-SysOneControl $backName -PollMs 25
+            $openObserved = $timer.ElapsedMilliseconds
+            $observedWidth = $null
+            $observedHeight = $null
+            if ($kind -eq 'resize-during-route') {
+                if (![SysOneQaWindow]::SetWindowPos($hwnd, [IntPtr]::Zero, 0, 0, $targetWidth, $targetHeight, 0x16)) { throw 'Native resize request failed' }
+                Start-Sleep -Milliseconds 120
+                $rect = New-Object SysOneQaWindow+RECT
+                if (![SysOneQaWindow]::GetWindowRect($hwnd, [ref]$rect)) { throw 'Cannot verify native resized bounds' }
+                $observedWidth = $rect.Right - $rect.Left
+                $observedHeight = $rect.Bottom - $rect.Top
+                if ($observedWidth -eq $originalWidth -and $observedHeight -eq $originalHeight) { throw 'Preview window did not resize' }
+                $backButton = Wait-SysOneControl $backName -PollMs 25
+            } elseif ($kind -eq 'settled-route') { Start-Sleep -Milliseconds 500 }
+            $backRequested = $timer.ElapsedMilliseconds
+            $backButton.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            Wait-SysOneControlGone $backName
+            Assert-SysOneRailSelection $tileName
+            if ($kind -eq 'resize-during-route') {
+                if (![SysOneQaWindow]::SetWindowPos($hwnd, [IntPtr]::Zero, 0, 0, $originalWidth, $originalHeight, 0x16)) { throw 'Cannot restore preview window bounds' }
+                Start-Sleep -Milliseconds 150
+            }
+            $process.Refresh()
+            if ($process.HasExited -or !$process.Responding) { throw 'Preview is not responsive after navigation' }
+            $samples.Add([pscustomobject]@{
+                cycle=($i+1); route=$tileName; scenario=$kind; openObservedMs=$openObserved
+                backRequestedMs=$backRequested; resizedWidth=$observedWidth; resizedHeight=$observedHeight
+                roundTripObservedMs=$timer.ElapsedMilliseconds; privateBytes=$process.PrivateMemorySize64
+                workingSetBytes=$process.WorkingSet64; handles=$process.HandleCount
+            })
+            if (($i+1) % 6 -eq 0) { Write-Output "PASS native navigation stress $($i+1)/$StressCycles" }
+        }
+        $result = 'PASS'
+    } finally {
+        [ordered]@{
+            commit=$env:GITHUB_SHA; archiveSha256=$expected; os=[Environment]::OSVersion.VersionString
+            result=$result; requestedCycles=$StressCycles; completedCycles=$samples.Count
+            initialWidth=$originalWidth; initialHeight=$originalHeight; resizedWidthRequested=$targetWidth; resizedHeightRequested=$targetHeight
+            scope='Hosted Windows UI Automation, guest route/selection and process responsiveness; not FPS, physical-device or signed release evidence.'
+            samples=@($samples.ToArray())
+        } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $path -Encoding UTF8
     }
 }
 try {
@@ -199,6 +312,10 @@ try {
     Invoke-SysOneButton 'Settings Back'
     Start-Sleep -Milliseconds 450
     [void](Wait-SysOneControl 'Settings')
+    if ($StressCycles -gt 0) {
+        Wait-SysOneControlGone 'Settings Back'
+        Invoke-SysOneNavigationStress
+    }
     if (!$process.CloseMainWindow() -or !$process.WaitForExit(10000) -or $process.ExitCode -ne 0) {
         throw 'Preview did not close cleanly'
     }

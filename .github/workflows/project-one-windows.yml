@@ -231,9 +231,22 @@ jobs:
             SysOne-staging.zip
             SHA256SUMS
       - name: Exercise unpacked WinUI preview through Windows UI Automation
-        timeout-minutes: 3
+        timeout-minutes: 6
         shell: powershell
-        run: ./tests/windows/NativeSmoke.ps1 -Archive "$PWD/SysOne-staging.zip"
+        run: |
+          # A new hosted runner only; no real user settings or credentials.
+          $prefs = Join-Path $env:LOCALAPPDATA 'SysOne/ProjectOne/staging-preferences-v1.json'
+          if (Test-Path -LiteralPath $prefs) { throw 'Hosted QA requires fresh staging preferences' }
+          New-Item -ItemType Directory -Force -Path (Split-Path -Parent $prefs) | Out-Null
+          '{"Motion":3,"RememberCatalog":false}' | Set-Content -LiteralPath $prefs -Encoding ascii
+          ./tests/windows/NativeSmoke.ps1 -Archive "$PWD/SysOne-staging.zip" -StressCycles 24 -EvidenceDirectory "$PWD/native-qa"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SysOne-Native-Windows-QA-evidence-${{ github.sha }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: native-qa/
 
   godot:
     if: github.ref == 'refs/heads/development/native-platform-2.0'
