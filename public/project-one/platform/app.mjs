@@ -44,7 +44,7 @@ function back(){
   if(dockOpen()){closeDock();return;}
   if($('#sheet').open){close();return;}
   if(document.body.classList.contains('booting')||!$('#boot').hidden||$('#productRuntime'))return;
-  const target=backTarget();if(!target){if(transitioning){routeMotion.cancel();transitioning=false;}return;}
+  const target=backTarget();if(!target){if(transitioning){routeMotion.cancel();setRouteTransition(false);}return;}
   return go(target.name,target.params,{back:true,backEntry:target,railKey:target.railKey,origin:target.motionOrigin});
 }
 // Browser chrome Back uses the same target, overlay priority and account checks as SYSONE Back.
@@ -121,19 +121,26 @@ function shellSnapshot() {
 function animateShell(before) {
   shellAnimations.forEach(a=>a.cancel());
   shellAnimations = [];
-  if (shellReduced()) return;
+  if (!before || shellReduced()) return;
+  const plans=[];
   for (const node of document.querySelectorAll(shellSelector)) {
     const transform = shellBoxTransform(before.get(node.dataset.shellKey),node.getBoundingClientRect());
     if (!transform || typeof node.animate !== 'function') continue;
+    plans.push({node,transform});
+  }
+  // Read all geometry before starting any animation. The workspace already animates
+  // during route transitions, so do not add competing child layer promotions.
+  const duration=motionDuration(shellLevel(),'focus');
+  for (const {node,transform} of plans) {
     const {dx,dy,sx,sy} = transform;
     shellAnimations.push(node.animate([
       {transformOrigin:'0 0',transform:'translate('+dx+'px,'+dy+'px) scale('+sx+','+sy+')'},
       {transformOrigin:'0 0',transform:'translate(0px,0px) scale(1,1)'}
-    ],{duration:motionDuration(shellLevel(),'focus'),easing:MOTION_EASING}));
+    ],{duration,easing:MOTION_EASING}));
   }
 }
 function shell(name) {
-  const before = shellSnapshot();
+  const before = !transitioning&&!isSectionRoute(name)&&!shellReduced()?shellSnapshot():null;
   const t = $('#headerTools'), nav = $('#navigation'), footer = $('#footer'), sectionNav=$('#sectionNav');
   const profileName = state.me?.profile?.name || tr('guest');
   const navItems = getNav();
@@ -500,6 +507,11 @@ function profiles(main) {
 }
 let lastHomeKey = null;
 let transitioning = false, inventoryDirty = false;
+function setRouteTransition(active){
+  transitioning=active;
+  const value=String(active);
+  if(document.body.dataset.routeMotion!==value)document.body.dataset.routeMotion=value;
+}
 const routeMotion=createMotionController();
 // Store only bounded source geometry and identifiers in the existing in-memory route history.
 function sourceFor(name,params){
@@ -584,7 +596,7 @@ export async function go(name, params = {}, navigation = {}) {
       navigationMotion(from,name,main.clientWidth,false,level)||fadePlan(level,'soft')):null;
   const animate=Boolean((closing||opening||fullPlan)&&typeof surface.animate==='function'&&
     !(desktopLocal()&&(!from||document.body.classList.contains('booting')))&&!document.body.classList.contains('booting'));
-  transitioning=animate;
+  setRouteTransition(animate);
   try {
     close();
     if(animate&&closing){
@@ -603,7 +615,7 @@ export async function go(name, params = {}, navigation = {}) {
       if(enter)await routeMotion.play(id,surface,enter.frames,enter.options);
     }
     if(routeMotion.current(id)){
-      transitioning=false;
+      setRouteTransition(false);
       if(inventoryDirty){inventoryDirty=false;redrawConsole();}
     }
     await render;
@@ -616,7 +628,7 @@ export async function go(name, params = {}, navigation = {}) {
     else if(state.route==='signin')main.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
   } finally {
     if(routeMotion.current(id)){
-      transitioning=false;
+      setRouteTransition(false);
       if(inventoryDirty){inventoryDirty=false;redrawConsole();}
     }
   }

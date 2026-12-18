@@ -5,12 +5,17 @@ export function carouselOffset(viewport, cardWidth, cardLeft) {
   const anchor = Math.max(12, Math.min(viewport * .18, viewport - cardWidth - 12));
   return { anchor, offset: anchor - cardLeft };
 }
+// Foreground navigation and glass surfaces take priority over decorative effects.
+export function scenePaused({hidden=false,booting=false,runtime=false,section=false,routeMotion=false,overlay=false}={}){
+  return hidden||booting||runtime||section||routeMotion||overlay;
+}
 export function startScene(canvas) {
   if (!canvas) return;
   const ctx = canvas.getContext('2d', { alpha: true });
   if (!ctx) return;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let width = 0, height = 0, scale = 1, last = 0, time = 0, frame = 0, syncFrame = 0;
+  let running=false, interval=1000/30, count=32;
   const points = Array.from({ length: 48 }, (_, i) => ({
     x: Math.random(), y: Math.random(), depth: Math.random(),
     phase: Math.random() * Math.PI * 2, warm: i % 6 === 0,
@@ -40,7 +45,6 @@ export function startScene(canvas) {
   }
   function draw() {
     ctx.clearRect(0, 0, width, height);
-    const count=document.body.dataset.quality==='quality'?48:32;
     for (let i=0;i<count;i++) {const p=points[i];
       const x = ((p.x + time * (.006 + p.depth * .012)) % 1.16 - .08) * width;
       const band = .69 - .19 * Math.sin(x / Math.max(1,width) * 2.4);
@@ -51,36 +55,39 @@ export function startScene(canvas) {
     }
     ctx.globalAlpha = 1;
   }
-  function reduced() {
-    return motionReduced();
-  }
   function pausedScene() {
-    return document.hidden || document.body.classList.contains('booting') || !!document.querySelector('#productRuntime');
-  }
-  function particlePaused() {
-    return pausedScene() || reduced() || document.body.dataset.particles==='false' || document.body.dataset.route === 'signin';
+    const body=document.body;
+    return scenePaused({hidden:document.hidden,booting:body.classList.contains('booting'),
+      runtime:!!document.querySelector('#productRuntime'),section:body.dataset.sectionScreen==='true',
+      routeMotion:body.dataset.routeMotion==='true',overlay:!!document.querySelector('#commandDock[open],#sheet[open]')});
   }
   function tick(now) {
     frame = 0;
-    if (document.hidden) return;
-    const paused = particlePaused();
-    if (!paused && now - last >= 1000/Number(document.body.dataset.particleFps||30)-1) {
+    if (!running || document.hidden) return;
+    // Preferences, selectors and canvas dimensions are read on sync, not every frame.
+    if (now - last >= interval-1) {
       time += Math.min(.05, (now - last) / 1000 || 0);
       last = now; draw();
     }
-    if (!paused) frame = requestAnimationFrame(tick);
+    frame = requestAnimationFrame(tick);
   }
   function sync() {
     if (frame) cancelAnimationFrame(frame);
-    frame = 0; last = performance.now();
+    frame = 0; running=false; last = performance.now();
     document.body.dataset.scenePaused = String(pausedScene());
-    if(pausedScene())return;
+    if(document.body.dataset.scenePaused==='true')return;
+    const {particles,route,particleFps,quality}=document.body.dataset;
+    if(route==='signin'||particles==='false')return;
+    count=quality==='quality'?48:32;
+    interval=1000/([15,30,60].includes(Number(particleFps))?Number(particleFps):30);
     resize();
-    if(document.body.dataset.route !== 'signin' && document.body.dataset.particles!=='false') draw();
-    if (!particlePaused())
-      frame = requestAnimationFrame(tick);
+    draw();
+    running=!motionReduced();
+    if (running)frame=requestAnimationFrame(tick);
   }
   function requestSync(){
+    // Cancel the queued decorative draw immediately, before scheduling the policy sync.
+    running=false;if(frame)cancelAnimationFrame(frame);frame=0;
     if(document.hidden){if(syncFrame)cancelAnimationFrame(syncFrame);syncFrame=0;sync();return;}
     if(!syncFrame)syncFrame=requestAnimationFrame(()=>{syncFrame=0;sync();});
   }
@@ -88,7 +95,10 @@ export function startScene(canvas) {
   document.addEventListener('visibilitychange',requestSync);
   document.addEventListener('sysone:device-settings',requestSync);
   motion.addEventListener('change',requestSync);
-  new MutationObserver(requestSync).observe(document.body,{attributes:true,attributeFilter:['class','data-route','data-particles','data-particle-fps','data-quality'],childList:true});
+  new MutationObserver(requestSync).observe(document.body,{attributes:true,attributeFilter:['class','data-route','data-section-screen','data-route-motion','data-particles','data-particle-fps','data-quality'],childList:true});
+  // Control Center is created lazily; monitor only dialog open/close attributes.
+  new MutationObserver(records=>{if(records.some(r=>r.target.id==='commandDock'||r.target.id==='sheet'))requestSync();})
+    .observe(document.body,{attributes:true,attributeFilter:['open'],subtree:true});
   sync();
 }
 

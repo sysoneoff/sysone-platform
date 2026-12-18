@@ -2425,7 +2425,7 @@ body {
 body[data-quality=quality]{--so-glass-ms:220ms}
 body[data-quality=eco]{--so-focus-ms:90ms;--so-rail-ms:90ms;--so-wallpaper-ms:90ms;--so-glass-ms:90ms;--so-soft-ms:90ms}
 .consoleRow .rail{transition:transform var(--so-rail-ms) var(--so-motion-curve)}
-.consoleRow .tile,.consoleRow .tile.active{transition:transform var(--so-focus-ms) var(--so-motion-curve),border-color var(--so-soft-ms),box-shadow var(--so-soft-ms)}
+.consoleRow .tile,.consoleRow .tile.active{transition:transform var(--so-focus-ms) var(--so-motion-curve),border-color var(--so-soft-ms)}
 .wallScene{transition:opacity var(--so-wallpaper-ms) var(--so-motion-curve)}
 #commandDock[open]{animation-duration:var(--so-glass-ms);animation-timing-function:var(--so-motion-curve)}
 #commandDock[open].dockClosing{animation-duration:var(--so-glass-ms);animation-timing-function:var(--so-motion-curve)}
@@ -2437,3 +2437,8 @@ body.reduced :is(.wallScene,.consoleRow .rail,.consoleRow .tile){transition:none
 body.reduced :is(#commandDock,#sheet)[open]{animation:none!important}
 
 #boot.bootInstant img{width:clamp(96px,28vmin,307px);height:auto;opacity:1;animation:none;filter:none}
+
+/* PARITY-08: reserve frame time for opening/closing surfaces. Retain the last
+   decorative frame and full glass styling instead of animating two scenes at once. */
+body[data-route-motion=true] #wall::before,body[data-route-motion=true] #wall::after,
+body[data-section-screen=true] #wall::before,body[data-section-screen=true] #wall::after{animation-play-state:paused}
