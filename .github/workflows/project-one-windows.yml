@@ -201,7 +201,7 @@ jobs:
   native:
     if: github.ref == 'refs/heads/development/native-platform-2.0'
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       RELEASE_VERSION: 1.1.${{ github.run_number }}
     steps:
@@ -269,8 +269,18 @@ jobs:
           dotnet build desktop/ProjectOne/ProjectOne.csproj -c Release -p:NativeShell=true -p:NativeStable=true -p:Platform=x64 "-p:Version=$env:RELEASE_VERSION" "-p:AssemblyVersion=$env:RELEASE_VERSION.0" "-p:FileVersion=$env:RELEASE_VERSION.0" -o "$PWD/native-stable-compile-only"
           if ($LASTEXITCODE -ne 0) { throw "Native stable configuration failed to compile" }
           foreach ($name in 'product-key.json','update-key.json') {
-            if (Test-Path "$PWD/native-stable-compile-only/$name") { throw "Stable CI must not provision trust or release a binary" }
+            if (Test-Path "$PWD/native-stable-compile-only/$name") { throw "Stable compilation must not inject trust" }
           }
+      - name: Package and test manual Native Early Access release candidate
+        shell: pwsh
+        timeout-minutes: 8
+        run: ./tools/project-one/package-native-early-access.ps1 -Built "$PWD/native-stable-compile-only" -Version $env:RELEASE_VERSION -Output "$PWD/native-early-access-candidate"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SysOne-${{ env.RELEASE_VERSION }}-Native-Early-Access-CANDIDATE
+          retention-days: 7
+          if-no-files-found: error
+          path: native-early-access-candidate/
 
   godot:
     if: github.ref == 'refs/heads/development/native-platform-2.0'

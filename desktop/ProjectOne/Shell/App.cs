@@ -20,7 +20,20 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        NativeDeployment.Current.RequireStableTrust(AppContext.BaseDirectory);
+        try
+        {
+            NativeDeployment.Current.RequireStableTrust(AppContext.BaseDirectory);
+            NativeDeployment.Current.RequireSingleLauncher();
+        }
+        catch (Exception error) when (error is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            // Fail closed without opening the public API or touching account storage.
+            window = new Window { Title = "SysOne · Early Access", Content = new TextBlock
+            { Text = "Launcher could not start safely. Close other SysOne windows or reinstall the verified release.",
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(24) } };
+            window.Activate();
+            return;
+        }
         var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         {
             BaseAddress = NativeDeployment.Current.Api,

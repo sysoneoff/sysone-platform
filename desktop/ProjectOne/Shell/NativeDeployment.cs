@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Diagnostics;
 using System.Security.Cryptography;
 
 namespace SysOne.ProjectOne;
@@ -35,6 +36,20 @@ internal sealed class NativeDeployment
             !endpoint.IsDefaultPort || endpoint.PathAndQuery != "/api/v1/" ||
             endpoint.Fragment.Length != 0 || endpoint.Host != Api.Host)
             throw new ArgumentException("API origin does not match the compiled native channel.", nameof(endpoint));
+    }
+
+    internal void RequireSingleLauncher()
+    {
+        if (!IsStable) return;
+        using var current = Process.GetCurrentProcess();
+        var others = Process.GetProcessesByName("SysOne");
+        try
+        {
+            foreach (var process in others)
+                if (process.Id != current.Id)
+                    throw new InvalidOperationException("Close the other SysOne Launcher before starting Early Access.");
+        }
+        finally { foreach (var process in others) process.Dispose(); }
     }
 
     // The stable build refuses to access any public account/catalog if the exact existing
