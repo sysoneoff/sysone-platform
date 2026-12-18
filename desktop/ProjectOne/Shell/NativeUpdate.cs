@@ -43,11 +43,38 @@ internal static class NativeUpdate
         if (key?.modulus == null || key.exponent == null) throw new InvalidDataException("Invalid update trust root.");
         using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false,
             UseDefaultCredentials = false }) { Timeout = TimeSpan.FromSeconds(20) };
-        using var response = await client.GetAsync("https://sysone.top/project-one/updates/stable.json", token);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(20));
+        using var response = await client.GetAsync("https://sysone.top/project-one/updates/stable.json",
+            HttpCompletionOption.ResponseHeadersRead, deadline.Token);
         response.EnsureSuccessStatusCode();
-        if (response.Content.Headers.ContentLength > 16384) throw new InvalidDataException("Update metadata too large.");
-        var envelopeBytes = await response.Content.ReadAsByteArrayAsync(token);
-        if (envelopeBytes.Length > 16384) throw new InvalidDataException("Update metadata too large.");
+        var envelopeBytes = await ReadMetadata(response.Content, deadline.Token);
+        var installed = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0);
+        return VerifyMetadata(envelopeBytes, key, installed, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+    }
+
+    internal static async Task<byte[]> ReadMetadata(HttpContent content, CancellationToken token)
+    {
+        const int limit = 16384;
+        if (content.Headers.ContentLength > limit) throw new InvalidDataException("Update metadata too large.");
+        using var stream = await content.ReadAsStreamAsync(token);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[4096];
+        int n;
+        while ((n = await stream.ReadAsync(chunk.AsMemory(), token)) > 0)
+        {
+            if (buffer.Length + n > limit) throw new InvalidDataException("Update metadata too large.");
+            buffer.Write(chunk, 0, n);
+        }
+        return buffer.ToArray();
+    }
+
+    // Pure signed-manifest gate; the caller supplies trusted public key, installed version and clock.
+    // No installer is launched by this method and no downgrade is offered.
+    internal static NativeRelease? VerifyMetadata(byte[] envelopeBytes, PublicKey key, Version installed, long now)
+    {
+        if (envelopeBytes.Length > 16384 || key?.modulus == null || key.exponent == null)
+            throw new InvalidDataException("Invalid update trust or metadata.");
         var envelope = PackageFormat.Parse<Envelope>(envelopeBytes);
         if (envelope?.manifest == null || envelope.manifest.Length > 8192 || envelope.signature == null ||
             envelope.signature.Length > 2048) throw new InvalidDataException("Invalid update envelope.");
@@ -62,7 +89,6 @@ internal static class NativeUpdate
         }
         var release = PackageFormat.Parse<NativeRelease>(raw);
         if (release == null) throw new InvalidDataException("Invalid update metadata.");
-        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         if (release.schema != 1 || release.channel != "stable" || release.bytes is < 1 or > Maximum ||
             release.issued < 1 || release.issued > now + 300 || release.expires <= now ||
             release.expires <= release.issued || release.expires - release.issued > 30L * 86400 ||
@@ -71,7 +97,7 @@ internal static class NativeUpdate
             release.repository.EndsWith('.') || release.sha256 == null ||
             !Regex.IsMatch(release.sha256, @"\A[a-f0-9]{64}\z"))
             throw new InvalidDataException("Invalid signed update metadata.");
-        var installed = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0);
-        return ParseVersion(release.version) > installed ? release : null;
+        var current = new Version(installed.Major, installed.Minor, Math.Max(0, installed.Build));
+        return ParseVersion(release.version) > current ? release : null;
     }
 }

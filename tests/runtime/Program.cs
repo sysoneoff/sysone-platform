@@ -42,6 +42,8 @@ class Suite
 
     static async Task Main()
     {
+        await NativeUpdateFixture.Run();
+        Pass("Native signed update manifest: signature, expiry, replay, downgrade, size and cancellation");
         await AccountFixture.Run();
         Pass("Staging origin, guest capabilities, private library, redemption and sign-out contract");
         await NativeQueueFixture.Run();

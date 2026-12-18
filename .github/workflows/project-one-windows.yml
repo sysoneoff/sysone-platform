@@ -201,14 +201,20 @@ jobs:
   native:
     if: github.ref == 'refs/heads/development/native-platform-2.0'
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    env:
+      RELEASE_VERSION: 1.1.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
       - name: Compile in-place WinUI catalog for staging
-        run: dotnet build desktop/ProjectOne/ProjectOne.csproj -c Release -p:NativeShell=true -p:Platform=x64
+        shell: pwsh
+        run: |
+          if ($env:RELEASE_VERSION -notmatch '^1\.1\.[1-9][0-9]{0,3}$') { throw "Release version allocation exhausted" }
+          dotnet build desktop/ProjectOne/ProjectOne.csproj -c Release -p:NativeShell=true -p:Platform=x64 "-p:Version=$env:RELEASE_VERSION" "-p:AssemblyVersion=$env:RELEASE_VERSION.0" "-p:FileVersion=$env:RELEASE_VERSION.0"
+          if ($LASTEXITCODE -ne 0) { throw "Native build failed" }
       - name: Package unsigned staging preview and record its digest
         shell: pwsh
         run: |
@@ -247,6 +253,16 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
           path: native-qa/
+      - name: Build and exercise isolated unsigned native QA installer
+        shell: pwsh
+        timeout-minutes: 8
+        run: ./tools/project-one/package-native-qa.ps1 -Archive "$PWD/SysOne-staging.zip" -Version $env:RELEASE_VERSION -Output "$PWD/native-installer-qa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SysOne-${{ env.RELEASE_VERSION }}-Native-Installer-QA-NOT-FOR-RELEASE
+          retention-days: 7
+          if-no-files-found: error
+          path: native-installer-qa/
 
   godot:
     if: github.ref == 'refs/heads/development/native-platform-2.0'
