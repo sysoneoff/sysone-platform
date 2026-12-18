@@ -24,7 +24,7 @@ internal sealed record Preferences(MotionMode Motion = MotionMode.Balanced, bool
 
     private static readonly string Folder = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SysOne", "ProjectOne");
-    private static readonly string FileName = Path.Combine(Folder, "staging-preferences-v1.json");
+    private static readonly string FileName = Path.Combine(Folder, NativeDeployment.Current.PreferencesName);
 
     public static async Task<Preferences> ReadAsync(CancellationToken token)
     {

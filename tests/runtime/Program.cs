@@ -42,8 +42,10 @@ class Suite
 
     static async Task Main()
     {
+        NativeDeploymentFixture.Run();
+        Pass("Native build channel, pinned trust and account namespace isolation");
         await NativeUpdateFixture.Run();
-        Pass("Native signed update manifest: signature, expiry, replay, downgrade, size and cancellation");
+        Pass("Native signed update manifest and installer bytes: signature, expiry, replay, downgrade, size, cancellation and redirects");
         await AccountFixture.Run();
         Pass("Staging origin, guest capabilities, private library, redemption and sign-out contract");
         await NativeQueueFixture.Run();

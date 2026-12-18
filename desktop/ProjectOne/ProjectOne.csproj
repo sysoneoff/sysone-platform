@@ -23,6 +23,10 @@
     <Nullable>enable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
+  <!-- Stable native builds are explicitly allocated by release engineering; never implicit in CI. -->
+  <PropertyGroup Condition="'$(NativeShell)' == 'true' and '$(NativeStable)' == 'true'">
+    <DefineConstants>$(DefineConstants);SYSONE_NATIVE_STABLE</DefineConstants>
+  </PropertyGroup>
   <ItemGroup Condition="'$(NativeShell)' == 'true'">
     <Compile Include="Shell/**/*.cs"/>
     <Compile Include="Packages.cs"/>

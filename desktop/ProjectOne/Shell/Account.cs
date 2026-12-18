@@ -31,10 +31,7 @@ internal sealed class Account : IDisposable
 
     internal Account(Uri endpoint, HttpMessageHandler? transport = null)
     {
-        if (endpoint.Scheme != Uri.UriSchemeHttps || endpoint.UserInfo.Length != 0 ||
-            !endpoint.IsDefaultPort || endpoint.PathAndQuery != "/api/v1/" ||
-            endpoint.Fragment.Length != 0 || endpoint.Host != "sysone-launcher-staging.sysoneoff.workers.dev")
-            throw new ArgumentException("Expected the isolated staging API.", nameof(endpoint));
+        NativeDeployment.Current.RequireEndpoint(endpoint);
         this.endpoint = endpoint;
         http = new HttpClient(transport ?? new HttpClientHandler
         {

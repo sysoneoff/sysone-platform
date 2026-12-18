@@ -26,8 +26,8 @@ internal sealed record InstalledLaunch(string Entry, string Payload, string Save
 // Reuses the signed legacy package format and account-scoped storage, with no new trust key.
 internal sealed class NativePackages(Account account, Func<int> downloadLimit, Func<int> retainedChunkCache)
 {
-    private static string KeyFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "SysOne", "ProjectOne", "Staging", "product-key.json");
+    private static string KeyFile => NativeDeployment.Current.ProductTrust(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppContext.BaseDirectory);
     public bool TrustAvailable => File.Exists(KeyFile);
 
     internal static void NoReparse(string path)
@@ -42,7 +42,7 @@ internal sealed class NativePackages(Account account, Func<int> downloadLimit, F
         if (string.IsNullOrWhiteSpace(account) || account.Length > 128)
             throw new InvalidDataException("Invalid account identity.");
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "SysOne", "ProjectOne", "StagingAccounts", PackageFormat.Digest(Encoding.UTF8.GetBytes(account)));
+            "SysOne", "ProjectOne", NativeDeployment.Current.AccountNamespace, PackageFormat.Digest(Encoding.UTF8.GetBytes(account)));
         NoReparse(folder);
         return folder;
     }
@@ -386,8 +386,7 @@ internal sealed class NativePackages(Account account, Func<int> downloadLimit, F
                 var installed = store.OpenForAccount(product.Product, accountId, out var payload);
                 if (installed.runtime != authorized.runtime) throw new InvalidDataException("Installed runtime differs from current authorization.");
                 token.ThrowIfCancellationRequested();
-                var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "SysOne", "ProjectOne", "StagingAccounts", PackageFormat.Digest(Encoding.UTF8.GetBytes(accountId)));
+                var folder = AccountFolder(accountId);
                 var result = new InstalledLaunch(Path.Combine(payload, installed.entry), payload,
                     Path.Combine(folder, "Saves", product.Product), product.Product, installed.version, accountId, new LaunchLease(libraryLease, lease));
                 lease = libraryLease = null;

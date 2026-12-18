@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Net;
 using System.Net.Http;
+using System.Text;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -65,5 +67,56 @@ internal static class NativeUpdateFixture
         using var cancelledContent = new StreamContent(new MemoryStream(new byte[4096]));
         try { await NativeUpdate.ReadMetadata(cancelledContent, cancelled.Token); throw new InvalidOperationException("Cancelled response accepted."); }
         catch (OperationCanceledException) { }
+
+        var payload = Encoding.UTF8.GetBytes("installer fixture, never executed");
+        var offer = Release(); offer.bytes = payload.Length; offer.sha256 = PackageFormat.Digest(payload);
+        var signed = Verify(Sign(offer, key));
+        Check(signed != null);
+        var root = Directory.CreateTempSubdirectory("sysone-update-download-");
+        try
+        {
+            async Task<string> Download(string name, HttpMessageHandler handler) =>
+                await NativeUpdate.DownloadVerified(signed, Path.Combine(root.FullName, name),
+                    installed, CancellationToken.None, handler, () => now);
+            async Task Refuse(string name, HttpMessageHandler handler)
+            {
+                try { await Download(name, handler); throw new InvalidOperationException("Unsafe installer accepted."); }
+                catch (Exception e) when (e is InvalidDataException or IOException) { }
+                var folder = Path.Combine(root.FullName, name);
+                Check(!File.Exists(Path.Combine(folder, "SysOneSetup.exe")) &&
+                    !File.Exists(Path.Combine(folder, "SysOneSetup.exe.part")));
+            }
+            var prepared = await Download("valid", new AssetHandler(payload, "https://release-assets.githubusercontent.com/test"));
+            Check(File.ReadAllBytes(prepared).AsSpan().SequenceEqual(payload));
+            await Refuse("wrong-digest", new AssetHandler(new byte[payload.Length]));
+            await Refuse("wrong-length", new AssetHandler(new byte[payload.Length + 1]));
+            await Refuse("unsafe-redirect", new AssetHandler(payload, "https://example.invalid/test"));
+            try { await Download("valid", new AssetHandler(payload)); throw new InvalidOperationException("Existing workspace accepted."); }
+            catch (IOException) { }
+            try
+            {
+                await NativeUpdate.DownloadVerified(signed, Path.Combine(root.FullName, "expired"),
+                    installed, CancellationToken.None, new AssetHandler(payload), () => now + 601);
+                throw new InvalidOperationException("Expired installer accepted.");
+            }
+            catch (InvalidDataException) { }
+        }
+        finally { root.Delete(true); }
+    }
+
+    private sealed class AssetHandler(byte[] bytes, string redirect = null) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            if (request.RequestUri.Host == "github.com" && redirect != null)
+            {
+                var response = new HttpResponseMessage(HttpStatusCode.Redirect);
+                response.Headers.Location = new Uri(redirect);
+                return Task.FromResult(response);
+            }
+            if (request.RequestUri.Host is not ("github.com" or "release-assets.githubusercontent.com"))
+                throw new InvalidOperationException("Unexpected outbound test host.");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
+        }
     }
 }

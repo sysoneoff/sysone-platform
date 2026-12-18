@@ -44,7 +44,7 @@ internal sealed class NativeDownloadQueue : IDisposable
     public string AccountId => accountId;
 
     public NativeDownloadQueue(Account account, NativePackages packages, string accountId)
-        : this(accountId, Path.Combine(NativePackages.AccountFolder(accountId), "downloads.json"),
+        : this(accountId, Path.Combine(NativePackages.AccountFolder(accountId), NativeDeployment.Current.QueueName),
             async (id, progress, token) =>
             {
                 var identity = await account.Me(token);

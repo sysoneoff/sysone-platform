@@ -14,7 +14,7 @@ internal sealed record CatalogSnapshot(DateTimeOffset SavedUtc, Product[] Items)
 internal sealed class CatalogCache(string directory)
 {
     private const int MaxBytes = 4 * 1024 * 1024;
-    private readonly string path = Path.Combine(directory, "catalog-staging-v1.json");
+    private readonly string path = Path.Combine(directory, NativeDeployment.Current.CatalogName);
 
     public void Clear()
     {

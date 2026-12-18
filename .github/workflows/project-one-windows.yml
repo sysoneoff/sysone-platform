@@ -263,6 +263,14 @@ jobs:
           retention-days: 7
           if-no-files-found: error
           path: native-installer-qa/
+      - name: Compile stable native channel without provisioning or running it
+        shell: pwsh
+        run: |
+          dotnet build desktop/ProjectOne/ProjectOne.csproj -c Release -p:NativeShell=true -p:NativeStable=true -p:Platform=x64 "-p:Version=$env:RELEASE_VERSION" "-p:AssemblyVersion=$env:RELEASE_VERSION.0" "-p:FileVersion=$env:RELEASE_VERSION.0" -o "$PWD/native-stable-compile-only"
+          if ($LASTEXITCODE -ne 0) { throw "Native stable configuration failed to compile" }
+          foreach ($name in 'product-key.json','update-key.json') {
+            if (Test-Path "$PWD/native-stable-compile-only/$name") { throw "Stable CI must not provision trust or release a binary" }
+          }
 
   godot:
     if: github.ref == 'refs/heads/development/native-platform-2.0'

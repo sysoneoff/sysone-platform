@@ -12,3 +12,6 @@ public/project-one/**/*.ogg -text
 public/project-one/**/*.gif -text
 # Preserve the checked-in Windows command script bytes on every OS.
 desktop/ProjectOne/Product-Publisher.cmd -text
+
+# Stable native trust pins the exact repository bytes.
+release-trust/*.json -text

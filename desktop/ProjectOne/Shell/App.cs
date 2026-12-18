@@ -20,9 +20,10 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        NativeDeployment.Current.RequireStableTrust(AppContext.BaseDirectory);
         var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         {
-            BaseAddress = new Uri("https://sysone-launcher-staging.sysoneoff.workers.dev/api/v1/"),
+            BaseAddress = NativeDeployment.Current.Api,
             Timeout = TimeSpan.FromSeconds(12),
             MaxResponseContentBufferSize = 4 * 1024 * 1024
         };
@@ -35,7 +36,7 @@ public partial class App : Application
             if (window?.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter) presenter.Restore();
             window?.Activate();
         });
-        window = new Window { Title = "SysOne · Staging", Content = home.View };
+        window = new Window { Title = NativeDeployment.Current.WindowTitle, Content = home.View };
         var allowClose = false;
         var closePromptOpen = false;
         window.AppWindow.Closing += (appWindow, e) =>
@@ -303,7 +304,7 @@ internal sealed class Home
                 var name = identity.Profile?.Name;
                 var panelText = new TextBlock
                 {
-                    Text = name is null ? "Guest · public catalog only" : name + " · staging account",
+                    Text = name is null ? "Guest · public catalog only" : name + (NativeDeployment.Current.IsStable ? " · SysOne account" : " · staging account"),
                     TextWrapping = TextWrapping.Wrap
                 };
                 var dialog = new ContentDialog
