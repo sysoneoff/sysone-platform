@@ -1,8 +1,29 @@
-/* SYSONE Console Motion: keep the original wallpaper visible behind
-   full-sized screen fades, and reserve frame time for the transition. */
-body[data-route-motion=true][data-section-screen=true] #wall{visibility:visible}
-body[data-route-motion=true] #particles{visibility:hidden}
-body[data-route-motion=true] :is(.entryScreen,.pageHead,.pane,.welcome,.consoleEmpty){animation:none}
+/* SYSONE Console Motion — continuous full-surface fades, no card morph.
+   A solid old root stays underneath until the incoming root is fully visible. */
+.workspace :is(.entryScreen,.pageHead,.pane,.welcome,.consoleEmpty){animation:none}
+html[data-console-transition]::view-transition{pointer-events:none}
+html[data-console-transition]::view-transition-group(root),
+html[data-console-transition]::view-transition-group(so-console-page){animation:none}
+html[data-console-transition]::view-transition-image-pair(root),
+html[data-console-transition]::view-transition-image-pair(so-console-page){isolation:isolate}
+html[data-console-transition]::view-transition-old(root),
+html[data-console-transition]::view-transition-new(root),
+html[data-console-transition]::view-transition-old(so-console-page),
+html[data-console-transition]::view-transition-new(so-console-page){
+ mix-blend-mode:normal;animation-fill-mode:both;
+ animation-duration:var(--so-route-ms,180ms);
+ animation-timing-function:cubic-bezier(.333333,0,.666667,1);
+}
+html[data-console-transition=screen]::view-transition-old(root){animation: none;opacity:1}
+html[data-console-transition=screen]::view-transition-new(root){animation-name:so-console-screen-in}
+html[data-console-transition=rail]::view-transition-old(root){animation:none;opacity:0}
+html[data-console-transition=rail]::view-transition-new(root){animation:none;opacity:1}
+html[data-console-transition=rail]::view-transition-group(so-console-page){z-index:1;overflow:hidden}
+html[data-console-transition=rail]::view-transition-old(so-console-page){animation-name:so-console-rail-out}
+html[data-console-transition=rail]::view-transition-new(so-console-page){animation-name:so-console-rail-in}
+@keyframes so-console-screen-in{from{opacity:0}to{opacity:1}}
+@keyframes so-console-rail-out{from{opacity:1;transform:translateX(0)}to{opacity:0;transform:translateX(calc(-1 * var(--so-route-x,16px)))}}
+@keyframes so-console-rail-in{from{opacity:0;transform:translateX(var(--so-route-x,16px))}to{opacity:1;transform:translateX(0)}}
 .consoleRow .tile,.consoleRow .tile.active{
  transition:transform var(--so-focus-ms) var(--so-motion-curve),
  opacity var(--so-focus-ms) var(--so-motion-curve),

@@ -13,7 +13,8 @@ test('Windows download is browser Home only and full pages replace old modals',(
  for(const route of ['welcome','profiles','signin','owner','apps','library'])assert.equal(homeDownloadVisible(route,true),false);
  const read=n=>readFileSync(new URL('../../public/project-one/platform/'+n,import.meta.url),'utf8');
  assert.match(read('index.html'),/id="sectionNav"/);
- assert.match(read('app.mjs'),/routeMotion.play\(id,surface,frames,fullPlan.exitOptions/);
+ assert.match(read('app.mjs'),/document.startViewTransition\(async/);
+ assert.match(read('app.mjs'),/crossfadeRoute\(id,fullPlan,rail,main,commitRoute/);
  assert.doesNotMatch(read('app.mjs'),/welcomeDownloadOffer/);
  assert.doesNotMatch(read('profile-menu.mjs'),/sheet\('Hisob va profil'/);
  const download=read('launcher-download.mjs');

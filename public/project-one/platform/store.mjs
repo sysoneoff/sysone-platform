@@ -19,7 +19,7 @@ export function runtimeBadge(runtime){
 const storeAnimations=new WeakMap();
 function revealStore(node,duration=200){
  storeAnimations.get(node)?.cancel();
- if(motionReduced()||document.body.dataset.quality==='eco'||typeof node.animate!=='function')return;
+ if(document.body.dataset.routeMotion==='true'||motionReduced()||document.body.dataset.quality==='eco'||typeof node.animate!=='function')return;
  storeAnimations.set(node,node.animate([{opacity:.55,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:Math.min(duration,motionDuration(motionLevel(document.body.dataset.quality),'soft')),easing:MOTION_EASING}));
 }
 export const priceLabel=p=>Number.isInteger(p.price)?p.price===0?'Bepul':Number.isSafeInteger(p.priceUzs)&&p.priceUzs>0?fmt(p.priceUzs)+' UZS · Product Key':'Product Key':'Narx mavjud emas';

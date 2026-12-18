@@ -22,11 +22,12 @@ const options=duration=>({duration,easing:MOTION_EASING,fill:'both'});
 export function consoleRoutePlan(level,kind='routeOpen',direction=0) {
   if(level==='off')return null;
   const duration=motionDuration(level,kind);
-  const x=level==='performance'?0:direction*(level==='max'?20:10);
+  const x=level==='performance'?0:direction*(level==='max'?(kind==='balanced'?16:20):10);
   const y=level==='performance'||direction?0:(level==='max'?12:6)*(kind==='routeClose'?-1:1);
   const shift=(dx,dy)=>'translate3d('+dx+'px,'+dy+'px,0)';
   const exitDuration=Math.round(duration*.4);
   return {
+    duration,kind,direction,distance:x,
     exit:[{opacity:1,transform:shift(0,0)},{opacity:0,transform:shift(-x,-y/2)}],
     enter:[{opacity:0,transform:shift(x,y)},{opacity:1,transform:shift(0,0)}],
     exitOptions:options(exitDuration),enterOptions:options(duration-exitDuration)

@@ -15,11 +15,18 @@ try{
    localStorage.setItem('so-device-settings-v1',JSON.stringify({quality:'quality',motionMode:'system'}));
    window.__qaMotion=[];
    window.__qaHoldEntrance=false;
-   window.__qaNativeMorphs=0;
-   if(typeof document.startViewTransition==='function'){
-     const start=document.startViewTransition.bind(document);
-     document.startViewTransition=function(...args){window.__qaNativeMorphs++;return start(...args);};
-   }
+   window.__qaViews=[];
+   const start=document.startViewTransition.bind(document);
+   document.startViewTransition=function(...args){
+     const tr=start(...args),root=document.documentElement;
+     const kind=root.dataset.consoleTransition,duration=parseFloat(root.style.getPropertyValue('--so-route-ms'));
+     void tr.ready.then(()=>{
+       const animations=document.getAnimations().filter(a=>a.animationName?.startsWith('so-console-'));
+       if(window.__qaHoldEntrance){for(const a of animations){a.pause();a.currentTime=duration*.45;}}
+       window.__qaViews.push({kind,duration,names:animations.map(a=>a.animationName)});
+     },()=>{});
+     return tr;
+   };
    window.__qaParticleDraws=0;
    const clear=CanvasRenderingContext2D.prototype.clearRect;
    CanvasRenderingContext2D.prototype.clearRect=function(...args){
@@ -29,9 +36,8 @@ try{
    const animate=Element.prototype.animate;
    Element.prototype.animate=function(frames,options){
      const a=animate.call(this,frames,options);
-     if(this.classList.contains('workspace')){
+     if(this.classList.contains('workspace')||this.id==='page'){
        window.__qaMotion.push({frames,options,routeMotion:document.body.dataset.routeMotion});
-       if(window.__qaHoldEntrance&&frames[0]?.opacity===0){a.pause();a.currentTime=options.duration*.45;}
      }
      return a;
    };
@@ -43,7 +49,7 @@ try{
  await page.locator('.tile.active').waitFor();
  assert.equal(await page.locator('#boot img').getAttribute('src'),'./assets/rest.png');
  const route=()=>page.evaluate(()=>document.body.dataset.route);
- const settled=()=>page.waitForFunction(()=>document.body.dataset.routeMotion!=='true'&&document.querySelector('.workspace').getAnimations().length===0);
+ const settled=()=>page.waitForFunction(()=>document.body.dataset.routeMotion!=='true'&&!document.documentElement.dataset.consoleTransition&&document.querySelector('.workspace').getAnimations().length===0);
  const frozen=async()=>{
    await page.waitForFunction(()=>document.body.dataset.scenePaused==='true');
    const draws=await page.evaluate(()=>window.__qaParticleDraws);
@@ -59,28 +65,26 @@ try{
  const source=page.locator('[data-rail-key="system:store"]');
  for(const [width,height] of [[1366,768],[390,844]]){
    await page.setViewportSize({width,height});
-   await page.evaluate(()=>{window.__qaMotion.length=0;window.__qaHoldEntrance=true;});
+   await page.evaluate(()=>{window.__qaMotion.length=0;window.__qaViews.length=0;window.__qaHoldEntrance=true;});
    await source.click();
    await page.waitForFunction(()=>document.body.dataset.route==='store');
-   await page.waitForFunction(()=>window.__qaMotion.some(x=>x.frames[0].opacity===0));
+   await page.waitForFunction(()=>window.__qaViews.length>0);
    const visual=await page.evaluate(()=>{
-     const ws=document.querySelector('.workspace'),style=getComputedStyle(ws);
-     const m=new DOMMatrixReadOnly(style.transform);
-     return {plans:window.__qaMotion,opacity:Number(style.opacity),scaleX:m.a,scaleY:m.d,
-       translateY:m.f,width:ws.getBoundingClientRect().width,layoutWidth:ws.offsetWidth,
-       clip:style.clipPath,wall:getComputedStyle(document.querySelector('#wall')).visibility,
-       morphs:window.__qaNativeMorphs};
+     const root=document.documentElement,w=document.querySelector('.workspace');
+     const old=getComputedStyle(root,'::view-transition-old(root)'),next=getComputedStyle(root,'::view-transition-new(root)');
+     const style=getComputedStyle(w);
+     return {plan:window.__qaViews[0],oldOpacity:Number(old.opacity),newOpacity:Number(next.opacity),
+       oldTransform:old.transform,newTransform:next.transform,clip:style.clipPath,width:w.offsetWidth,rootWidth:parseFloat(getComputedStyle(root,'::view-transition-group(root)').width),workspaceOpacity:Number(style.opacity)};
    });
-   console.log('console motion mid-frame',JSON.stringify(visual));
-   assert.equal(visual.morphs,0);
-   assert.ok(visual.opacity>0&&visual.opacity<1,'screen enters with a smooth fade');
-   assert.equal(visual.scaleX,1);assert.equal(visual.scaleY,1);
-   assert.ok(visual.translateY>0&&visual.translateY<12,'screen gently slides into place');
-   assert.ok(Math.abs(visual.width-visual.layoutWidth)<2,'full size remains constant');
-   assert.equal(visual.clip,'none');assert.equal(visual.wall,'visible');
-   assert.equal(visual.plans[0].options.duration+visual.plans.at(-1).options.duration,280);
-   console.log('PASS full-size console fade, persistent wallpaper, no crop',width,height);
-   await page.evaluate(()=>{window.__qaHoldEntrance=false;for(const a of document.querySelector('.workspace').getAnimations())a.play();});
+   console.log('continuous screen mid-frame',JSON.stringify(visual));
+   assert.equal(visual.plan.kind,'screen');assert.equal(visual.plan.duration,280);
+   assert.equal(visual.oldOpacity,1,'old screen remains fully visible under incoming screen');
+   assert.ok(visual.newOpacity>0&&visual.newOpacity<1,'new screen cross-fades over old');
+   assert.equal(visual.oldTransform,'none');assert.equal(visual.newTransform,'none');
+   assert.equal(visual.workspaceOpacity,1);assert.equal(visual.clip,'none');
+   assert.ok(Math.abs(visual.rootWidth-width)<2,'root covers full viewport');
+   console.log('PASS uninterrupted full-screen crossfade, no crop',width,height);
+   await page.evaluate(()=>{window.__qaHoldEntrance=false;for(const a of document.getAnimations().filter(a=>a.animationName?.startsWith('so-console-')))a.play();});
    // Escape during the entrance cancels safely.
    await page.keyboard.press('Escape');
    await page.waitForFunction(()=>document.body.dataset.route==='home');
@@ -98,6 +102,45 @@ try{
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
    console.log('PASS console entrance, mid-flight Back, source focus',width,height);
  }
+ // A console tab transition moves only the content region for 180 ms.
+ await page.evaluate(()=>{window.__qaViews.length=0;window.__qaHoldEntrance=true;});
+ await page.locator('#navigation').getByRole('button',{name:'Kutubxona'}).click();
+ await page.waitForFunction(()=>window.__qaViews.length>0);
+ const horizontal=await page.evaluate(()=>{
+   const root=document.documentElement,old=getComputedStyle(root,'::view-transition-old(so-console-page)'),next=getComputedStyle(root,'::view-transition-new(so-console-page)');
+   return {plan:window.__qaViews[0],oldX:new DOMMatrixReadOnly(old.transform).m41,newX:new DOMMatrixReadOnly(next.transform).m41,
+     oldOpacity:Number(old.opacity),newOpacity:Number(next.opacity),rootOld:Number(getComputedStyle(root,'::view-transition-old(root)').opacity),
+     rootNew:Number(getComputedStyle(root,'::view-transition-new(root)').opacity),headerOpacity:Number(getComputedStyle(document.querySelector('.workspace>header')).opacity)};
+ });
+ console.log('continuous rail mid-frame',JSON.stringify(horizontal));
+ assert.equal(horizontal.plan.kind,'rail');assert.equal(horizontal.plan.duration,180);
+ assert.ok(horizontal.oldX<0&&horizontal.newX>0);
+ assert.ok(horizontal.oldOpacity>0&&horizontal.newOpacity>0);
+ assert.equal(horizontal.rootOld,0);assert.equal(horizontal.rootNew,1);assert.equal(horizontal.headerOpacity,1);
+ await page.evaluate(()=>{window.__qaHoldEntrance=false;for(const a of document.getAnimations().filter(a=>a.animationName?.startsWith('so-console-')))a.play();});
+ await settled();await page.locator('#navigation').getByRole('button',{name:'Bosh ekran'}).click();await settled();
+ console.log('PASS 180ms horizontal rail with stable header and backdrop');
+ // Slow data must reveal the bounded loading state under the retained old screen.
+ await page.route('**/api/v1/catalog',async route=>{await new Promise(r=>setTimeout(r,750));await route.continue();});
+ await page.evaluate(async()=>{const {invalidateCatalog}=await import('/project-one/platform/ui.mjs');invalidateCatalog();window.__qaViews.length=0;window.__qaHoldEntrance=true;});
+ await source.click();
+ await page.waitForFunction(()=>window.__qaViews.length>0);
+ assert.equal(await page.locator('.routePending').isVisible(),true);
+ assert.equal(await page.evaluate(()=>Number(getComputedStyle(document.documentElement,'::view-transition-old(root)').opacity)),1);
+ await page.evaluate(()=>{window.__qaHoldEntrance=false;for(const a of document.getAnimations().filter(a=>a.animationName?.startsWith('so-console-')))a.play();});
+ await page.locator('.storeShell').waitFor();
+ await settled();
+ await page.unroute('**/api/v1/catalog');
+ await page.locator('#sectionBack').click();await settled();
+ console.log('PASS delayed catalog keeps outgoing screen and reveals loading state');
+ // Older browsers still avoid a fade-to-black or card morph.
+ await page.evaluate(()=>{window.__qaSavedVT=document.startViewTransition;document.startViewTransition=undefined;window.__qaMotion.length=0;});
+ await source.click();await page.waitForFunction(()=>document.body.dataset.route==='store');await settled();
+ const fallback=await page.evaluate(()=>window.__qaMotion);
+ assert.equal(fallback.length,1);assert.equal(fallback[0].frames[0].opacity,.86);
+ await page.locator('#sectionBack').click();await settled();
+ await page.evaluate(()=>{document.startViewTransition=window.__qaSavedVT;delete window.__qaSavedVT;});
+ console.log('PASS older-browser compatibility without black-frame fade');
  // Supersede slow data and route animations; latest request wins, never leaves inert shell.
  await page.evaluate(async()=>{
    const {go}=await import('/project-one/platform/app.mjs');
@@ -131,12 +174,12 @@ try{
  // Reduced-motion requests must not retain a WAAPI route animation.
  await page.emulateMedia({reducedMotion:'reduce'});
  await page.waitForFunction(()=>document.body.classList.contains('reduced'));
- await page.evaluate(()=>{window.__qaMotion.length=0;});
+ await page.evaluate(()=>{window.__qaMotion.length=0;window.__qaViews.length=0;});
  await source.click();
  await page.waitForFunction(()=>document.body.dataset.route==='store');
  assert.equal(await page.locator('.workspace').evaluate(n=>n.getAnimations().length),0);
  assert.equal(await page.evaluate(()=>window.__qaMotion.length),0);
- assert.equal(await page.evaluate(()=>window.__qaNativeMorphs),0);
+ assert.equal(await page.evaluate(()=>window.__qaViews.length),0);
  await page.locator('#sectionBack').click();
  await page.waitForFunction(()=>document.body.dataset.route==='home');
  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.railKey),'system:store');

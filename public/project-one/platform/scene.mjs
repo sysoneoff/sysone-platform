@@ -158,8 +158,8 @@ export function shellBoxTransform(before, after) {
 
 export function navigationMotion(from,to,width,reduced=false,level='balanced') {
   if(reduced)return null;
-  const rail=['home','games','apps','library'];
+  const rail=['home','library','apps','games'];
   const switchRail=from!==to&&rail.includes(from)&&rail.includes(to);
   const account=(from==='welcome'&&to==='profiles')||(from==='profiles'&&to==='welcome');
-  return switchRail||account?consoleRoutePlan(level,account?'profile':'routeOpen',switchRail?Math.sign(rail.indexOf(to)-rail.indexOf(from)):to==='profiles'?1:-1):null;
+  return switchRail||account?consoleRoutePlan(level,account?'profile':'balanced',switchRail?Math.sign(rail.indexOf(to)-rail.indexOf(from)):to==='profiles'?1:-1):null;
 }

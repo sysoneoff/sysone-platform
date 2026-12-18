@@ -542,14 +542,58 @@ function restoreSource(origin,main){
   if(!node.dataset.railKey)node.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
   node.focus({preventScroll:true});return true;
 }
-function interruptedFrame(surface){
-  if(routeMotion.surface!==surface)return null;
-  const style=getComputedStyle(surface),frame={opacity:style.opacity};
-  if(style.transform&&style.transform!=='none')frame.transform=style.transform;
-  return frame;
+// A native View Transition retains the previous *whole screen* while the
+// destination renders. No tile is named, scaled, or clipped. Console tabs
+// name only the page so the persistent header, navigation and wallpaper stay put.
+let routeView=null;
+function clearRouteView(session){
+  if(routeView!==session)return;
+  routeView=null;
+  const root=document.documentElement;
+  delete root.dataset.consoleTransition;
+  root.style.removeProperty('--so-route-ms');
+  root.style.removeProperty('--so-route-x');
+  root.style.removeProperty('--so-route-y');
+  session.main.style.removeProperty('view-transition-name');
+}
+function supersedeRouteView(){
+  const session=routeView;
+  if(!session)return;
+  try{session.transition?.skipTransition();}catch{}
+  clearRouteView(session);
+}
+async function crossfadeRoute(id,plan,rail,main,commitRoute){
+  const session={main,transition:null};
+  const root=document.documentElement;
+  routeView=session;
+  root.dataset.consoleTransition=rail?'rail':'screen';
+  root.style.setProperty('--so-route-ms',plan.duration+'ms');
+  root.style.setProperty('--so-route-x',plan.distance+'px');
+  root.style.setProperty('--so-route-y','0px');
+  if(rail)main.style.setProperty('view-transition-name','so-console-page');
+  let render,committed=false;
+  const apply=()=>{
+    if(committed||!routeMotion.current(id))return;
+    committed=true;render=commitRoute();void render.catch(()=>{});
+  };
+  try{
+    session.transition=document.startViewTransition(async()=>{
+      if(routeView!==session||!routeMotion.current(id))return;
+      apply();
+      // Finish fast data requests under the outgoing snapshot; slow requests
+      // reveal the existing loading state instead of flashing an empty page.
+      await Promise.race([render.catch(()=>{}),new Promise(r=>setTimeout(r,220))]);
+    });
+    void session.transition.ready.catch(()=>{});
+    await session.transition.finished.catch(()=>{});
+  }catch{/* unavailable or interrupted: commit below */}
+  finally{clearRouteView(session);}
+  apply();
+  return {render};
 }
 function settleMotion(){
   routeMotion.settle();
+  try{routeView?.transition?.skipTransition();}catch{}
   shellAnimations.forEach(a=>a.cancel());shellAnimations=[];
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)settleMotion();});
@@ -577,8 +621,8 @@ export async function go(name, params = {}, navigation = {}) {
   const origin=!navigation.back?captureOrigin(name,params):null;
   const level=document.hidden?'off':shellLevel();
   const surface=workspace;
-  const interrupted=interruptedFrame(surface);
   const id=routeMotion.begin();
+  supersedeRouteView();
   const fullPlan=from&&(from!==name||changedOwner)?
     (changedOwner?consoleRoutePlan(level,'drawer'):sectionMotion(from,name,false,level,navigation.back)||
       navigationMotion(from,name,main.clientWidth,false,level)||consoleRoutePlan(level,navigation.back?'routeClose':'routeOpen')):null;
@@ -588,15 +632,19 @@ export async function go(name, params = {}, navigation = {}) {
     close();
     const commitRoute=()=>navigate(name,params,{...navigation,motionOrigin:origin});
     let render;
-    if(animate){
-      const frames=interrupted?[{...fullPlan.exit[0],...interrupted},fullPlan.exit[1]]:fullPlan.exit;
-      await routeMotion.play(id,surface,frames,fullPlan.exitOptions);
-    }
-    if(!routeMotion.current(id))return;
-    render=commitRoute();
-    if(animate&&!document.hidden&&shellLevel()!=='off'){
-      const stable=level===shellLevel()?fullPlan:consoleRoutePlan(shellLevel(),navigation.back?'routeClose':'routeOpen');
-      await routeMotion.play(id,surface,stable.enter,stable.enterOptions);
+    if(animate&&typeof document.startViewTransition==='function'){
+      const rail=isConsoleRoute(from)&&isConsoleRoute(name);
+      ({render}=await crossfadeRoute(id,fullPlan,rail,main,commitRoute));
+    }else{
+      if(!routeMotion.current(id))return;
+      render=commitRoute();
+      if(animate&&!document.hidden&&shellLevel()!=='off'){
+        // Compatibility fallback never fades the outgoing screen to black.
+        const stable=level===shellLevel()?fullPlan:consoleRoutePlan(shellLevel(),'balanced');
+        const target=isConsoleRoute(from)&&isConsoleRoute(name)?main:surface;
+        const start=stable.enter[0].transform;
+        await routeMotion.play(id,target,[{opacity:.86,transform:start},stable.enter[1]],{...stable.enterOptions,duration:stable.duration});
+      }
     }
     if(routeMotion.current(id)){
       setRouteTransition(false);
@@ -656,12 +704,15 @@ async function navigate(name, params = {}, navigation = {}) {
   }
   if (name === 'profiles') { profiles(main); return; }
   if (name === 'signin') {
+    const pending=el('div',{role:'status',class:'routePending'},el('span',{class:'routeSpinner','aria-hidden':'true'}),el('span',{},'Ma’lumotlar yangilanmoqda…'));
+    main.append(pending);
     try {
       const node=await screen(name,go,params);
       if(load!==state.sequence)return;
-      main.append(node);
+      pending.remove();main.append(node);
       if(!transitioning)node.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
     } catch {
+      pending.remove();
       if(load===state.sequence)main.append(el('section',{class:'authPanel'},empty('Kirish oynasi yuklanmadi'),btn('Qayta urinish',()=>go('signin'))));
     }
     return;
