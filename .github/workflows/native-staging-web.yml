@@ -9,6 +9,8 @@ on:
       - 'lib/**'
       - 'tools/platform/**'
       - 'public/project-one/platform/**'
+      - 'tests/platform/parity-motion.browser.mjs'
+      - 'tests/platform/motion-engine.test.mjs'
       - 'database/migrations/project_one_codes.sql'
       - 'package.json'
       - 'package-lock.json'
@@ -48,3 +50,17 @@ jobs:
             staging-worker.sha256
           retention-days: 3
           if-no-files-found: error
+  motion-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - run: npm ci
+      - run: npx --no-install playwright-core install --with-deps chromium
+      - name: Verify actual Web navigation and motion
+        run: node tests/platform/parity-motion.browser.mjs

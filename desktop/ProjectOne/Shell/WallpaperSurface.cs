@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
@@ -63,9 +64,9 @@ internal sealed class WallpaperSurface : Grid
 
     private TimeSpan Duration => TimeSpan.FromMilliseconds(motion switch
     {
-        MotionMode.Performance => 90,
-        MotionMode.Max => 220,
-        _ => 160
+        MotionMode.Performance => MotionCurve.Performance,
+        MotionMode.Off => 0,
+        _ => MotionCurve.Wallpaper
     });
 
     private void Presented()
@@ -84,7 +85,8 @@ internal sealed class WallpaperSurface : Grid
         visual.Opacity = end;
         var animation = visual.Compositor.CreateScalarKeyFrameAnimation();
         animation.InsertKeyFrame(0, start);
-        animation.InsertKeyFrame(1, end);
+        animation.InsertKeyFrame(1, end, visual.Compositor.CreateCubicBezierEasingFunction(
+            new Vector2(1f / 3, 0), new Vector2(2f / 3, 1)));
         animation.Duration = duration;
         visual.StartAnimation("Opacity", animation);
     }

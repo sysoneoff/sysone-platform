@@ -1,3 +1,4 @@
+import {motionLevel,motionDuration} from './motion-engine.mjs';
 import { $, state, el, btn, glyph, tr, api, fmt,changePreferences,desktopLocal,warmCatalog } from './ui.mjs';
 import {devicePrefs,isDockKey,saveDevicePrefs,PRESETS,motionReduced} from './settings-prefs.mjs';
 import { cue } from './sound.mjs';
@@ -122,9 +123,9 @@ export function closeDock(restore=true){
  dialog.classList.add('dockClosing');
  closing=new Promise(resolve=>{
    let timer;
-   function done(){clearTimeout(timer);dialog.removeEventListener('animationend',end);finish();closing=null;resolve();}
-   function end(e){if(e.target===dialog&&e.animationName==='dockOut')done();}
-   dialog.addEventListener('animationend',end);timer=setTimeout(done,320);
+   function done(){clearTimeout(timer);dialog.removeEventListener('animationend',end);dialog.removeEventListener('animationcancel',end);finish();closing=null;resolve();}
+   function end(e){if(e.target===dialog&&['dockOut','dockBackdropOut'].includes(e.animationName))done();}
+   dialog.addEventListener('animationend',end);dialog.addEventListener('animationcancel',end);timer=setTimeout(done,motionDuration(motionLevel(document.body.dataset.quality,reduced()),'glass')+100);
  });
  return closing;
 }

@@ -10,7 +10,8 @@ test('Revision zero gets the full console navigation and approved Instant Boot o
   const plan = bootPlan(edition, false, '1');
   assert.equal(plan.settings.mode, 'instant');
   assert.equal(plan.play, true);
-  assert.ok(plan.duration >= 1650);
+  assert.equal(plan.duration,1200);
+  assert.equal(plan.visual,'instant-gif');
   assert.equal(bootPlan(edition, true, null).play, false);
 });
 test('Published Owner preferences retain session, manual and off boot controls', () => {

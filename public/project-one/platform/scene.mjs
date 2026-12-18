@@ -1,3 +1,4 @@
+import {MOTION,MOTION_EASING,fadePlan} from './motion-engine.mjs';
 import {motionReduced} from './settings-prefs.mjs';
 // A single lightweight, original SysOne particle scene; no remote media or GPU shaders.
 export function carouselOffset(viewport, cardWidth, cardLeft) {
@@ -135,7 +136,7 @@ export function filterOwnedLibrary(owned, {query='', filter='all', order='asc'}=
     (a.product<b.product?-1:a.product>b.product?1:0));
 }
 
-export const SHELL_MOTION = Object.freeze({duration:460,easing:'cubic-bezier(.22,.75,.22,1)'});
+export const SHELL_MOTION = Object.freeze({duration:MOTION.focus,easing:MOTION_EASING});
 export function shellBoxTransform(before, after) {
   if (!before || !after || ![before.left,before.top,before.width,before.height,after.left,after.top,after.width,after.height].every(Number.isFinite) ||
       before.width <= 0 || before.height <= 0 || after.width <= 0 || after.height <= 0) return null;
@@ -145,18 +146,9 @@ export function shellBoxTransform(before, after) {
   return {dx,dy,sx,sy};
 }
 
-export function navigationMotion(from,to,width,reduced=false) {
-  if (reduced) return null;
-  const library = isConsoleRoute(from) && isConsoleRoute(to) && (from==='library') !== (to==='library');
-  const account = (from==='welcome' && to==='profiles') || (from==='profiles' && to==='welcome');
-  if (!library && !account) return null;
-  const distance = library ? Math.max(48,Math.min(180,width*.12)) : 0;
-  const direction = to==='library' ? 1 : -1;
-  const visible = {transform:'translateX(0px)',opacity:1,filter:'blur(0px)'};
-  const hidden = x => ({transform:'translateX('+x+'px)',opacity:0,filter:library?'blur(6px)':'blur(0px)'});
-  return {
-    exit:[visible,hidden(-direction*distance)],enter:[hidden(direction*distance),visible],
-    exitOptions:{duration:library?190:180,easing:'ease-in',fill:'both'},
-    enterOptions:{duration:library?270:320,easing:'cubic-bezier(.15,.8,.25,1)',fill:'both'},
-  };
+export function navigationMotion(from,to,width,reduced=false,level='balanced') {
+  if(reduced)return null;
+  const library=isConsoleRoute(from)&&isConsoleRoute(to)&&(from==='library')!==(to==='library');
+  const account=(from==='welcome'&&to==='profiles')||(from==='profiles'&&to==='welcome');
+  return library||account?fadePlan(level,account?'profile':'balanced',library?(to==='library'?1:-1):0):null;
 }

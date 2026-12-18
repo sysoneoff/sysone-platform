@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Hosting;
@@ -28,6 +29,8 @@ internal sealed class Transition : IDisposable
     private TimeSpan duration;
     private Action? completed;
     private bool geometric;
+    private sealed record FocusState(float From, float To, long Started, double Milliseconds);
+    private readonly ConditionalWeakTable<Visual, FocusState> focusing = new();
 
     public event Action? QualityChanged;
     public Transition()
@@ -119,11 +122,21 @@ internal sealed class Transition : IDisposable
         homeVisual = ElementCompositionPreview.GetElementVisual(home);
         width = (float)viewport.ActualWidth;
         height = (float)viewport.ActualHeight;
-        geometric = mode == MotionMode.Max && settings.AnimationsEnabled && source is Rect r &&
-            r.Width > 0 && r.Height > 0 && width > 0 && height > 0;
+        geometric = false;
+        if (mode == MotionMode.Max && settings.AnimationsEnabled && source is Rect r &&
+            double.IsFinite(r.X) && double.IsFinite(r.Y) && double.IsFinite(r.Width) && double.IsFinite(r.Height) &&
+            r.Width > 0 && r.Height > 0 && width > 0 && height > 0)
+        {
+            var left = Math.Max(0, r.Left); var top = Math.Max(0, r.Top);
+            var right = Math.Min(width, r.Right); var bottom = Math.Min(height, r.Bottom);
+            if (right - left >= 2 && bottom - top >= 2)
+            {
+                origin = new Rect(left, top, right - left, bottom - top);
+                geometric = true;
+            }
+        }
         if (geometric)
         {
-            origin = source!.Value;
             clip ??= pageVisual.Compositor.CreateRectangleClip();
             pageVisual.Clip = clip;
         }
@@ -138,9 +151,9 @@ internal sealed class Transition : IDisposable
         var full = mode switch
         {
             MotionMode.Off => 0,
-            MotionMode.Performance => 90,
-            MotionMode.Balanced => 180,
-            _ => opening ? 420 : 360
+            MotionMode.Performance => MotionCurve.Performance,
+            MotionMode.Balanced => MotionCurve.Balanced,
+            _ => geometric ? opening ? MotionCurve.FluidOpen : MotionCurve.FluidClose : MotionCurve.Balanced
         };
         if (!settings.AnimationsEnabled) full = 0;
         duration = TimeSpan.FromMilliseconds(full * Math.Abs(destination - from));
@@ -187,6 +200,10 @@ internal sealed class Transition : IDisposable
         completed = null;
         StopAnimations();
         if (sourceVisual != null) sourceVisual.Opacity = 1;
+        if (homeVisual != null) homeVisual.Opacity = 1;
+        if (pageVisual != null) pageVisual.Clip = null;
+        if (bodyVisual != null) bodyVisual.Opacity = 1;
+        clip = null;
         sourceVisual = null;
         activePage = null;
         adaptive.Dispose();
@@ -200,11 +217,8 @@ internal sealed class Transition : IDisposable
         visual.StopAnimation("Opacity");
         visual.Opacity = 1;
         if (mode == MotionMode.Off || !settings.AnimationsEnabled) return;
-        var fade = visual.Compositor.CreateScalarKeyFrameAnimation();
-        fade.InsertKeyFrame(0, 0.65f);
-        fade.InsertKeyFrame(1, 1);
-        fade.Duration = TimeSpan.FromMilliseconds(mode == MotionMode.Performance ? 90 : 160);
-        visual.StartAnimation("Opacity", fade);
+        Animate(visual, "Opacity", 0.65f, 1, TimeSpan.FromMilliseconds(
+            mode == MotionMode.Performance ? MotionCurve.Performance : MotionCurve.Soft));
     }
 
     public void GlassRise(FrameworkElement surface, MotionMode mode)
@@ -215,7 +229,7 @@ internal sealed class Transition : IDisposable
         visual.StopAnimation("Offset.Y");
         visual.Opacity = 1;
         if (mode == MotionMode.Off) return;
-        var length = TimeSpan.FromMilliseconds(mode == MotionMode.Performance ? 90 : mode == MotionMode.Balanced ? 170 : 220);
+        var length = TimeSpan.FromMilliseconds(mode == MotionMode.Performance ? MotionCurve.Performance : mode == MotionMode.Balanced ? MotionCurve.GlassBalanced : MotionCurve.GlassMax);
         Animate(visual, "Opacity", 0.45f, 1, length);
         Animate(visual, "Offset.Y", visual.Offset.Y + (mode == MotionMode.Max ? 16 : 8), visual.Offset.Y, length);
     }
@@ -228,7 +242,7 @@ internal sealed class Transition : IDisposable
         visual.StopAnimation("Offset.X");
         visual.Opacity = 1;
         if (mode == MotionMode.Off) return;
-        var length = TimeSpan.FromMilliseconds(mode == MotionMode.Performance ? 90 : mode == MotionMode.Balanced ? 180 : 220);
+        var length = TimeSpan.FromMilliseconds(mode == MotionMode.Performance ? MotionCurve.Performance : mode == MotionMode.Balanced ? MotionCurve.Balanced : MotionCurve.Profile);
         var distance = mode == MotionMode.Max ? 18 : 10;
         Animate(visual, "Opacity", 0.6f, 1, length);
         Animate(visual, "Offset.X", visual.Offset.X + direction * distance, visual.Offset.X, length);
@@ -238,22 +252,25 @@ internal sealed class Transition : IDisposable
     {
         mode = Effective(mode);
         var visual = ElementCompositionPreview.GetElementVisual(surface);
+        // A new focus target starts at the currently estimated compositor progress,
+        // not at the old target's endpoint. Recycled visuals retain no strong reference.
+        var start = visual.Scale.X;
+        if (focusing.TryGetValue(visual, out var previous))
+            start = MotionCurve.Progress(previous.From, previous.To,
+                Stopwatch.GetElapsedTime(previous.Started).TotalMilliseconds / previous.Milliseconds);
+        focusing.Remove(visual);
         visual.StopAnimation("Scale");
         visual.CenterPoint = new Vector3((float)surface.ActualWidth / 2, (float)surface.ActualHeight / 2, 0);
-        var start = visual.Scale;
-        var target = selected && mode != MotionMode.Off && settings.AnimationsEnabled
+        var target = selected && mode != MotionMode.Off
             ? mode == MotionMode.Max ? 1.136f : mode == MotionMode.Balanced ? 1.08f : 1.03f : 1f;
         visual.Scale = new Vector3(target, target, 1);
-        if (mode == MotionMode.Off || !settings.AnimationsEnabled) return;
+        if (mode == MotionMode.Off || Math.Abs(target - start) < .001f) return;
+        var durationMs = mode == MotionMode.Performance ? MotionCurve.Performance : MotionCurve.Focus;
         var scale = visual.Compositor.CreateVector3KeyFrameAnimation();
-        scale.InsertKeyFrame(0, start);
-        scale.InsertKeyFrame(1, new Vector3(target, target, 1));
-        scale.Duration = TimeSpan.FromMilliseconds(mode switch
-        {
-            MotionMode.Performance => 90,
-            MotionMode.Balanced => 160,
-            _ => 220
-        });
+        scale.InsertKeyFrame(0, new Vector3(start, start, 1));
+        scale.InsertKeyFrame(1, new Vector3(target, target, 1), PageEasing(visual.Compositor));
+        scale.Duration = TimeSpan.FromMilliseconds(durationMs);
+        focusing.Add(visual, new FocusState(start, target, Stopwatch.GetTimestamp(), durationMs));
         visual.StartAnimation("Scale", scale);
     }
 }

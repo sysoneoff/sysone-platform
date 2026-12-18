@@ -1,3 +1,4 @@
+import {motionLevel,motionDuration} from './motion-engine.mjs';
 import {mediaUrl} from './product-media.mjs';
 import { ASSETS, DEFAULT, validate } from '../model.mjs';
 import { $, state, el } from './ui.mjs';
@@ -97,26 +98,37 @@ export function bootPlan(record, reduced, seen) {
   const settings = edition.design.boot;
   const play = !reduced && settings.mode !== 'off' && settings.frequency !== 'manual' &&
     (!seen || settings.frequency === 'always');
-  return { settings, play, duration: play ? Math.max(1650, edition.design.experience?.bootMs || 1650) : 0, visual: 'white-fade' };
+  const instant=settings.mode==='instant';
+  return {settings,play,duration:play?(instant?1200:Math.max(1650,edition.design.experience?.bootMs||1650)):0,visual:instant?'instant-gif':'white-fade'};
 }
-let sceneRef = '';
+let sceneRef='',wallCleanup=0;
+function settleWallpaper(){
+  clearTimeout(wallCleanup);wallCleanup=0;
+  document.querySelectorAll('#wall .wallScene:not(.current)').forEach(node=>node.remove());
+}
 export function showWallpaper(ref = '') {
-  const wall = $('#wall');
-  const src = state.edition?.layout.wallMode==='plain' ? '' : (mediaUrl(ref)||asset(ref));
-  if (src === sceneRef) return;
-  sceneRef = src;
-  const old = wall.querySelector('.wallScene.current');
-  if (old) {
+  const wall=$('#wall');
+  const src=state.edition?.layout.wallMode==='plain'?'':(mediaUrl(ref)||asset(ref));
+  if(src===sceneRef)return;
+  sceneRef=src;
+  settleWallpaper();
+  const duration=motionDuration(motionLevel(document.body.dataset.quality,motionReduced()||document.hidden),'wallpaper');
+  const old=wall.querySelector('.wallScene.current');
+  if(old){
     old.classList.remove('current');
-    setTimeout(() => old.remove(), 500);
+    if(duration)wallCleanup=setTimeout(settleWallpaper,duration+40);
+    else old.remove();
   }
-  if (!src) return;
-  const scene = el('div', { class: 'wallScene' });
-  scene.style.backgroundImage = 'linear-gradient(100deg,#050507cb,#05050728),url("' + src + '")';
+  if(!src)return;
+  const scene=el('div',{class:'wallScene'});
+  scene.style.backgroundImage='linear-gradient(100deg,#050507cb,#05050728),url("'+src+'")';
   wall.append(scene);
-  // Force the initial opacity to be committed before the transition.
-  void scene.offsetWidth;
+  if(duration)void scene.offsetWidth;
   scene.classList.add('current');
+}
+if(typeof document!=='undefined'){
+  document.addEventListener('sysone:device-settings',()=>{if(motionReduced())settleWallpaper();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)settleWallpaper();});
 }
 export async function boot(initializer) {
   const box = $('#boot'), img = box.querySelector('img'), workspace = $('.workspace');
@@ -125,10 +137,13 @@ export async function boot(initializer) {
     prior = JSON.parse(localStorage.getItem('so-brand-edition'));
     if (prior?.revision > 0) validate(prior.design);
   } catch { prior = null; }
-  const {settings,play,duration} = bootPlan(prior,reducedMotion(),sessionStorage.getItem('so-boot-v2'));
+  const {settings,play,duration,visual} = bootPlan(prior,reducedMotion(),sessionStorage.getItem('so-boot-v2'));
   workspace.inert = true;
+  const instant=visual==='instant-gif';
+  if(!instant)img.src='../assets/brand/white.svg';
+  const rest=()=>{if(instant){img.src='./assets/rest.png';box.classList.add('bootInstant');}box.classList.remove('bootLight');box.classList.add('bootStill');};
   const animate = async () => {
-    if (!play) {box.classList.add('bootStill');return;}
+    if (!play) {rest();return;}
     if (settings.sound && devicePrefs().bootSound && localStorage.getItem('so-mute') !== '1') {
       const playSound=()=>{
         if(!devicePrefs().bootSound||devicePrefs().volume===0||localStorage.getItem('so-mute')==='1')return;
@@ -152,6 +167,24 @@ export async function boot(initializer) {
         window.addEventListener('keydown',unlock,true);
       }
     }
+    if(instant){
+      box.classList.add('bootInstant');
+      img.src='./assets/instant.gif';
+      try{
+        await Promise.race([img.decode(),sleep(800).then(()=>{throw Error('Boot image timeout');})]);
+        if(!reducedMotion()&&!document.hidden){
+          // The approved GIF contains 12 × 100 ms frames and loops by design.
+          // Replace it with the matching final frame; never leave it running at idle.
+          let settle;
+          const early=new Promise(resolve=>{settle=()=>{if(reducedMotion()||document.hidden){rest();resolve();}};});
+          document.addEventListener('sysone:device-settings',settle);
+          document.addEventListener('visibilitychange',settle);
+          try{await Promise.race([sleep(duration),early]);}
+          finally{document.removeEventListener('sysone:device-settings',settle);document.removeEventListener('visibilitychange',settle);}
+        }
+      }catch{/* a failed asset keeps the same branded static fallback */}
+      rest();return;
+    }
     try {await Promise.race([img.decode(),sleep(1200)]);} catch {}
     box.style.setProperty('--boot-light-ms',Math.min(1200,duration-300)+'ms');
     box.classList.add('bootLight');
@@ -162,7 +195,7 @@ export async function boot(initializer) {
   } finally {
     sessionStorage.setItem('so-boot-v2','1');
     document.body.classList.remove('booting');
-    box.classList.add('bootStill');
+    rest();
     if (play && !reducedMotion()) {
       box.classList.add('bootExit');
       await sleep(480);

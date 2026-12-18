@@ -59,6 +59,7 @@ export function saveGuestPrefs(delta){const p={...guestPrefs(),...delta};localSt
 export function applyAccountPrefs(p){
  localStorage.setItem('so-motion',p.motion?'1':'0');localStorage.setItem('so-mute',p.mute?'1':'0');
  applyMotionPrefs();document.body.classList.toggle('contrast',!!p.contrast);
+ document.dispatchEvent(new Event('sysone:device-settings'));
  const music=document.querySelector('#music');if(music)music.muted=!!p.mute;
 }
 export function isDockKey(e,shortcut='F8'){

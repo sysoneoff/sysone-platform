@@ -2416,3 +2416,24 @@ body[data-large-home-text=true] #page.consoleHome:not(.consoleLibrary) .homeEdit
 .galleryPreview{display:grid;gap:10px}
 .galleryPreview:empty,.galleryConfirm:empty{display:none}
 .galleryPreview img,.galleryPreview video{display:block;max-width:100%;max-height:55vh;object-fit:contain;margin:auto;border-radius:12px}
+
+/* PARITY-07: original SysOne motion contract; no layout or permanent layer promotion. */
+body {
+ --so-motion-curve:cubic-bezier(.333333,0,.666667,1);
+ --so-focus-ms:200ms;--so-rail-ms:250ms;--so-wallpaper-ms:450ms;--so-glass-ms:170ms;--so-soft-ms:160ms;
+}
+body[data-quality=quality]{--so-glass-ms:220ms}
+body[data-quality=eco]{--so-focus-ms:90ms;--so-rail-ms:90ms;--so-wallpaper-ms:90ms;--so-glass-ms:90ms;--so-soft-ms:90ms}
+.consoleRow .rail{transition:transform var(--so-rail-ms) var(--so-motion-curve)}
+.consoleRow .tile,.consoleRow .tile.active{transition:transform var(--so-focus-ms) var(--so-motion-curve),border-color var(--so-soft-ms),box-shadow var(--so-soft-ms)}
+.wallScene{transition:opacity var(--so-wallpaper-ms) var(--so-motion-curve)}
+#commandDock[open]{animation-duration:var(--so-glass-ms);animation-timing-function:var(--so-motion-curve)}
+#commandDock[open].dockClosing{animation-duration:var(--so-glass-ms);animation-timing-function:var(--so-motion-curve)}
+#commandDock::backdrop,#commandDock.dockClosing::backdrop{animation-duration:var(--so-glass-ms)}
+#sheet[open]{animation-duration:var(--so-soft-ms);animation-timing-function:var(--so-motion-curve)}
+body[data-quality=eco] #commandDock[open]:not(.dockClosing),body[data-quality=eco] #sheet[open]{animation-name:dockBackdrop}
+body[data-quality=eco] #commandDock[open].dockClosing{animation-name:dockBackdropOut}
+body.reduced :is(.wallScene,.consoleRow .rail,.consoleRow .tile){transition:none!important}
+body.reduced :is(#commandDock,#sheet)[open]{animation:none!important}
+
+#boot.bootInstant img{width:clamp(96px,28vmin,307px);height:auto;opacity:1;animation:none;filter:none}

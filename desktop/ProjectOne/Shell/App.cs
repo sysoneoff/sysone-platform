@@ -435,7 +435,7 @@ internal sealed class Home
             sound.Play(Cue.Back);
             home.Visibility = Visibility.Visible;
             var validSource = storeOrigin != null && ReferenceEquals(storeSource, RailSource("system:store"));
-            transition.Page(storeSurface, storeSurface.Body, home, View, validSource ? storeOrigin : null, false, preferences.Motion, () =>
+            transition.Page(storeSurface, storeSurface.Body, home, View, validSource ? Bounds(storeSource) : null, false, preferences.Motion, () =>
             {
                 storeClosing = false;
                 storeSurface.Visibility = Visibility.Collapsed;
@@ -478,7 +478,7 @@ internal sealed class Home
             sound.Play(Cue.Back);
             home.Visibility = Visibility.Visible;
             var valid = helpOrigin != null && ReferenceEquals(helpSource, RailSource(informationKey));
-            transition.Page(helpSurface, helpSurface.Body, home, View, valid ? helpOrigin : null, false, preferences.Motion, () =>
+            transition.Page(helpSurface, helpSurface.Body, home, View, valid ? Bounds(helpSource) : null, false, preferences.Motion, () =>
             {
                 helpClosing = false;
                 helpSurface.Visibility = Visibility.Collapsed;
@@ -644,7 +644,7 @@ internal sealed class Home
             sound.Play(Cue.Back);
             home.Visibility = Visibility.Visible;
             var validSource = libraryOrigin != null && ReferenceEquals(librarySource, RailSource("system:library"));
-            transition.Page(librarySurface, librarySurface.Body, home, View, validSource ? libraryOrigin : null, false, preferences.Motion, () =>
+            transition.Page(librarySurface, librarySurface.Body, home, View, validSource ? Bounds(librarySource) : null, false, preferences.Motion, () =>
             {
                 libraryClosing = false;
                 librarySurface.Visibility = Visibility.Collapsed;
@@ -1382,7 +1382,7 @@ internal sealed class Home
             updateCheck?.Cancel();
             sound.Play(Cue.Back);
             home.Visibility = Visibility.Visible;
-            transition.Page(settingsSurface, settingsSurface.Body, home, View, settingsOrigin, false, preferences.Motion, () =>
+            transition.Page(settingsSurface, settingsSurface.Body, home, View, settingsOrigin is null ? null : Bounds(settings), false, preferences.Motion, () =>
             {
                 settingsClosing = false;
                 settingsSurface.Visibility = Visibility.Collapsed;
@@ -1634,7 +1634,7 @@ internal sealed class Home
                 selected.ProductId == shown.ProductId && selected.Revision == shown.Revision &&
                 ReferenceEquals(detailSource, detailList.ContainerFromItem(detailList.SelectedItem)) &&
                 items?.Any(p => p.ProductId == shown.ProductId && p.Revision == shown.Revision) == true
-                    ? detailOrigin : null;
+                    ? (detailOrigin is null ? null : Bounds(detailSource)) : null;
             transition.Page(page, hub, detailBackground, View, source, false, preferences.Motion, () =>
             {
                 page.Visibility = Visibility.Collapsed;
@@ -2052,7 +2052,7 @@ internal sealed class Home
                 }
             }
             products.ScrollIntoView(current);
-            CenterSelection();
+            CenterSelection(animate: true);
             products.DispatcherQueue.TryEnqueue(() =>
             {
                 if (lifetime.IsCancellationRequested || !ReferenceEquals(products.SelectedItem, current)) return;
@@ -2078,7 +2078,7 @@ internal sealed class Home
         UpdateMaterials();
     }
 
-    private void CenterSelection()
+    private void CenterSelection(bool animate = false)
     {
         var current = products.SelectedItem;
         if (current is null) return;
@@ -2089,7 +2089,7 @@ internal sealed class Home
             tile.StartBringIntoView(new BringIntoViewOptions
             {
                 HorizontalAlignmentRatio = 0.5,
-                AnimationDesired = false
+                AnimationDesired = animate && (transition.Effective(preferences.Motion) is MotionMode.Balanced or MotionMode.Max)
             });
         });
     }
@@ -2197,7 +2197,9 @@ internal sealed class Home
             return;
         }
         var row = DownloadOverview.Active(queue.Snapshot(), taskCapsuleOwned);
+        var wasVisible = activeTask.Visibility == Visibility.Visible;
         activeTask.Show(row);
+        if (row != null && !wasVisible) transition.Reveal(activeTask, preferences.Motion);
         if (row == null) taskCapsuleTimer.Stop();
         else if (!taskCapsuleTimer.IsEnabled) taskCapsuleTimer.Start();
     }

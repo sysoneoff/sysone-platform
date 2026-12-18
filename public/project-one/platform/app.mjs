@@ -1,3 +1,4 @@
+import {MOTION_EASING,motionLevel,motionDuration,fluidPlan,fadePlan,createMotionController} from './motion-engine.mjs';
 import {profilePage} from './profile-menu.mjs';
 import {galleryPage} from './gallery-page.mjs';
 import {defaultSpaces,readSpaces,writeSpaces,selectSpace} from './spaces.mjs';
@@ -34,7 +35,7 @@ import {devicePrefs,applyDevicePrefs,setAdaptiveQuality,motionReduced,backspaceB
 import {startAdaptivePerformance} from './adaptive-performance.mjs';
 import {routeSnapshot,recordRoute,previousRoute,railIndex,createBrowserBackBridge} from './navigation.mjs';
 import { toggleDock, closeDock, dockOpen, dockShortcut, moveDock, desktopPowerAvailable, powerTitle } from './command-dock.mjs';
-import { carouselOffset, startScene, homeProducts, wheelPixels, isConsoleRoute, libraryStatus, filterOwnedLibrary, SHELL_MOTION, shellBoxTransform, navigationMotion } from './scene.mjs';
+import { carouselOffset, startScene, homeProducts, wheelPixels, isConsoleRoute, libraryStatus, filterOwnedLibrary, shellBoxTransform, navigationMotion } from './scene.mjs';
 const homeRoutes = new Set(['home','apps','games']);
 let routeHistory=[], routeParams={}, historyAccount;
 function activeAccount(){return state.me?.profile?.id||null;}
@@ -42,10 +43,9 @@ function backTarget(){return previousRoute(historyAccount===activeAccount()?rout
 function back(){
   if(dockOpen()){closeDock();return;}
   if($('#sheet').open){close();return;}
-  if(transitioning||document.body.classList.contains('booting')||!$('#boot').hidden||$('#productRuntime'))return;
-  const target=backTarget();if(!target)return;
-  if(historyAccount===activeAccount()&&routeHistory.at(-1)===target)routeHistory.pop();
-  return go(target.name,target.params,{back:true,railKey:target.railKey});
+  if(document.body.classList.contains('booting')||!$('#boot').hidden||$('#productRuntime'))return;
+  const target=backTarget();if(!target){if(transitioning){routeMotion.cancel();transitioning=false;}return;}
+  return go(target.name,target.params,{back:true,backEntry:target,railKey:target.railKey,origin:target.motionOrigin});
 }
 // Browser chrome Back uses the same target, overlay priority and account checks as SYSONE Back.
 const browserBack = !desktopLocal() && !window.chrome?.webview ? createBrowserBackBridge({
@@ -113,9 +113,8 @@ document.addEventListener('sysone:control-center',center);
 // Stable shell nodes retain focus and active-state transitions between screens.
 const shellSelector = '[data-shell-key]';
 let shellAnimations = [];
-function shellReduced() {
-  return motionReduced() || document.body.dataset.quality==='eco';
-}
+function shellLevel(){return motionLevel(document.body.dataset.quality,motionReduced());}
+function shellReduced() {return shellLevel()==='off';}
 function shellSnapshot() {
   return new Map([...document.querySelectorAll(shellSelector)].map(n=>[n.dataset.shellKey,n.getBoundingClientRect()]));
 }
@@ -130,7 +129,7 @@ function animateShell(before) {
     shellAnimations.push(node.animate([
       {transformOrigin:'0 0',transform:'translate('+dx+'px,'+dy+'px) scale('+sx+','+sy+')'},
       {transformOrigin:'0 0',transform:'translate(0px,0px) scale(1,1)'}
-    ],SHELL_MOTION));
+    ],{duration:motionDuration(shellLevel(),'focus'),easing:MOTION_EASING}));
   }
 }
 function shell(name) {
@@ -297,8 +296,8 @@ function home(main, filter = 'home', previousKey = null) {
     ] : []),
     ...products.map(p => ({k:p.product,title:p.name,icon:p.kind === 'GAME' ? 'games' : 'apps',product:p})),
   ];
-  showWallpaper();
   if (!items.length) {
+    showWallpaper();
     main.append(el('section',{class:'consoleEmpty'},
       el('h1',{},filter === 'games' ? 'O‘rnatilgan o‘yinlar yo‘q' : 'O‘rnatilgan dasturlar yo‘q'),
       el('p',{},state.me?.profile ? 'Kutubxonadan mahsulotni o‘rnating yoki do‘kondan tanlang.' : 'Mahsulotlarni ko‘rish uchun hisobingizga kiring.'),
@@ -322,7 +321,6 @@ function home(main, filter = 'home', previousKey = null) {
   next.addEventListener('click',()=>state.move?.(1));
   const consoleRow = el('section', { class:'consoleRow homeEditorial' }, el('div',{class:'railViewport'},mask,prev,next), hero);
   main.append(consoleRow);
-  showWallpaper();
   const tiles = items.map((x,i) => {
     const tile = btn([glyph(x.icon), el('span',{},x.title)], () => {if(i!==state.index)select(i,true);return activate();}, {class:'tile',ariaLabel:x.title,title:x.title});
     tile.dataset.tone = String(i % 4);
@@ -364,7 +362,10 @@ function home(main, filter = 'home', previousKey = null) {
     position();
     if(focus) tiles[i].focus({preventScroll:true});
   }
+  rail.style.transition='none';
   select(state.index);
+  void rail.offsetWidth;
+  rail.style.removeProperty('transition');
   state.move = dir => {
     const next = railIndex(state.index,dir,items.length);
     if(next !== state.index) { select(next,true); cue('focus'); }
@@ -498,7 +499,59 @@ function profiles(main) {
   };
 }
 let lastHomeKey = null;
-let transitioning = false, pendingNavigation = null, inventoryDirty = false;
+let transitioning = false, inventoryDirty = false;
+const routeMotion=createMotionController();
+// Store only bounded source geometry and identifiers in the existing in-memory route history.
+function sourceFor(name,params){
+  const page=$('#page'),rail=page.querySelector('.tile.active');
+  if(homeRoutes.has(state.route)&&rail){
+    const expected=name==='product'?'product:'+params.product:'system:'+name;
+    if(rail.dataset.railKey===expected)return rail;
+  }
+  if(name==='product'){
+    const cards=[...page.querySelectorAll('[data-product-key]')];
+    const focused=document.activeElement?.closest?.('[data-product-key]');
+    if(focused&&focused.dataset.productKey===params.product&&page.contains(focused))return focused;
+    return cards.find(n=>n.dataset.productKey===params.product);
+  }
+  return null;
+}
+function rectOf(node){
+  if(!node)return null;
+  const {left,top,width,height}=node.getBoundingClientRect();
+  return {left,top,width,height};
+}
+function captureOrigin(name,params){
+  const node=sourceFor(name,params),rect=rectOf(node),viewport=rectOf($('.workspace'));
+  if(!rect||rect.width<2||rect.height<2)return null;
+  return {rect,viewport,key:node.dataset.railKey||node.dataset.productKey,to:name,account:activeAccount()};
+}
+function matchingOrigin(origin,from){
+  if(!origin||origin.account!==activeAccount()||origin.to!==from)return false;
+  const current=rectOf($('.workspace'));
+  return ['left','top','width','height'].every(k=>Math.abs(current[k]-origin.viewport[k])<2);
+}
+function restoreSource(origin,main){
+  if(!origin||origin.account!==activeAccount())return false;
+  const node=[...main.querySelectorAll('[data-rail-key],[data-product-key]')].find(n=>(n.dataset.railKey||n.dataset.productKey)===origin.key);
+  if(!node||!node.isConnected||node.getBoundingClientRect().width<2)return false;
+  if(!node.dataset.railKey)node.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+  node.focus({preventScroll:true});return true;
+}
+function interruptedFrame(surface){
+  if(routeMotion.surface!==surface)return null;
+  const style=getComputedStyle(surface),frame={opacity:style.opacity};
+  if(style.clipPath&&style.clipPath!=='none')frame.clipPath=style.clipPath;
+  if(style.transform&&style.transform!=='none')frame.transform=style.transform;
+  return frame;
+}
+function settleMotion(){
+  routeMotion.settle();
+  shellAnimations.forEach(a=>a.cancel());shellAnimations=[];
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)settleMotion();});
+document.addEventListener('sysone:device-settings',settleMotion);
+window.addEventListener('resize',settleMotion);
 function redrawConsole() {
   if (!isConsoleRoute(state.route)) return;
   const main = $('#page'), key = selectedRailKey(), scroll = main.scrollTop;
@@ -513,49 +566,67 @@ function redrawConsole() {
 }
 export async function go(name, params = {}, navigation = {}) {
   if(dockOpen())await closeDock(false);
-  if (retired.has(name)) name = 'home';
+  if(retired.has(name))name='home';
   if(name==='windows-download'&&!webDownloadVisible())name='home';
   if(desktopLocal()&&(!state.route||document.body.classList.contains('booting')))return navigate(name,params,navigation);
-  if (transitioning) {
-    if (pendingNavigation) pendingNavigation.resolve();
-    return new Promise(resolve=>{pendingNavigation={name,params,navigation,resolve};});
-  }
-  const main = $('#page');
-  const changedOwner=name==='owner'&&state.route==='owner'&&(routeParams.section||'')!==(params.section||'');
-  const fullPlan=sectionMotion(changedOwner?'owner-parent':state.route,name,shellReduced());
-  const surface=fullPlan?$('.workspace'):main;
-  const plan=typeof surface.animate==='function'?(fullPlan||navigationMotion(state.route,name,main.clientWidth,shellReduced())):null;
-  if (!plan) return navigate(name,params,navigation);
-  transitioning = true;
-  surface.inert = true;
-  state.move = state.resize = null;
-  let animation;
+  const main=$('#page'),workspace=$('.workspace'),from=state.route;
+  const changedOwner=name==='owner'&&from==='owner'&&(routeParams.section||'')!==(params.section||'');
+  const origin=!navigation.back?captureOrigin(name,params):null;
+  const reverse=navigation.back&&matchingOrigin(navigation.origin,from);
+  const level=document.hidden?'off':shellLevel();
+  const surface=workspace;
+  const interrupted=interruptedFrame(surface),fraction=routeMotion.progress;
+  const id=routeMotion.begin();
+  const closing=reverse&&fluidPlan(navigation.origin.rect,rectOf(surface),false,level,interrupted,interrupted?.clipPath?fraction:null);
+  const opening=origin&&fluidPlan(origin.rect,rectOf(surface),true,level);
+  const fullPlan=from&&(from!==name||changedOwner)?
+    (changedOwner?fadePlan(level,'drawer'):sectionMotion(from,name,false,level)||
+      navigationMotion(from,name,main.clientWidth,false,level)||fadePlan(level,'soft')):null;
+  const animate=Boolean((closing||opening||fullPlan)&&typeof surface.animate==='function'&&
+    !(desktopLocal()&&(!from||document.body.classList.contains('booting')))&&!document.body.classList.contains('booting'));
+  transitioning=animate;
   try {
     close();
-    animation = surface.animate(plan.exit,plan.exitOptions);
-    await animation.finished.catch(()=>{});
-    await navigate(name,params,navigation);
-    animation.cancel();
-    animation = surface.animate(plan.enter,plan.enterOptions);
-    await animation.finished.catch(()=>{});
-  } finally {
-    animation?.cancel();
-    surface.inert = false;
+    if(animate&&closing){
+      await routeMotion.play(id,surface,closing.frames,closing.options);
+    }else if(animate&&!opening&&fullPlan){
+      const frames=interrupted?[{...fullPlan.exit[0],...interrupted},{...fullPlan.exit[1],...(interrupted.clipPath?{clipPath:interrupted.clipPath}:{})}]:fullPlan.exit;
+      await routeMotion.play(id,surface,frames,fullPlan.exitOptions);
+    }
+    if(!routeMotion.current(id))return;
+    // navigate commits the route and renders its loading state synchronously; network work
+    // must never lock the shell or keep it invisible while data is being fetched.
+    const render=navigate(name,params,{...navigation,motionOrigin:origin});
+    if(animate&&!document.hidden&&shellLevel()!=='off'&&!closing){
+      const stable=level===shellLevel()?fullPlan:fadePlan(shellLevel(),'balanced');
+      const enter=level===shellLevel()&&opening||stable&&{frames:stable.enter,options:stable.enterOptions};
+      if(enter)await routeMotion.play(id,surface,enter.frames,enter.options);
+    }
+    if(routeMotion.current(id)){
+      transitioning=false;
+      if(inventoryDirty){inventoryDirty=false;redrawConsole();}
+    }
+    await render;
+    if(!routeMotion.current(id))return;
+    if(navigation.back&&restoreSource(navigation.origin,main))return;
+    if(navigation.back&&isConsoleRoute(state.route)){(main.querySelector('.tile.active,.libraryCard[aria-pressed="true"]')||main).focus({preventScroll:true});return;}
     if(isSectionRoute(state.route))main.focus({preventScroll:true});
-    transitioning = false;
-    if (inventoryDirty) {inventoryDirty=false;redrawConsole();}
-    if (state.route==='profiles') main.querySelector('.roundProfile')?.focus({preventScroll:true});
-    else if (state.route==='welcome') main.querySelector('.continueOrb')?.focus({preventScroll:true});
-    else if (state.route==='signin') main.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
-    const next=pendingNavigation;
-    pendingNavigation=null;
-    if (next) {try {await go(next.name,next.params,next.navigation);} finally {next.resolve();}}
+    else if(state.route==='profiles')main.querySelector('.roundProfile')?.focus({preventScroll:true});
+    else if(state.route==='welcome')main.querySelector('.continueOrb')?.focus({preventScroll:true});
+    else if(state.route==='signin')main.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+  } finally {
+    if(routeMotion.current(id)){
+      transitioning=false;
+      if(inventoryDirty){inventoryDirty=false;redrawConsole();}
+    }
   }
 }
 async function navigate(name, params = {}, navigation = {}) {
   const from = state.route;
   const account=activeAccount();
   const current=routeSnapshot(from,{...routeParams,...(from==='settings'?{section:$('#page .settingsShell')?.dataset.section||routeParams.section}:{}),...(from==='signin'?{mode:$('#page .authPanel')?.dataset.mode||routeParams.mode}:{})},selectedRailKey());
+  if(current&&navigation.motionOrigin)current.motionOrigin=navigation.motionOrigin;
+  if(navigation.back&&historyAccount===account&&routeHistory.at(-1)===navigation.backEntry)routeHistory.pop();
   routeHistory=recordRoute(routeHistory,current,name,{accountChanged:historyAccount!==account,back:!!navigation.back,nextParams:params});
   if(historyAccount!==account)libraryFilters={query:'',filter:'all',order:'asc'};
   scopedSpaces(account);
@@ -579,7 +650,7 @@ async function navigate(name, params = {}, navigation = {}) {
   main.scrollTop = 0;
   if (isConsoleRoute(name)) {
     requestInventory();
-    if (name === 'library') renderLibrary(main);
+    if (name === 'library') renderLibrary(main,navigation.back?navigation.origin?.key:null);
     else home(main,name,previousKey);
     return;
   }
@@ -670,8 +741,12 @@ document.addEventListener('keydown', (e) => {
     if(!e.repeat)center();
     return;
   }
-  if (dockOpen() || transitioning || $('#sheet').open || $('#productRuntime') || e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))
+  if (dockOpen() || $('#sheet').open || $('#productRuntime') || e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))
     return;
+  if(transitioning){
+    if(e.key==='Escape'||backspaceBack(e,devicePrefs())){e.preventDefault();back();}
+    return;
+  }
   if (state.route === 'library' && e.target.closest?.('.libraryPanel') && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) {
     const cards = [...document.querySelectorAll('.libraryCard')];
     const i = cards.indexOf(document.activeElement);
@@ -763,7 +838,8 @@ function pad() {
       gp.buttons[9]?.pressed,
     ];
     vals.forEach((on, i) => {
-      if (!on || lastButtons[i] || transitioning) return;
+      if (!on || lastButtons[i]) return;
+      if(transitioning){if(i===3)back();return;}
       if(dockOpen()) {
         if(i<2)moveDock(i?1:-1);
         else if(i===2)document.activeElement?.click();

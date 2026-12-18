@@ -8,7 +8,7 @@ test('Header expands smoothly from previous visible geometry and reverses',()=>{
  assert.deepEqual(shellBoxTransform(small,large),{dx:-34,dy:-4,sx:.8,sy:.75});
  assert.deepEqual(shellBoxTransform(large,small),{dx:34,dy:4,sx:1.25,sy:40/30});
  assert.equal(shellBoxTransform(small,small),null);
- assert.equal(SHELL_MOTION.duration,460);
+ assert.equal(SHELL_MOTION.duration,200);
 });
 test('Hidden and invalid shell geometry does not produce infinite scale',()=>{
  const visible={left:0,top:0,width:100,height:30};
