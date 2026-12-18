@@ -1,4 +1,4 @@
-import {MOTION,MOTION_EASING,fadePlan} from './motion-engine.mjs';
+import {MOTION,MOTION_EASING,consoleRoutePlan} from './motion-engine.mjs';
 import {motionReduced} from './settings-prefs.mjs';
 // A single lightweight, original SysOne particle scene; no remote media or GPU shaders.
 export function carouselOffset(viewport, cardWidth, cardLeft) {
@@ -158,7 +158,8 @@ export function shellBoxTransform(before, after) {
 
 export function navigationMotion(from,to,width,reduced=false,level='balanced') {
   if(reduced)return null;
-  const library=isConsoleRoute(from)&&isConsoleRoute(to)&&(from==='library')!==(to==='library');
+  const rail=['home','games','apps','library'];
+  const switchRail=from!==to&&rail.includes(from)&&rail.includes(to);
   const account=(from==='welcome'&&to==='profiles')||(from==='profiles'&&to==='welcome');
-  return library||account?fadePlan(level,account?'profile':'balanced',library?(to==='library'?1:-1):0):null;
+  return switchRail||account?consoleRoutePlan(level,account?'profile':'routeOpen',switchRail?Math.sign(rail.indexOf(to)-rail.indexOf(from)):to==='profiles'?1:-1):null;
 }

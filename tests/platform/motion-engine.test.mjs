@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MOTION,MOTION_EASING,motionLevel,motionDuration,sharedCardPlan,fadePlan,createMotionController} from '../../public/project-one/platform/motion-engine.mjs';
+import {MOTION,MOTION_EASING,motionLevel,motionDuration,consoleRoutePlan,createMotionController} from '../../public/project-one/platform/motion-engine.mjs';
 test('Web and native use the same v3 timing and curve contract',()=>{
  const cs=readFileSync(new URL('../../desktop/ProjectOne/Shell/MotionCurve.cs',import.meta.url),'utf8');
  for(const [key,value] of Object.entries(MOTION)){
@@ -13,26 +13,34 @@ test('Web and native use the same v3 timing and curve contract',()=>{
  assert.equal(motionLevel('eco'), 'performance');
  assert.equal(motionLevel('auto'), 'balanced');
  assert.equal(motionLevel('quality',true),'off');
- assert.equal(motionDuration('off','fluidOpen'),0);
+ assert.equal(motionDuration('off','routeOpen'),0);
  assert.equal(motionDuration('performance','glass'),90);
- assert.equal(motionDuration('balanced','fluidOpen'),180);
- assert.equal(motionDuration('max','fluidClose'),360);
- assert.equal(fadePlan('off'),null);
- assert.equal(fadePlan('performance').exitOptions.duration+fadePlan('performance').enterOptions.duration,90);
+ assert.equal(motionDuration('balanced','routeOpen'),180);
+ assert.equal(motionDuration('max','routeClose'),240);
+ assert.equal(consoleRoutePlan('off'),null);
+ assert.equal(consoleRoutePlan('performance').exitOptions.duration+consoleRoutePlan('performance').enterOptions.duration,90);
 });
-const viewport={left:10,top:20,width:1000,height:700};
-const source={left:60,top:500,width:140,height:180};
-test('shared card morph supports visible source geometry, timings and compatible fallback',()=>{
- assert.deepEqual(sharedCardPlan(source,viewport,true,'max'),{direction:'open',duration:420});
- assert.deepEqual(sharedCardPlan(source,viewport,false,'max'),{direction:'close',duration:360});
- assert.deepEqual(sharedCardPlan(source,viewport,true,'balanced'),{direction:'open',duration:180});
- assert.equal(sharedCardPlan(source,viewport,true,'performance'),null);
- assert.equal(sharedCardPlan(source,viewport,true,'off'),null);
- assert.equal(sharedCardPlan(source,viewport,true,'max',false),null);
- assert.equal(sharedCardPlan({...source,left:-1000},viewport,true,'max'),null);
- assert.equal(sharedCardPlan({...source,width:0},viewport,true,'max'),null);
- assert.equal(sharedCardPlan({...source,height:NaN},viewport,true,'max'),null);
- assert.ok(sharedCardPlan({...source,left:0},viewport,true,'max'));
+test('console motion uses unscaled full-size pages, fades and directional shifts',()=>{
+ const open=consoleRoutePlan('max','routeOpen'),close=consoleRoutePlan('max','routeClose');
+ assert.equal(open.exitOptions.duration+open.enterOptions.duration,280);
+ assert.equal(close.exitOptions.duration+close.enterOptions.duration,240);
+ assert.equal(open.enter[0].transform,'translate3d(0px,12px,0)');
+ assert.equal(close.enter[0].transform,'translate3d(0px,-12px,0)');
+ assert.equal(consoleRoutePlan('max','routeOpen',1).enter[0].transform,'translate3d(20px,0px,0)');
+ assert.equal(consoleRoutePlan('max','routeOpen',-1).enter[0].transform,'translate3d(-20px,0px,0)');
+ for(const level of ['max','balanced','performance']){
+  const plan=consoleRoutePlan(level,'routeOpen');
+  for(const frame of [...plan.exit,...plan.enter]){
+   assert.doesNotMatch(frame.transform,/scale|clip/);
+   assert.equal('clipPath' in frame,false);
+  }
+  assert.equal(plan.exit[1].opacity,0);assert.equal(plan.enter[1].opacity,1);
+ }
+ assert.equal(consoleRoutePlan('performance','routeOpen',1).enter[0].transform,'translate3d(0px,0px,0)');
+ assert.equal(consoleRoutePlan('off'),null);
+ const native=readFileSync(new URL('../../desktop/ProjectOne/Shell/Transition.cs',import.meta.url),'utf8');
+ assert.doesNotMatch(native,/RectangleClip|CreateRectangleClip|geometric/);
+ assert.match(native,/Animate\(pageVisual, "Opacity", progress, destination, duration\)/);
 });
 function mockSurface(){
  const animations=[];
@@ -45,7 +53,7 @@ function mockSurface(){
  return surface;
 }
 test('rapid navigation cancellation, resize settle and cleanup leave no stale fill',async()=>{
- const controller=createMotionController(),surface=mockSurface(),plan=fadePlan('max');
+ const controller=createMotionController(),surface=mockSurface(),plan=consoleRoutePlan('max');
  const a=controller.begin();
  const old=controller.play(a,surface,plan.exit,plan.exitOptions);
  assert.equal(controller.surface,surface);

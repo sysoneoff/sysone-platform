@@ -6,7 +6,7 @@ test('sections use the minimal shell and reduced-motion compatible entrance',()=
  for(const route of ['profile','windows-download','owner','settings','wallet','cloud','achievements','downloads','ticket','guide','store','product','support','devices','notifications','search','family','plans'])assert.equal(isSectionRoute(route),true);
  for(const route of ['home','apps','games','library','welcome','profiles','signin',''])assert.equal(isSectionRoute(route),false);
  assert.equal(sectionMotion('home','home'),null);assert.equal(sectionMotion('home','profile',true),null);
- const motion=sectionMotion('home','profile');assert.equal(motion.exit[1].opacity,0);assert.equal(motion.enter[0].transform,'translateX(0px)');assert.equal(motion.exitOptions.duration+motion.enterOptions.duration,200);
+ const motion=sectionMotion('home','profile');assert.equal(motion.exit[1].opacity,0);assert.equal(motion.enter[0].transform,'translate3d(0px,6px,0)');assert.equal(motion.exitOptions.duration+motion.enterOptions.duration,180);
 });
 test('Windows download is browser Home only and full pages replace old modals',()=>{
  assert.equal(homeDownloadVisible('home',true),true);assert.equal(homeDownloadVisible('home',false),false);

@@ -14,20 +14,12 @@ try{
  await ctx.addInitScript(()=>{
    localStorage.setItem('so-device-settings-v1',JSON.stringify({quality:'quality',motionMode:'system'}));
    window.__qaMotion=[];
-   window.__qaShared=[];
-   window.__qaHoldShared=false;
-   const start=document.startViewTransition.bind(document);
-   document.startViewTransition=function(callback){
-     const transition=start(callback);
-     const direction=document.documentElement.dataset.sharedMotion;
-     const duration=parseFloat(document.documentElement.style.getPropertyValue('--so-shared-ms'));
-     void transition.ready.then(()=>{
-       const animations=document.getAnimations().filter(a=>a.effect?.pseudoElement?.startsWith('::view-transition')||/^(so-vt-|-ua-view-transition)/.test(a.animationName||''));
-       if(window.__qaHoldShared){for(const a of animations){a.pause();a.currentTime=duration*.42;}}
-       window.__qaShared.push({direction,duration,animations:animations.map(a=>({name:a.animationName,pseudo:a.effect?.pseudoElement,frames:a.effect?.getKeyframes()}))});
-     },()=>{});
-     return transition;
-   };
+   window.__qaHoldEntrance=false;
+   window.__qaNativeMorphs=0;
+   if(typeof document.startViewTransition==='function'){
+     const start=document.startViewTransition.bind(document);
+     document.startViewTransition=function(...args){window.__qaNativeMorphs++;return start(...args);};
+   }
    window.__qaParticleDraws=0;
    const clear=CanvasRenderingContext2D.prototype.clearRect;
    CanvasRenderingContext2D.prototype.clearRect=function(...args){
@@ -36,8 +28,12 @@ try{
    };
    const animate=Element.prototype.animate;
    Element.prototype.animate=function(frames,options){
-     if(this.classList.contains('workspace'))window.__qaMotion.push({frames,options,routeMotion:document.body.dataset.routeMotion});
-     return animate.call(this,frames,options);
+     const a=animate.call(this,frames,options);
+     if(this.classList.contains('workspace')){
+       window.__qaMotion.push({frames,options,routeMotion:document.body.dataset.routeMotion});
+       if(window.__qaHoldEntrance&&frames[0]?.opacity===0){a.pause();a.currentTime=options.duration*.45;}
+     }
+     return a;
    };
  });
  const page=await ctx.newPage(),errors=[];
@@ -47,7 +43,7 @@ try{
  await page.locator('.tile.active').waitFor();
  assert.equal(await page.locator('#boot img').getAttribute('src'),'./assets/rest.png');
  const route=()=>page.evaluate(()=>document.body.dataset.route);
- const settled=()=>page.waitForFunction(()=>!document.documentElement.dataset.sharedMotion&&document.body.dataset.routeMotion!=='true'&&document.querySelector('.workspace').getAnimations().length===0);
+ const settled=()=>page.waitForFunction(()=>document.body.dataset.routeMotion!=='true'&&document.querySelector('.workspace').getAnimations().length===0);
  const frozen=async()=>{
    await page.waitForFunction(()=>document.body.dataset.scenePaused==='true');
    const draws=await page.evaluate(()=>window.__qaParticleDraws);
@@ -63,30 +59,29 @@ try{
  const source=page.locator('[data-rail-key="system:store"]');
  for(const [width,height] of [[1366,768],[390,844]]){
    await page.setViewportSize({width,height});
-   const sourceBox=await source.boundingBox();
-   await page.evaluate(()=>{window.__qaMotion.length=0;window.__qaShared.length=0;window.__qaHoldShared=true;});
+   await page.evaluate(()=>{window.__qaMotion.length=0;window.__qaHoldEntrance=true;});
    await source.click();
    await page.waitForFunction(()=>document.body.dataset.route==='store');
-   await page.waitForFunction(()=>window.__qaShared.length>0);
+   await page.waitForFunction(()=>window.__qaMotion.some(x=>x.frames[0].opacity===0));
    const visual=await page.evaluate(()=>{
-     const root=document.documentElement;
-     const style=p=>getComputedStyle(root,p);
-     return {plan:window.__qaShared[0],oldBlur:style('::view-transition-old(root)').filter,
-       newRootOpacity:Number(style('::view-transition-new(root)').opacity),
-       contentOpacity:Number(style('::view-transition-new(so-fluid-card)').opacity),
-       groupWidth:parseFloat(style('::view-transition-group(so-fluid-card)').width),
-       clip:getComputedStyle(document.querySelector('.workspace')).clipPath};
+     const ws=document.querySelector('.workspace'),style=getComputedStyle(ws);
+     const m=new DOMMatrixReadOnly(style.transform);
+     return {plans:window.__qaMotion,opacity:Number(style.opacity),scaleX:m.a,scaleY:m.d,
+       translateY:m.f,width:ws.getBoundingClientRect().width,layoutWidth:ws.offsetWidth,
+       clip:style.clipPath,wall:getComputedStyle(document.querySelector('#wall')).visibility,
+       morphs:window.__qaNativeMorphs};
    });
-   assert.equal(visual.plan.direction,'open');assert.equal(visual.plan.duration,420);
-   assert.match(visual.oldBlur,/blur\(10px\)/);
-   console.log("shared motion mid-frame",JSON.stringify(visual));
-   assert.equal(visual.newRootOpacity,0);
-   assert.ok(visual.contentOpacity>0&&visual.contentOpacity<1,'content cross-fades inside the expanding card');
-   assert.ok(visual.groupWidth>sourceBox.width&&visual.groupWidth<width,'shared surface is between card and full window');
-   assert.equal(visual.clip,'none');
-   console.log('PASS mid-frame card geometry, blurred original Home, deferred content',width,height,Math.round(visual.groupWidth),visual.oldBlur);
-   await page.evaluate(()=>{window.__qaHoldShared=false;for(const a of document.getAnimations()){if(a.effect?.pseudoElement?.startsWith('::view-transition')||/^(so-vt-|-ua-view-transition)/.test(a.animationName||''))a.play();}});
-   // Escape during expansion reverses the active shared surface or cancels safely.
+   console.log('console motion mid-frame',JSON.stringify(visual));
+   assert.equal(visual.morphs,0);
+   assert.ok(visual.opacity>0&&visual.opacity<1,'screen enters with a smooth fade');
+   assert.equal(visual.scaleX,1);assert.equal(visual.scaleY,1);
+   assert.ok(visual.translateY>0&&visual.translateY<12,'screen gently slides into place');
+   assert.ok(Math.abs(visual.width-visual.layoutWidth)<2,'full size remains constant');
+   assert.equal(visual.clip,'none');assert.equal(visual.wall,'visible');
+   assert.equal(visual.plans[0].options.duration+visual.plans.at(-1).options.duration,280);
+   console.log('PASS full-size console fade, persistent wallpaper, no crop',width,height);
+   await page.evaluate(()=>{window.__qaHoldEntrance=false;for(const a of document.querySelector('.workspace').getAnimations())a.play();});
+   // Escape during the entrance cancels safely.
    await page.keyboard.press('Escape');
    await page.waitForFunction(()=>document.body.dataset.route==='home');
    await settled();
@@ -101,7 +96,7 @@ try{
    await resumed();
    assert.equal(await page.evaluate(()=>document.activeElement?.dataset.railKey),'system:store');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
-   console.log('PASS shared surface, mid-flight Back, source focus',width,height);
+   console.log('PASS console entrance, mid-flight Back, source focus',width,height);
  }
  // Supersede slow data and route animations; latest request wins, never leaves inert shell.
  await page.evaluate(async()=>{
@@ -111,7 +106,7 @@ try{
  assert.equal(await route(),'home');
  await settled();
  assert.equal(await page.locator('.workspace').evaluate(n=>n.inert),false);
- // Resize during expansion must clear clip and leave navigable destination.
+ // Resize during entrance must settle motion and leave navigable destination.
  await source.click();
  await page.waitForFunction(()=>document.body.dataset.route==='store');
  await page.setViewportSize({width:1000,height:700});
@@ -136,12 +131,12 @@ try{
  // Reduced-motion requests must not retain a WAAPI route animation.
  await page.emulateMedia({reducedMotion:'reduce'});
  await page.waitForFunction(()=>document.body.classList.contains('reduced'));
- await page.evaluate(()=>{window.__qaMotion.length=0;window.__qaShared.length=0;});
+ await page.evaluate(()=>{window.__qaMotion.length=0;});
  await source.click();
  await page.waitForFunction(()=>document.body.dataset.route==='store');
  assert.equal(await page.locator('.workspace').evaluate(n=>n.getAnimations().length),0);
  assert.equal(await page.evaluate(()=>window.__qaMotion.length),0);
- assert.equal(await page.evaluate(()=>window.__qaShared.length),0);
+ assert.equal(await page.evaluate(()=>window.__qaNativeMorphs),0);
  await page.locator('#sectionBack').click();
  await page.waitForFunction(()=>document.body.dataset.route==='home');
  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.railKey),'system:store');

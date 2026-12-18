@@ -1,8 +1,8 @@
-// Project One motion contract (Master Concept v3, p.17). Keep MotionCurve.cs in sync.
+// Project One Console Motion contract. Keep native MotionCurve.cs in sync.
 // One compositor-friendly curve, finite geometry and no persistent animation fill.
 export const MOTION_EASING = 'cubic-bezier(.333333,0,.666667,1)';
 export const MOTION = Object.freeze({
-  fluidOpen:420, fluidClose:360, balanced:180, performance:90,
+  routeOpen:280, routeClose:240, balanced:180, performance:90,
   focus:200, rail:250, wallpaper:450, glassMax:220, glassBalanced:170,
   soft:160, drawer:200, profile:200
 });
@@ -13,26 +13,24 @@ export function motionDuration(level, kind) {
   if(level==='off')return 0;
   if(level==='performance')return MOTION.performance;
   if(kind==='glass')return level==='max'?MOTION.glassMax:MOTION.glassBalanced;
-  if(kind==='fluidOpen'||kind==='fluidClose')return level==='max'?MOTION[kind]:MOTION.balanced;
+  if(kind==='routeOpen'||kind==='routeClose')return level==='max'?MOTION[kind]:MOTION.balanced;
   return MOTION[kind]??MOTION.balanced;
 }
 const options=duration=>({duration,easing:MOTION_EASING,fill:'both'});
-const finiteRect=r=>r&&[r.left,r.top,r.width,r.height].every(Number.isFinite)&&r.width>0&&r.height>0;
-// Native View Transitions interpolate the actual old tile and new window geometry.
-// Do not substitute a clip of an already full-size page. Older browsers use fadePlan.
-export function sharedCardPlan(source,viewport,opening,level,supported=true) {
-  if(!supported||!['max','balanced'].includes(level)||!finiteRect(source)||!finiteRect(viewport))return null;
-  const w=Math.min(source.left+source.width,viewport.left+viewport.width)-Math.max(source.left,viewport.left);
-  const h=Math.min(source.top+source.height,viewport.top+viewport.height)-Math.max(source.top,viewport.top);
-  if(w<2||h<2)return null;
-  return {direction:opening?'open':'close',duration:motionDuration(level,opening?'fluidOpen':'fluidClose')};
-}
-export function fadePlan(level,kind='balanced',direction=0) {
+// Console routes are full-size surfaces throughout. The wallpaper remains
+// behind the outgoing/incoming screens; no tile-to-window morph or clipping.
+export function consoleRoutePlan(level,kind='routeOpen',direction=0) {
   if(level==='off')return null;
   const duration=motionDuration(level,kind);
-  const distance=level==='max'?direction*16:0;
-  return {exit:[{opacity:1},{opacity:0}],enter:[{opacity:0,transform:'translateX('+distance+'px)'},{opacity:1,transform:'translateX(0px)'}],
-    exitOptions:options(Math.round(duration*.36)),enterOptions:options(duration-Math.round(duration*.36))};
+  const x=level==='performance'?0:direction*(level==='max'?20:10);
+  const y=level==='performance'||direction?0:(level==='max'?12:6)*(kind==='routeClose'?-1:1);
+  const shift=(dx,dy)=>'translate3d('+dx+'px,'+dy+'px,0)';
+  const exitDuration=Math.round(duration*.4);
+  return {
+    exit:[{opacity:1,transform:shift(0,0)},{opacity:0,transform:shift(-x,-y/2)}],
+    enter:[{opacity:0,transform:shift(x,y)},{opacity:1,transform:shift(0,0)}],
+    exitOptions:options(exitDuration),enterOptions:options(duration-exitDuration)
+  };
 }
 // A new navigation supersedes the current visual, not a FIFO of page changes.
 // A settings/visibility/resize change settles a visual without losing the requested route.
