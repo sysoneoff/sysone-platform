@@ -1,0 +1,9 @@
+# Windows release checkpoint — 2026-12-27
+
+- Production `/api/health` was HTTP 200, D1 connected and KV present; reported `assets:false`, `downloads:false`. Verify the actual production account and R2 bindings before any deployment. No database or binding changes were made.
+- Production stable manifest lists 1.0.4, expired 2026-12-21 UTC. The exact public installer is still available: 3,848,929 bytes, SHA-256 `708d493181b3eeff39e1f2e8e79a1dfd3dc61651698d7b69d2361938cb94e1bb`. Do not bypass expiration, replace keys or silently promote old bytes.
+- Base `d76716368c1ff8659e93e819c7540049b372c8ae`: Windows run 50298076616 passed Windows/native/Godot jobs; artifact list now empty. Base web/Android runs 50298076664 and 50298076580 passed. These are historical hosted-runner results, not physical-device acceptance.
+- Fix: distinguish authenticated expired Windows release metadata from general unavailability without enabling downloads. Preserve existing trust checks and update shell hashes.
+- Fix: native Early Access evidence is a distinct format, independently validates installer digest, exact commit, version, channel, expected tag, pinned public key file bytes, required install/coexistence/uninstall results and Authenticode status. CI runs the verifier before artifact upload. The compatibility verifier is unchanged in policy.
+- Candidate command: `node tools/project-one/verify-release-candidate.mjs windows-native-early-access DIRECTORY EXACT_COMMIT VERSION`.
+- Publication gate: verify new hosted CI and exact artifact; physical Windows login/launch/installation, signed product and save/rollback checks remain. Existing offline release key is needed to sign an approved exact installer. Early Access is manual and version-specific, not an automatic stable replacement. Do not publish QA binaries or change stable.json without the proper signed evidence and acceptance.

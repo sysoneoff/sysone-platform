@@ -55,3 +55,8 @@ test('Android download rejects absent, altered or unapproved candidate metadata'
  assert.equal(await approvedAndroidRelease(async()=>{throw Error('missing')}),null);
  assert.equal(await approvedAndroidRelease(async()=>({})),null);
 });
+
+test('expired Windows manifest is identified without making the installer available',()=>{
+ assert.throws(()=>releaseInfo({...m,issued:now-3600,expires:now},now),/release_expired/);
+ assert.throws(()=>releaseInfo({...m,issued:now,expires:now},now),/invalid_release/);
+});

@@ -114,7 +114,7 @@ Verify-Legacy
 # Fixture cleanup only, no actual customer data on this runner.
 Remove-Item -LiteralPath $legacyFile,$legacyMenu,$save
 $record = [ordered]@{
-    commit=$env:GITHUB_SHA; version=$Version; tag="launcher-v$Version"
+    commit=$env:GITHUB_SHA; version=$Version; channel='native-early-access'; tag="launcher-v$Version"
     bytes=(Get-Item $setup).Length; sha256=(Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
     trust=$pins; payloadFiles=$inventory.Count
     install='PASS'; duplicateRefused='PASS'; selectiveUninstall='PASS'; legacyAndSavesPreserved='PASS'
