@@ -979,7 +979,7 @@ if (!state.online) {
     await go(success && state.me?.profile ? 'profiles' : 'signin',{auth:success?auth.replace('-success','-session'):auth});
   } else {
     const requested=url.searchParams.get('view');
-    const allowed=new Set(['home','store','library','apps','games','signin','settings','owner','support']);
+    const allowed=new Set(['home','store','library','apps','games','signin','settings','owner','support','windows-download']);
     const requestedSection=url.searchParams.get('section');
     const section=requested==='owner'&&['design','publisher'].includes(requestedSection)?requestedSection:undefined;
     if(requested){url.searchParams.delete('view');url.searchParams.delete('section');history.replaceState(null,'',url);}
