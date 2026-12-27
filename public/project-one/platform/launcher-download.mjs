@@ -1,9 +1,10 @@
 import {el,btn,glyph,sheet} from './ui.mjs';
 import {approvedAndroidRelease} from './android-release.mjs';
-export function releaseInfo(m,now=Math.floor(Date.now()/1000)){
- if(!m||m.schema!==1||m.channel!=='stable'||typeof m.version!=='string'||! /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$/.test(m.version)||typeof m.repository!=='string'||! /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$/.test(m.repository)||m.repository.endsWith('.')||!Number.isSafeInteger(m.bytes)||m.bytes<1||m.bytes>512*1024*1024||typeof m.sha256!=='string'||! /^[a-f0-9]{64}$/.test(m.sha256)||!Number.isSafeInteger(m.issued)||!Number.isSafeInteger(m.expires)||m.issued<1||m.issued>now+300||m.expires<=m.issued||m.expires-m.issued>30*86400)throw Error('invalid_release');
+export function releaseInfo(m,now=Math.floor(Date.now()/1000),channel='stable'){
+ if(!m||m.schema!==1||!['stable','early-access'].includes(channel)||m.channel!==channel||typeof m.version!=='string'||! /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$/.test(m.version)||typeof m.repository!=='string'||! /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$/.test(m.repository)||m.repository.endsWith('.')||!Number.isSafeInteger(m.bytes)||m.bytes<1||m.bytes>512*1024*1024||typeof m.sha256!=='string'||! /^[a-f0-9]{64}$/.test(m.sha256)||!Number.isSafeInteger(m.issued)||!Number.isSafeInteger(m.expires)||m.issued<1||m.issued>now+300||m.expires<=m.issued||m.expires-m.issued>30*86400)throw Error('invalid_release');
+ if(channel==='early-access'&&(m.repository!=='sysoneoff/sysone-platform'||!/^1\.1\.[1-9][0-9]{0,3}$/.test(m.version)))throw Error('invalid_early_access');
  if(m.expires<=now)throw Error('release_expired');
- return {version:m.version,bytes:m.bytes,sha256:m.sha256,expires:m.expires,url:'https://github.com/'+m.repository+'/releases/download/launcher-v'+m.version+'/SysOneSetup.exe'};
+ return {channel,version:m.version,bytes:m.bytes,sha256:m.sha256,expires:m.expires,url:'https://github.com/'+m.repository+'/releases/download/launcher-v'+m.version+'/SysOneSetup.exe'};
 }
 export function webDownloadVisible(){return !globalThis.window?.chrome?.webview&&!globalThis.window?.__SYSONE_DESKTOP_LOCAL__;}
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -21,11 +22,20 @@ export async function availableLauncher(){
  if(Date.now()<until&&(!cached||cached.expires>Date.now()/1000))return cached;
  if(!pending)pending=(async()=>{
   try{
-   const [e,k]=await Promise.all([smallJSON('stable.json'),smallJSON('update-key.json')]);
-   if(typeof e.manifest!=='string'||e.manifest.length>8192||typeof e.signature!=='string'||e.signature.length>2048||typeof k.modulus!=='string'||typeof k.exponent!=='string')throw Error('invalid_signature');
-   const raw=bytes(e.manifest),key=await crypto.subtle.importKey('jwk',{kty:'RSA',n:b64url(k.modulus),e:b64url(k.exponent),alg:'RS256',ext:true},{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
-   if(key.algorithm.modulusLength<3072||!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,bytes(e.signature),raw))throw Error('invalid_signature');
-   cached=releaseInfo(JSON.parse(new TextDecoder().decode(raw)));releaseProblem=null;
+   const k=await smallJSON('update-key.json');
+   if(typeof k.modulus!=='string'||typeof k.exponent!=='string')throw Error('invalid_signature');
+   const key=await crypto.subtle.importKey('jwk',{kty:'RSA',n:b64url(k.modulus),e:b64url(k.exponent),alg:'RS256',ext:true},{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
+   if(key.algorithm.modulusLength<3072)throw Error('invalid_signature');
+   async function checked(file,channel){
+    const e=await smallJSON(file);
+    if(typeof e.manifest!=='string'||e.manifest.length>8192||typeof e.signature!=='string'||e.signature.length>2048)throw Error('invalid_signature');
+    const raw=bytes(e.manifest);
+    if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,bytes(e.signature),raw))throw Error('invalid_signature');
+    return releaseInfo(JSON.parse(new TextDecoder().decode(raw)),Math.floor(Date.now()/1000),channel);
+   }
+   // Manual Early Access is distinct from the compatibility stable updater; a missing or invalid offer never overrides stable.
+   try{cached=await checked('early-access.json','early-access');}catch{cached=await checked('stable.json','stable');}
+   releaseProblem=null;
   }catch(error){cached=null;releaseProblem=error?.message==='release_expired'?'expired':'unavailable';}until=Date.now()+60000;return cached;
  })().finally(()=>pending=null);
  return pending;
@@ -79,7 +89,7 @@ export function launcherDownloadPanel(options={}){
   release=r;
   meta.textContent='Versiya '+r.version+' · '+(r.bytes/1048576).toFixed(1)+' MiB · Windows x64';
   actions.append(el('a',{class:'launcherDownloadLink',href:r.url,rel:'noopener noreferrer'},glyph('pc'),'Windows uchun yuklab olish',glyph('right')));
-  info.dataset.status='available';info.textContent='Manifest tasdiqlangan. Windows yakuniy sinovi va Authenticode imzosi hali mavjud emas.';
+  info.dataset.status='available';info.textContent=r.channel==='early-access'?'Early Access: imzolangan yuklama. Alohida o‘rnating; eski launcher va saqlanmalar o‘zgarmaydi. Authenticode imzosi mavjud emas.':'Manifest tasdiqlangan. Windows yakuniy sinovi va Authenticode imzosi hali mavjud emas.';
  }
  load().catch(()=>{});return root;
 }

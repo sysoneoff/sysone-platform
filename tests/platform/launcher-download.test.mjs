@@ -60,3 +60,12 @@ test('expired Windows manifest is identified without making the installer availa
  assert.throws(()=>releaseInfo({...m,issued:now-3600,expires:now},now),/release_expired/);
  assert.throws(()=>releaseInfo({...m,issued:now,expires:now},now),/invalid_release/);
 });
+
+test('manual Early Access has a separate signed channel and repository; cannot be treated as stable',()=>{
+ const early={...m,version:'1.1.207',channel:'early-access',repository:'sysoneoff/sysone-platform'};
+ assert.equal(releaseInfo(early,now,'early-access').channel,'early-access');
+ assert.throws(()=>releaseInfo(early,now));
+ assert.throws(()=>releaseInfo({...early,repository:'other/repo'},now,'early-access'));
+ assert.throws(()=>releaseInfo({...early,version:'1.0.4'},now,'early-access'));
+ assert.throws(()=>releaseInfo({...early,issued:now-3600,expires:now},now,'early-access'));
+});
