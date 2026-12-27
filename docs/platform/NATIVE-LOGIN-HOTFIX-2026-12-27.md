@@ -1,0 +1,6 @@
+# Native account hotfix following owner screenshot
+The actual production `GET https://sysone.top/api/v1/me` returned `password:false`, `mail:false`, `oauth:["epic","google"]`. The 1.1.207 stable build was displaying a hardcoded staging-only LibraryPanel dialog even though it was compiled for production. The production catalog still lists MILLION PIECES Technical Preview revision 9. This is not evidence that A13 was deployed.
+
+Native account UI now shows the server-advertised Google/Epic choices only on the production-compiled channel, using the existing desktop OAuth request, SHA-256 verifier challenge, browser confirmation code, bounded polling and cancellation APIs. It verifies account via /me after the successful handoff. Staging cannot invoke the production handoff. Email is offered only if supported by the server. Production help and account copy are corrected. No provider secrets or backend gate modifications.
+
+The game remains a standalone A13 private playtest until packaging/signing/authorization and physical Windows acceptance. The launcher still requires an exact new Windows CI build, actual production browser login and package launch tests before signed release. Do not enable unsupported password or mail auth or silently replace stable.

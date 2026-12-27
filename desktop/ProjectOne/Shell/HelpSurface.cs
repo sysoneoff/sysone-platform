@@ -15,12 +15,12 @@ internal sealed class HelpSurface : Grid
     private static readonly Article[] Guides =
     {
         new("Getting started", "Use the Home carousel to open Store, Help, Library or a product. Select a tile with the mouse or keyboard and press Enter. Escape returns to the source. F11 toggles fullscreen."),
-        new("Install and open a product", "Sign in with a staging account, open Library and choose an owned product. Installation and launch require valid ownership and a verified signed package. If trust is unavailable, installation remains disabled."),
+        new("Install and open a product", NativeDeployment.Current.IsStable ? "Sign in with your SysOne account, open Library and choose an owned product. Installation and launch require valid ownership and a verified signed package." : "Sign in with a staging account, open Library and choose an owned product. Installation and launch require valid ownership and a verified signed package. If trust is unavailable, installation remains disabled."),
         new("Offline and connection", "Public cached catalog information is display-only. Use Refresh when a connection returns. Account, acquisition and launch actions may require current authorization. Never enter production credentials in staging."),
         new("Product keys", "Redeem an authorized product key in Library. Discount codes alone do not grant ownership. Real-money checkout is disabled."),
         new("Downloads and storage", "Manage queued downloads in Library. Pause or cancel from its controls. Keep the library drive connected, and use the supported storage move and repair options. Never manually delete saves or signed package files."),
         new("Motion and accessibility", "Open Settings to adjust motion, music and UI sound. Windows reduced motion takes precedence. Use F11 to switch between fullscreen and windowed mode."),
-        new("Report an issue", "Record the staging build SHA, Windows version, exact steps, expected and actual behavior. Redact account details, tokens, product keys and private content. Share this evidence with your authorized SysOne support contact. In-app ticket submission is not available in this build.")
+        new("Report an issue", "Record the build SHA, Windows version, exact steps, expected and actual behavior. Redact account details, tokens, product keys and private content. Share this evidence with your authorized SysOne support contact. In-app ticket submission is not available in this build.")
     };
     private readonly TextBlock heading = new() { Text = "Help", FontSize = 30,
         FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };

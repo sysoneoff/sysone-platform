@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
@@ -33,21 +35,75 @@ internal sealed class LibraryPanel(Account account, FrameworkElement root, Cance
     private static TextBlock Message(string text) =>
         new() { Text = text, TextWrapping = TextWrapping.Wrap };
 
+    private async Task<bool> BrowserLogin(string provider)
+    {
+        var verifier = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+        var start = await account.StartBrowserSignIn(provider, verifier, token);
+        var status = Message("Complete sign-in in your browser, then confirm this code: " + start.Code);
+        var dialog = new ContentDialog { XamlRoot = root.XamlRoot, Title = "Sign in with " + (provider == "google" ? "Google" : "Epic Games"), Content = status, CloseButtonText = "Cancel" };
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(start.ExpiresIn));
+        bool completed = false;
+        try
+        {
+            Process.Start(new ProcessStartInfo("https://sysone.top/api/auth/" + provider + "?desktop=" + Uri.EscapeDataString(start.Request)) { UseShellExecute = true });
+            var pendingDialog = dialog.ShowAsync();
+            try
+            {
+                while (pendingDialog.Status == Windows.Foundation.AsyncStatus.Started && !deadline.IsCancellationRequested)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(5), deadline.Token);
+                    if (pendingDialog.Status != Windows.Foundation.AsyncStatus.Started) break;
+                    var result = await account.PollBrowserSignIn(start.Request, verifier, deadline.Token);
+                    if (result.Authenticated) { completed = true; break; }
+                    if (!result.Pending) throw new JsonException();
+                }
+            }
+            finally
+            {
+                if (pendingDialog.Status == Windows.Foundation.AsyncStatus.Started) dialog.Hide();
+                await pendingDialog;
+            }
+            return completed;
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return false; }
+        catch (System.ComponentModel.Win32Exception) { await Prompt("Sign in", Message("Could not open the system browser. Please check your default browser and retry.")); return false; }
+        finally
+        {
+            if (!completed)
+            {
+                using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                try { await account.CancelBrowserSignIn(start.Request, verifier, cancel.Token); } catch (Exception) { }
+            }
+        }
+    }
+
     private async Task<bool> Login(Identity methods)
     {
+        bool stable = NativeDeployment.Current.IsStable;
+        var providers = stable ? (methods.Oauth ?? Array.Empty<string>()).Where(p => p is "google" or "epic").Distinct().ToArray() : Array.Empty<string>();
+        if (providers.Length > 0)
+        {
+            var options = new ComboBox { Header = "Sign-in method", HorizontalAlignment = HorizontalAlignment.Stretch };
+            foreach (var provider in providers) options.Items.Add(provider == "google" ? "Google" : "Epic Games");
+            if (methods.Mail || methods.Password) options.Items.Add("Email");
+            options.SelectedIndex = 0;
+            if (await Prompt("SysOne account", options, "Continue") != ContentDialogResult.Primary) return false;
+            if (options.SelectedIndex >= 0 && options.SelectedIndex < providers.Length) return await BrowserLogin(providers[options.SelectedIndex]);
+        }
         if (!methods.Mail && !methods.Password)
         {
-            await Prompt("Staging account", Message("Email and password sign-in are unavailable on this server."));
+            await Prompt(stable ? "SysOne account" : "Staging account", Message(stable ? "No supported sign-in method is available on this server." : "Email and password sign-in are unavailable on this server. Production credentials must not be entered in staging."));
             return false;
         }
 
-        var email = new TextBox { Header = "Test account email", MaxLength = 254 };
-        var password = new PasswordBox { Header = "Staging password", MaxLength = 256 };
+        var email = new TextBox { Header = stable ? "Account email" : "Test account email", MaxLength = 254 };
+        var password = new PasswordBox { Header = stable ? "Password" : "Staging password", MaxLength = 256 };
         var fields = new StackPanel { Spacing = 12 };
-        fields.Children.Add(Message("Use a staging account only. Email verification can create a new test account."));
+        fields.Children.Add(Message(stable ? "Use your SysOne account. Email verification may create a new account." : "Use a staging account only. Email verification can create a new test account."));
         fields.Children.Add(email);
         if (methods.Password) fields.Children.Add(password);
-        var result = await Prompt("Sign in to staging", fields,
+        var result = await Prompt(stable ? "Sign in to SysOne" : "Sign in to staging", fields,
             methods.Password ? "Sign in" : "Email code", methods.Password && methods.Mail ? "Email code" : "");
         if (result == ContentDialogResult.None || string.IsNullOrWhiteSpace(email.Text)) return false;
         if (methods.Password && result == ContentDialogResult.Primary)
@@ -84,7 +140,7 @@ internal sealed class LibraryPanel(Account account, FrameworkElement root, Cance
                 var existing = await account.Library(token);
                 if (!existing.Any(p => p.Product == claim.ProductId))
                 {
-                    if (await Prompt(claim.Name, Message("Add this free product to your staging library?"),
+                    if (await Prompt(claim.Name, Message(NativeDeployment.Current.IsStable ? "Add this free product to your library?" : "Add this free product to your staging library?"),
                         "Add to Library") != ContentDialogResult.Primary) return;
                     await account.ClaimFree(claim, token);
                     sound.Play(Cue.Notification);
@@ -139,7 +195,7 @@ internal sealed class LibraryPanel(Account account, FrameworkElement root, Cance
                     HttpStatusCode.Unauthorized => "Sign-in failed or your session expired.",
                     HttpStatusCode.Conflict => "The request could not be completed. Check your code and library.",
                     HttpStatusCode.TooManyRequests => "Too many requests. Try again later.",
-                    _ => "Staging request unavailable. Reopen Library to check your account before retrying."
+                    _ => "Request unavailable. Reopen Library to check your account before retrying."
                 };
             await Prompt("Library", Message(message));
         }

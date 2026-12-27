@@ -1,6 +1,9 @@
 #nullable enable
 using System;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -12,7 +15,9 @@ using System.Threading.Tasks;
 namespace SysOne.ProjectOne;
 
 internal sealed record Profile(string Id, string Name);
-internal sealed record Identity(Profile? Profile, bool Mail, bool Password);
+internal sealed record Identity(Profile? Profile, bool Mail, bool Password, string[]? Oauth = null);
+internal sealed record DesktopAuthStart(string Request, string Code, int ExpiresIn);
+internal sealed record DesktopAuthResult(bool Pending = false, bool Authenticated = false);
 internal sealed record OwnedProduct(string Product, string Name, string? Runtime);
 internal sealed record LibraryResponse(OwnedProduct[] Items);
 internal sealed record Receipt(string Product, int Revision, long? Price);
@@ -202,6 +207,19 @@ internal sealed class Account : IDisposable
             return null;
         return ticket;
     }
+
+    internal async Task<DesktopAuthStart> StartBrowserSignIn(string provider, string verifier, CancellationToken token)
+    {
+        if (!NativeDeployment.Current.IsStable || provider is not ("google" or "epic") || !Regex.IsMatch(verifier, @"\A[a-f0-9]{64}\z")) throw new InvalidOperationException("Browser sign-in is unavailable.");
+        var challenge = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(verifier))).ToLowerInvariant();
+        var result = await Request<DesktopAuthStart>("auth/desktop/start", new { provider, challenge }, token).ConfigureAwait(false);
+        if (result.Request == null || !Regex.IsMatch(result.Request, @"\A[A-Za-z0-9_-]{32}\z") || result.Code == null || !Regex.IsMatch(result.Code, @"\A[A-F0-9]{8}\z") || result.ExpiresIn != 600) throw new JsonException();
+        return result;
+    }
+    internal Task<DesktopAuthResult> PollBrowserSignIn(string request, string verifier, CancellationToken token) =>
+        Request<DesktopAuthResult>("auth/desktop/redeem", new { request, verifier }, token);
+    internal async Task CancelBrowserSignIn(string request, string verifier, CancellationToken token) =>
+        _ = await Request<object>("auth/desktop/cancel", new { request, verifier }, token).ConfigureAwait(false);
 
     public async Task SendCode(string email, CancellationToken token) =>
         _ = await Request<object>("auth/email", new { email }, token).ConfigureAwait(false);
