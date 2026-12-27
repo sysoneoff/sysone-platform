@@ -363,7 +363,6 @@ internal sealed class Home
             if (choice == ContentDialogResult.Secondary) minimizeWindow();
         }
         power.Click += async (_, _) => await PowerMenu();
-        settings.Click += (_, _) => { if (settingsSurface.Visibility != Visibility.Visible) NavigateHomeAction(EditSettings); };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Search this section");
         search.TextChanged += (_, _) => ShowSection();
         var detailNavigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
@@ -672,7 +671,6 @@ internal sealed class Home
                 after?.Invoke();
             }, validSource ? librarySource : null);
         }
-        library.Click += (_, _) => { if (librarySurface.Visibility != Visibility.Visible) NavigateHomeAction(OpenLibrarySurface); };
         librarySurface.BackButton.Click += (_, _) => CloseLibrarySurface();
         librarySurface.ActionButton.Click += async (_, _) =>
         {
@@ -1863,6 +1861,8 @@ internal sealed class Home
             ToolTipService.SetToolTip(button, name);
             return button;
         }
+        settings.Click += (_, _) => { if (settingsSurface.Visibility != Visibility.Visible) NavigateHomeAction(EditSettings); };
+        library.Click += (_, _) => { if (librarySurface.Visibility != Visibility.Visible) NavigateHomeAction(OpenLibrarySurface); };
         var goHome = IconButton(new Button(), "\uE80F", "Home");
         goHome.Click += (_, _) => NavigateHomeAction(() => products.Focus(FocusState.Keyboard));
         var searchButton = IconButton(new Button(), "\uE721", "Search");
