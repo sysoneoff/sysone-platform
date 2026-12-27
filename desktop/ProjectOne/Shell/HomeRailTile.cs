@@ -8,7 +8,7 @@ internal sealed record HomeRailTile(string Key, string Title, string Glyph, stri
 {
     public string? CoverUrl => Product?.CoverUrl;
     public double ImageWidth => Size - 2;
-    public string Subtitle => Product == null ? "" : Product.Compatibility;
+    public string Subtitle => Product == null ? Description : Product.Compatibility + " · " + Product.Access;
     public override string ToString() => Title;
 
     internal static HomeRailTile[] Build(Product[] catalog, string query, double size = 176, HomeSpace? space = null)

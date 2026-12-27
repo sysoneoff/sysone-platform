@@ -2,10 +2,13 @@ name: Native staging web candidate
 on:
   workflow_dispatch:
   push:
-    branches: [development/native-platform-2.0]
+    branches: [development/native-platform-2.0, development/professional-platform-reset]
     paths:
       - '.github/workflows/native-staging-web.yml'
       - 'app/**'
+      - 'components/**'
+      - 'tests/platform/signal-workspace.browser.mjs'
+      - 'tests/platform/signal-storefront.browser.mjs'
       - 'lib/**'
       - 'tools/platform/**'
       - 'public/project-one/platform/**'
@@ -63,4 +66,11 @@ jobs:
       - run: npm ci
       - run: npx --no-install playwright-core install --with-deps chromium
       - name: Verify actual Web navigation and motion
-        run: node tests/platform/parity-motion.browser.mjs
+        run: |
+          if [ "${GITHUB_REF_NAME}" = "development/professional-platform-reset" ]; then
+            node tests/platform/signal-workspace.browser.mjs
+            npm run build
+            node tests/platform/signal-storefront.browser.mjs
+          else
+            node tests/platform/parity-motion.browser.mjs
+          fi

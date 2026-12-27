@@ -1,2 +1,2 @@
-import PlatformHome from '@/components/PlatformHome';
-export default function Page(){return <PlatformHome/>;}
+import {redirect} from "next/navigation";
+export default function Page(){redirect("/");}

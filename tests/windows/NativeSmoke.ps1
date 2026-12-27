@@ -181,6 +181,24 @@ public static class SysOneQaWindow {
 }
 try {
     [void](Wait-SysOneControl 'Home carousel' 40)
+    Wait-SysOneControlGone 'Skip intro'
+    # Production workspace: persistent navigation and synchronized overview search.
+    [void](Wait-SysOneControl 'Browse Store')
+    [void](Wait-SysOneControl 'Your Library')
+    $workspaceSearch = Wait-SysOneControl 'Search workspace products'
+    $workspaceValue = $workspaceSearch.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+    $workspaceValue.SetValue('workspace-smoke')
+    if ($workspaceValue.Current.Value -cne 'workspace-smoke') { throw 'Workspace search input failed' }
+    $workspaceValue.SetValue('')
+    Invoke-SysOneButton 'Browse Store'
+    [void](Wait-SysOneControl 'Store products')
+    Invoke-SysOneButton 'Your Library'
+    [void](Wait-SysOneControl 'Owned products')
+    Assert-SysOneControlGone 'Store Back'
+    Invoke-SysOneButton 'Home'
+    Wait-SysOneControlGone 'Library Back'
+    [void](Wait-SysOneControl 'Search workspace products')
+
     Assert-SysOneControlGone 'Active download'
     Invoke-SysOneButton 'Switcher'
     [void](Wait-SysOneControl 'No active product session.')
@@ -319,7 +337,7 @@ try {
     if (!$process.CloseMainWindow() -or !$process.WaitForExit(10000) -or $process.ExitCode -ne 0) {
         throw 'Preview did not close cleanly'
     }
-    Write-Output "PASS WinUI startup, unified Home rail, Help, editable search, Command Center, Library, Store category and Back navigation, fullscreen toggle, Settings persistence and staging update gate, clean exit at $env:GITHUB_SHA"
+    Write-Output "PASS WinUI startup, persistent desktop workspace, vertically scrolling catalog, Help, editable search, Command Center, Library, Store category and Back navigation, fullscreen toggle, Settings persistence and staging update gate, clean exit at $env:GITHUB_SHA"
 } finally {
     if (!$process.HasExited) { $process.Kill() }
     $process.Dispose()

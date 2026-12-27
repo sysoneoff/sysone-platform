@@ -6,6 +6,7 @@ on:
       - development/product-integration-1.0.4
       - development/professional-ui-3.0
       - development/native-platform-2.0
+      - development/professional-platform-reset
     paths:
       - '.github/workflows/project-one-windows.yml'
       - '.github/workflows/project-one-android.yml'
@@ -199,7 +200,7 @@ jobs:
             desktop/dist-release-candidate/release-evidence.json
 
   native:
-    if: github.ref == 'refs/heads/development/native-platform-2.0'
+    if: github.ref == 'refs/heads/development/native-platform-2.0' || github.ref == 'refs/heads/development/professional-platform-reset'
     runs-on: windows-latest
     timeout-minutes: 25
     env:
@@ -289,7 +290,7 @@ jobs:
           path: native-early-access-candidate/
 
   godot:
-    if: github.ref == 'refs/heads/development/native-platform-2.0'
+    if: github.ref == 'refs/heads/development/native-platform-2.0' || github.ref == 'refs/heads/development/professional-platform-reset'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

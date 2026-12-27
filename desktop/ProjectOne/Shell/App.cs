@@ -79,13 +79,13 @@ public partial class App : Application
             !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
         {
             var caption = window.AppWindow.TitleBar;
-            var dark = Windows.UI.Color.FromArgb(255, 12, 20, 32);
+            var dark = Windows.UI.Color.FromArgb(255, 20, 24, 31);
             var white = Windows.UI.Color.FromArgb(255, 240, 245, 255);
             caption.BackgroundColor = caption.InactiveBackgroundColor = dark;
             caption.ForegroundColor = caption.InactiveForegroundColor = white;
             caption.ButtonBackgroundColor = caption.ButtonInactiveBackgroundColor = dark;
             caption.ButtonForegroundColor = caption.ButtonInactiveForegroundColor = white;
-            caption.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(255, 36, 57, 79);
+            caption.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(255, 38, 49, 63);
             caption.ButtonHoverForegroundColor = white;
         }
         window.Activate();
@@ -123,6 +123,16 @@ internal sealed class Home
     private bool libraryMutationActive;
     private readonly Button settings = new() { IsEnabled = false };
     private Border? headerSurface;
+    private Action? updateRouteSelection;
+    private Border? sidebarSurface;
+    private Border? featureSurface;
+    private ColumnDefinition? artworkColumn;
+    private TextBlock? overviewHeading;
+    private readonly List<TextBlock> sidebarSectionTitles = new();
+    private readonly List<Button> sidebarButtons = new();
+    private ColumnDefinition? sidebarColumn;
+    private TextBlock? brandWordmark;
+    private readonly List<TextBlock> sidebarLabels = new();
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource? libraryLoad;
     private NativeDownloadQueue? downloadQueue;
@@ -141,8 +151,8 @@ internal sealed class Home
     private readonly Button reload = new() { Content = new SymbolIcon(Symbol.Refresh), Width = 36, Height = 36, Padding = new Thickness(0),
         VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock heroKicker = new() { Text = "SYSONE · GAMING", FontSize = 13, Opacity = 0.75 };
-    private readonly TextBlock heroHeading = new() { Text = "Welcome to SysOne", FontSize = 40,
+    private readonly TextBlock heroKicker = new() { Text = "SYSONE / WORKSPACE", FontSize = 12, Opacity = 0.8 };
+    private readonly TextBlock heroHeading = new() { Text = "Welcome to SysOne", FontSize = 27,
         FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBox search = new() { PlaceholderText = "Search", MaxLength = 120, Width = 176, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button back = new() { Content = "← Back" };
@@ -150,7 +160,7 @@ internal sealed class Home
     private readonly TextBlock title = new() { FontSize = 28, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock description = new() { TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel hub = new() { Spacing = 20, Padding = new Thickness(32) };
-    private readonly Grid home = new() { Padding = new Thickness(40, 20, 40, 16), RowSpacing = 12 };
+    private readonly Grid home = new() { Padding = new Thickness(24, 18, 24, 14), RowSpacing = 12 };
     private readonly WallpaperSurface wallpaper = new();
     private readonly Border wallpaperShade = new() { IsHitTestVisible = false };
     private readonly Button productDetails = new() { Content = "Product details  →", MinHeight = 40,
@@ -166,20 +176,19 @@ internal sealed class Home
     private readonly TextBlock details = new() { Text = "Gaming and Programming in one place.", TextWrapping = TextWrapping.Wrap,
         MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis, Opacity = 0.84 };
     private Product[]? items;
-    private ListViewItem? highlightedTile;
     private Windows.Foundation.Rect? detailOrigin;
     private bool homeCatalogReady;
     private SpaceLayout homeSpaces = SpaceLayout.Default();
     private string? spacesAccount;
     private readonly TextBlock spaceLabel = new() { FontSize = 12, Opacity = 0.8, VerticalAlignment = VerticalAlignment.Center };
-    private double railTileSize = 176;
+    private double railTileSize = 64;
     private Action? leaveFullscreen;
     private readonly HelpSurface helpSurface = new();
     private readonly Grid controlOverlay = new() { Visibility = Visibility.Collapsed,
         Background = new SolidColorBrush(Windows.UI.Color.FromArgb(110, 0, 0, 0)) };
     private Border? controlPanel;
     public Grid View { get; } = new() { RequestedTheme = ElementTheme.Dark,
-        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 8, 14, 24)) };
+        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 15, 18, 23)) };
 
     public Home(Catalog catalog, Account account, Func<Window?> windowProvider, Action exit, Action minimize, Action restore)
     {
@@ -201,13 +210,9 @@ internal sealed class Home
         transition.QualityChanged += UpdateMaterials;
         var navigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        navigation.Children.Add(new Image
-        {
-            Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///brand.png")),
-            Width = 36, Height = 36
-        });
-        navigation.Children.Add(new TextBlock { Text = "SYSONE", FontSize = 20,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        overviewHeading = new TextBlock { Text = "Overview", FontSize = 27,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        navigation.Children.Add(overviewHeading);
         controls.Children.Add(spaceLabel);
         controls.Children.Add(clock);
         void UpdateClock() => clock.Text = DateTimeOffset.Now.ToString("HH:mm");
@@ -358,7 +363,7 @@ internal sealed class Home
             if (choice == ContentDialogResult.Secondary) minimizeWindow();
         }
         power.Click += async (_, _) => await PowerMenu();
-        settings.Click += (_, _) => EditSettings();
+        settings.Click += (_, _) => { if (settingsSurface.Visibility != Visibility.Visible) NavigateHomeAction(EditSettings); };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Search this section");
         search.TextChanged += (_, _) => ShowSection();
         var detailNavigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
@@ -372,21 +377,21 @@ internal sealed class Home
         var productMedia = new ProductMediaPanel();
         hub.Children.Add(productMedia);
         var page = new ScrollViewer { Content = hub, Visibility = Visibility.Collapsed,
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 13, 25, 41)) };
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 24, 31)) };
         detailPage = page;
-        // Artwork is part of Home so it disappears with the original transition source.
-        // Negative margin covers the Home padding, not the system caption.
-        wallpaper.Margin = wallpaperShade.Margin = new Thickness(-40, -20, -40, -16);
-        home.Children.Add(wallpaper);
-        home.Children.Add(wallpaperShade);
+        // Route surfaces share a persistent desktop navigation column.
+        sidebarColumn = new ColumnDefinition { Width = new GridLength(196) };
+        View.ColumnDefinitions.Add(sidebarColumn);
+        View.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         home.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => RefreshTaskCapsule());
         controlOverlay.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => RefreshTaskCapsule());
-        View.Children.Add(home);
-        View.Children.Add(storeSurface);
-        View.Children.Add(settingsSurface);
-        View.Children.Add(librarySurface);
-        View.Children.Add(page);
-        View.Children.Add(helpSurface);
+        foreach (var surface in new FrameworkElement[] { home, storeSurface, settingsSurface, librarySurface, page, helpSurface })
+        {
+            Grid.SetColumn(surface, 1);
+            View.Children.Add(surface);
+        }
+        Grid.SetColumnSpan(controlOverlay, 2);
+        Grid.SetColumnSpan(boot, 2);
         View.Children.Add(controlOverlay);
         View.Children.Add(boot);
         FrameworkElement detailBackground = home;
@@ -667,7 +672,7 @@ internal sealed class Home
                 after?.Invoke();
             }, validSource ? librarySource : null);
         }
-        library.Click += (_, _) => OpenLibrarySurface();
+        library.Click += (_, _) => { if (librarySurface.Visibility != Visibility.Visible) NavigateHomeAction(OpenLibrarySurface); };
         librarySurface.BackButton.Click += (_, _) => CloseLibrarySurface();
         librarySurface.ActionButton.Click += async (_, _) =>
         {
@@ -1474,7 +1479,6 @@ internal sealed class Home
                     sound.Apply(next.Sound);
                     UpdateMaterials();
                     ApplyHomeLayout();
-                    if (highlightedTile != null) transition.Focus(highlightedTile, true, next.Motion);
                     if (!next.RememberCatalog && cachedAt != null)
                     {
                         cachedAt = null;
@@ -1635,6 +1639,8 @@ internal sealed class Home
         };
         void NavigateHomeAction(Action action)
         {
+            if (libraryMutationActive || libraryOpen || lifetime.IsCancellationRequested || !boot.IsFinished) return;
+            if (transition.IsRunning) transition.Finish();
             if (page.Visibility == Visibility.Visible) ReturnHome(() => CloseOverlay(action));
             else CloseOverlay(action);
         }
@@ -1802,17 +1808,25 @@ internal sealed class Home
         products.IsItemClickEnabled = true;
         products.ItemClick += (_, e) => { if (e.ClickedItem is HomeRailTile tile) OpenTile(tile); };
         storeSurface.ProductOpened += current => OpenProduct(current, storeSurface.Products, storeSurface);
+        var homeSearch = new TextBox { PlaceholderText = "Search products", MaxLength = 120,
+            MinWidth = 100, MaxWidth = 320, HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Center };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(homeSearch, "Search workspace products");
+        homeSearch.TextChanged += (_, _) => { if (search.Text != homeSearch.Text) search.Text = homeSearch.Text; };
+        search.TextChanged += (_, _) => { if (homeSearch.Text != search.Text) homeSearch.Text = search.Text; };
         var headerContent = new Grid { ColumnSpacing = 12 };
         headerContent.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         headerContent.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         headerContent.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         headerContent.Children.Add(navigation);
+        Grid.SetColumn(homeSearch, 1);
+        headerContent.Children.Add(homeSearch);
         Grid.SetColumn(controls, 2);
         headerContent.Children.Add(controls);
         var header = new Border { Child = headerContent };
         headerSurface = header;
-        var hero = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 680,
-            HorizontalAlignment = HorizontalAlignment.Left };
+        var hero = new StackPanel { Spacing = 5, Padding = new Thickness(18, 12, 18, 12),
+            VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch };
         hero.Children.Add(heroKicker);
         hero.Children.Add(heroHeading);
         hero.Children.Add(details);
@@ -1822,23 +1836,29 @@ internal sealed class Home
             if (products.SelectedItem is HomeRailTile tile) OpenTile(tile);
         };
         status.FontSize = 12;
-        status.Opacity = 0.8;
-        var bottom = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
-        var icons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled };
-        icons.KeyDown += (_, e) =>
-        {
-            if (e.Key is not (Windows.System.VirtualKey.Up or Windows.System.VirtualKey.GamepadDPadUp) ||
-                products.SelectedItem is not HomeRailTile selected) return;
-            e.Handled = true;
-            FocusTile(selected.Key);
-        };
+        status.Opacity = 0.9;
+        var bottom = new StackPanel { Spacing = 8, HorizontalAlignment = HorizontalAlignment.Stretch };
+
         Button IconButton(Button button, string glyph, string name)
         {
-            button.Content = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 20 };
-            button.Width = 44; button.Height = 44; button.Padding = new Thickness(0);
-            button.CornerRadius = new CornerRadius(22);
+            var label = new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center,
+                FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
+            sidebarLabels.Add(label);
+            sidebarButtons.Add(button);
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+            row.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                FontSize = 16, Width = 20, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(label);
+            button.Content = row;
+            button.Width = double.NaN;
+            button.Height = 37;
+            button.MinWidth = 0;
+            button.Padding = new Thickness(10, 6, 10, 6);
+            button.CornerRadius = new CornerRadius(7);
+            button.BorderThickness = new Thickness(0);
+            button.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
+            button.HorizontalAlignment = HorizontalAlignment.Stretch;
+            button.HorizontalContentAlignment = HorizontalAlignment.Left;
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, name);
             ToolTipService.SetToolTip(button, name);
             return button;
@@ -1846,7 +1866,15 @@ internal sealed class Home
         var goHome = IconButton(new Button(), "\uE80F", "Home");
         goHome.Click += (_, _) => NavigateHomeAction(() => products.Focus(FocusState.Keyboard));
         var searchButton = IconButton(new Button(), "\uE721", "Search");
-        searchButton.Click += (_, _) => openControl();
+        searchButton.Click += (_, _) => NavigateHomeAction(() => homeSearch.Focus(FocusState.Keyboard));
+        var searchKey = new KeyboardAccelerator { Key = Windows.System.VirtualKey.F,
+            Modifiers = Windows.System.VirtualKeyModifiers.Control };
+        searchKey.Invoked += (_, e) =>
+        {
+            if (home.Visibility != Visibility.Visible || controlOverlay.Visibility == Visibility.Visible) return;
+            e.Handled = true; homeSearch.Focus(FocusState.Keyboard);
+        };
+        View.KeyboardAccelerators.Add(searchKey);
         var fullscreen = IconButton(new Button(), "\uE740", "Fullscreen (F11)");
         fullscreen.Click += (_, _) => ToggleFullscreen();
         var switcher = IconButton(new Button(), "\uE7C4", "Switcher");
@@ -1909,23 +1937,80 @@ internal sealed class Home
         downloads.Click += (_, _) => NavigateHomeAction(() => _ = OpenDownloads());
         var audio = IconButton(new Button(), "\uE767", "Audio settings");
         audio.Click += (_, _) => NavigateHomeAction(OpenAudioSettings);
-        foreach (var button in new[] { goHome, switcher, achievements, gallery, downloads, audio,
-            searchButton, IconButton(commands, "\uE92E", "Commands"),
-            IconButton(reload, "\uE72C", "Refresh"), IconButton(profile, "\uE77B", "Profile"),
-            IconButton(settings, "\uE713", "Settings"), fullscreen,
-            IconButton(center, "\uE712", "Control Center"), IconButton(power, "\uE7E8", "Power") })
-            icons.Children.Add(button);
-        var dock = new Border { Padding = new Thickness(12, 6, 12, 6), CornerRadius = new CornerRadius(28),
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(220, 9, 16, 27)), Child = icons };
-        bottom.Children.Add(new ScrollViewer { Content = dock, MaxWidth = 740, HorizontalScrollMode = ScrollMode.Enabled,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollMode = ScrollMode.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
-        status.HorizontalAlignment = HorizontalAlignment.Center;
-        bottom.Children.Add(status);
+        var sidebar = new StackPanel { Spacing = 5 };
+        var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(8, 8, 4, 12) };
+        brand.Children.Add(new Image
+        {
+            Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///brand.png")), Width = 30, Height = 30
+        });
+        brandWordmark = new TextBlock { Text = "SYSONE", FontSize = 18,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        brand.Children.Add(brandWordmark);
+        sidebar.Children.Add(brand);
+        void AddGroup(string label, params Button[] buttons)
+        {
+            var group = new TextBlock { Text = label, FontSize = 11, Opacity = 0.8, Margin = new Thickness(9, 9, 0, 3) };
+            sidebarSectionTitles.Add(group);
+            sidebar.Children.Add(group);
+            foreach (var button in buttons) sidebar.Children.Add(button);
+        }
+        var storeNav = IconButton(new Button(), "\uE719", "Browse Store");
+        storeNav.Click += (_, _) => { if (storeSurface.Visibility != Visibility.Visible) NavigateHomeAction(OpenStore); };
+        var libraryNav = IconButton(library, "\uE8F1", "Your Library");
+        var helpNav = IconButton(new Button(), "\uE897", "Help and support");
+        helpNav.Click += (_, _) => { if (helpSurface.Visibility != Visibility.Visible || informationKey != "system:help") NavigateHomeAction(OpenHelp); };
+        var hubNav = IconButton(new Button(), "\uE80A", "Smart Hub");
+        hubNav.Click += (_, _) => { if (helpSurface.Visibility != Visibility.Visible || informationKey != "system:hub") NavigateHomeAction(OpenSmartHub); };
+        AddGroup("WORKSPACE", goHome, storeNav, libraryNav, downloads);
+        AddGroup("ACCOUNT & DEVICE", IconButton(profile, "\uE77B", "Profile"), IconButton(settings, "\uE713", "Settings"),
+            helpNav, hubNav, gallery, achievements, switcher);
+        AddGroup("TOOLS", searchButton, IconButton(reload, "\uE72C", "Refresh"), audio,
+            IconButton(commands, "\uE92E", "Commands"), fullscreen, IconButton(center, "\uE712", "Control Center"),
+            IconButton(power, "\uE7E8", "Power"));
+        sidebarSurface = new Border { Padding = new Thickness(10), Child = new ScrollViewer { Content = sidebar,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } };
+        // Insert before full-window overlays; the persistent column is still blocked while a dialog or boot is open.
+        View.Children.Insert(0, sidebarSurface);
+        // Use a quiet accent marker for the visible route. Keep Windows' own focus visual.
+        void UpdateRouteSelection()
+        {
+            var route = page.Visibility == Visibility.Visible ? ReferenceEquals(detailBackground, storeSurface) ? storeNav : goHome
+                : storeSurface.Visibility == Visibility.Visible ? storeNav
+                : librarySurface.Visibility == Visibility.Visible ? libraryNav
+                : settingsSurface.Visibility == Visibility.Visible ? settings
+                : helpSurface.Visibility == Visibility.Visible ? informationKey == "system:hub" ? hubNav : helpNav : goHome;
+            var routes = new[] { goHome, storeNav, libraryNav, settings, hubNav, helpNav };
+            foreach (var button in routes)
+            {
+                button.FontWeight = ReferenceEquals(route, button) ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+                if (button.Content is StackPanel row && row.Children.Last() is TextBlock label)
+                    label.FontWeight = button.FontWeight;
+                var highContrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+                button.Background = ReferenceEquals(route, button) && !highContrast
+                    ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 32, 51, 66))
+                    : new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(button, ReferenceEquals(route, button) ? "Current page" : "Open page");
+            }
+        }
+        foreach (var surface in new FrameworkElement[] { home, storeSurface, settingsSurface, librarySurface, page, helpSurface })
+            surface.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => UpdateRouteSelection());
+        updateRouteSelection = UpdateRouteSelection;
+        UpdateRouteSelection();
+        status.HorizontalAlignment = HorizontalAlignment.Left;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(status,
+            Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        var footer = new Grid { ColumnSpacing = 10 };
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        footer.Children.Add(status);
+        var buildLabel = new TextBlock { Text = "v" + typeof(Home).Assembly.GetName().Version?.ToString(3),
+            FontSize = 11, Opacity = 0.8, VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(buildLabel, 1); footer.Children.Add(buildLabel);
+        bottom.Children.Add(footer);
         activeTask.Click += (_, _) => NavigateHomeAction(() => _ = OpenDownloads());
         bottom.Children.Insert(0, activeTask);
         taskCapsuleTimer.Tick += (_, _) => RefreshTaskCapsule();
-        // A bottom-aligned native control surface; no fabricated activity or notification data.
+        // Native utility panel; no fabricated activity or notification data.
         var centerText = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.85 };
         var centerBody = new StackPanel { Spacing = 12, TabFocusNavigation = Microsoft.UI.Xaml.Input.KeyboardNavigationMode.Cycle,
             XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled };
@@ -1979,8 +2064,8 @@ internal sealed class Home
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollMode = ScrollMode.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
         controlPanel = new Border { Child = new ScrollViewer { Content = centerBody, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-            Padding = new Thickness(24), CornerRadius = new CornerRadius(22), MaxWidth = 820, MaxHeight = 530,
-            Margin = new Thickness(20, 12, 20, 24), VerticalAlignment = VerticalAlignment.Bottom,
+            Padding = new Thickness(24), CornerRadius = new CornerRadius(12), MaxWidth = 650, MaxHeight = 530,
+            Margin = new Thickness(20, 12, 20, 24), VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 33, 50)) };
         controlOverlay.Children.Add(controlPanel);
@@ -2011,25 +2096,34 @@ internal sealed class Home
         hubLibrary = () => CloseHelp(OpenLibrarySurface);
         hubSettings = () => CloseHelp(EditSettings);
         openControl = OpenControl;
-        center.Click += (_, _) => openControl();
-        foreach (var element in new FrameworkElement[] { header, hero, products, bottom })
+        center.Click += (_, _) => NavigateHomeAction(openControl);
+        var feature = new Grid();
+        feature.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
+        artworkColumn = new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) };
+        feature.ColumnDefinitions.Add(artworkColumn);
+        feature.Children.Add(wallpaper);
+        feature.Children.Add(wallpaperShade);
+        Grid.SetColumn(wallpaper, 1);
+        Grid.SetColumn(wallpaperShade, 1);
+        feature.Children.Add(hero);
+        featureSurface = new Border { CornerRadius = new CornerRadius(12), Child = feature };
+        var catalogHeading = new TextBlock { Text = "Catalog & workspace actions", FontSize = 16,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+        foreach (var element in new FrameworkElement[] { header, featureSurface, catalogHeading, products, bottom })
         {
             Grid.SetRow(element, home.RowDefinitions.Count);
-            home.RowDefinitions.Add(new RowDefinition { Height = element == hero ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+            home.RowDefinitions.Add(new RowDefinition { Height = element == products ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
             home.Children.Add(element);
         }
         products.ItemsPanel = (ItemsPanelTemplate)Application.Current.Resources["RailPanel"];
         products.ItemTemplate = (DataTemplate)Application.Current.Resources["HomeProductTile"];
         products.ItemContainerStyle = (Style)Application.Current.Resources["HomeRailContainer"];
-        Grid.SetRowSpan(wallpaper, home.RowDefinitions.Count);
-        Grid.SetRowSpan(wallpaperShade, home.RowDefinitions.Count);
-        products.Height = 224;
-        products.HorizontalAlignment = HorizontalAlignment.Center;
+        products.HorizontalAlignment = HorizontalAlignment.Stretch;
         products.MinWidth = 0;
-        ScrollViewer.SetHorizontalScrollMode(products, ScrollMode.Enabled);
-        ScrollViewer.SetHorizontalScrollBarVisibility(products, ScrollBarVisibility.Hidden);
-        ScrollViewer.SetVerticalScrollMode(products, ScrollMode.Disabled);
-        ScrollViewer.SetVerticalScrollBarVisibility(products, ScrollBarVisibility.Disabled);
+        ScrollViewer.SetHorizontalScrollMode(products, ScrollMode.Disabled);
+        ScrollViewer.SetHorizontalScrollBarVisibility(products, ScrollBarVisibility.Disabled);
+        ScrollViewer.SetVerticalScrollMode(products, ScrollMode.Enabled);
+        ScrollViewer.SetVerticalScrollBarVisibility(products, ScrollBarVisibility.Auto);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(products, "Home carousel");
         products.ContainerContentChanging += (_, e) =>
         {
@@ -2038,8 +2132,6 @@ internal sealed class Home
         };
         products.SelectionChanged += (_, _) =>
         {
-            if (highlightedTile != null) transition.Focus(highlightedTile, false, preferences.Motion);
-            highlightedTile = null;
             if (products.SelectedItem is not HomeRailTile current)
             {
                 heroKicker.Text = "SYSONE";
@@ -2067,25 +2159,19 @@ internal sealed class Home
             }
             products.ScrollIntoView(current);
             CenterSelection(animate: true);
-            products.DispatcherQueue.TryEnqueue(() =>
-            {
-                if (lifetime.IsCancellationRequested || !ReferenceEquals(products.SelectedItem, current)) return;
-                highlightedTile = products.ContainerFromItem(current) as ListViewItem;
-                if (highlightedTile != null) transition.Focus(highlightedTile, true, preferences.Motion);
-            });
+
         };
         products.SizeChanged += (_, _) => CenterSelection();
         products.KeyDown += (_, e) =>
         {
-            if (e.Key is Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Right) sound.Play(Cue.Focus);
+            if (e.Key is Windows.System.VirtualKey.Up or Windows.System.VirtualKey.Down) sound.Play(Cue.Focus);
             if (e.Key is (Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.GamepadA) &&
                 products.SelectedItem is HomeRailTile tile)
             {
                 e.Handled = true;
                 OpenTile(tile);
             }
-            if (e.Key is Windows.System.VirtualKey.Down or Windows.System.VirtualKey.GamepadDPadDown)
-            { e.Handled = true; goHome.Focus(FocusState.Keyboard); }
+
         };
         reload.Click += (_, _) => Refresh();
         ShowSection();
@@ -2102,7 +2188,7 @@ internal sealed class Home
                 products.ContainerFromItem(current) is not ListViewItem tile) return;
             tile.StartBringIntoView(new BringIntoViewOptions
             {
-                HorizontalAlignmentRatio = 0.5,
+                VerticalAlignmentRatio = 0.5,
                 AnimationDesired = animate && (transition.Effective(preferences.Motion) is MotionMode.Balanced or MotionMode.Max)
             });
         });
@@ -2220,32 +2306,40 @@ internal sealed class Home
 
     private void SizeRail()
     {
-        var width = View.ActualWidth;
-        if (width <= 0) return;
-        var count = (products.ItemsSource as HomeRailTile[])?.Length ?? 4;
-        products.Width = Math.Min(Math.Max(1, width - 80), count * (railTileSize + 24) + 12);
-        products.Height = railTileSize + 48;
+        // Keep catalog rows in the available workspace rather than sizing a carousel.
+        if (View.ActualWidth <= 0 || sidebarColumn == null) return;
+        var compact = View.ActualWidth < 840;
+        sidebarColumn.Width = new GridLength(compact ? 66 : 196);
+        foreach (var label in sidebarLabels) label.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        if (brandWordmark != null) brandWordmark.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var group in sidebarSectionTitles) group.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var button in sidebarButtons)
+        {
+            button.Padding = compact ? new Thickness(6) : new Thickness(10, 6, 10, 6);
+            button.HorizontalContentAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        }
+        if (sidebarSurface != null) sidebarSurface.Padding = compact ? new Thickness(5) : new Thickness(10);
+        if (overviewHeading != null) overviewHeading.FontSize = compact ? 20 : 27;
+        if (artworkColumn != null) artworkColumn.Width = compact ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
+        wallpaper.Show(HomeArtwork((products.SelectedItem as HomeRailTile)?.Product));
+        home.Padding = compact ? new Thickness(14, 12, 14, 10) : new Thickness(24, 18, 24, 14);
     }
 
     private void ApplyHomeLayout()
     {
         if (View.ActualHeight <= 0) return;
-        var next = View.ActualHeight >= 650 ? 176.0 : View.ActualHeight >= 520 ? 148.0 : 120.0;
-        if (preferences.CompactHomeTiles) next = Math.Min(next, 148);
-        var textSize = next == 176 ? 40 : next == 148 ? 32 : 25;
-        heroHeading.FontSize = preferences.LargeHomeText ? textSize + 4 : textSize;
-        details.FontSize = preferences.LargeHomeText ? 16 : 14;
-        details.MaxLines = next == 120 ? 2 : 3;
-        if (next != railTileSize)
-        {
-            railTileSize = next;
-            ShowSection();
-        }
+        var compact = View.ActualWidth < 840;
+        var next = preferences.CompactHomeTiles || View.ActualHeight < 650 ? 52.0 : 64.0;
+        heroHeading.FontSize = (compact ? 21 : 27) + (preferences.LargeHomeText ? 3 : 0);
+        details.FontSize = preferences.LargeHomeText ? 16 : 13;
+        details.MaxLines = View.ActualHeight < 580 ? 2 : 3;
+        if (featureSurface != null) featureSurface.Visibility = View.ActualHeight < 460 ? Visibility.Collapsed : Visibility.Visible;
+        if (next != railTileSize) { railTileSize = next; ShowSection(); }
         else SizeRail();
     }
 
     private string? HomeArtwork(Product? product) =>
-        preferences.HideHomeWallpaper || new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast
+        preferences.HideHomeWallpaper || View.ActualWidth is > 0 and < 840 || new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast
             ? null : product?.WallpaperUrl;
 
     private void UpdateMaterials()
@@ -2255,41 +2349,31 @@ internal sealed class Home
         View.RequestedTheme = highContrast ? ElementTheme.Default : ElementTheme.Dark;
         var background = highContrast
             ? new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Background)
-            : Windows.UI.Color.FromArgb(255, 8, 14, 24);
-        var surface = highContrast
-            ? background : Windows.UI.Color.FromArgb(255, 13, 25, 41);
+            : Windows.UI.Color.FromArgb(255, 15, 18, 23);
+        var surface = highContrast ? background : Windows.UI.Color.FromArgb(255, 20, 24, 31);
         View.Background = new SolidColorBrush(background);
+        home.Background = new SolidColorBrush(background);
         wallpaper.SetMotion(highContrast ? MotionMode.Off : transition.Effective(preferences.Motion));
         wallpaper.Visibility = wallpaperShade.Visibility = highContrast || preferences.HideHomeWallpaper
             ? Visibility.Collapsed : Visibility.Visible;
         wallpaper.Show(HomeArtwork((products.SelectedItem as HomeRailTile)?.Product));
-        if (highContrast) home.Background = null;
-        else
+        if (sidebarSurface != null) sidebarSurface.Background = new SolidColorBrush(surface);
+        if (featureSurface != null) featureSurface.Background = new SolidColorBrush(surface);
+        if (!highContrast)
         {
-            var backdrop = new LinearGradientBrush
-            {
-                StartPoint = new Windows.Foundation.Point(0, 1),
-                EndPoint = new Windows.Foundation.Point(1, 0)
-            };
-            backdrop.GradientStops.Add(new GradientStop { Color = background, Offset = 0 });
-            backdrop.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(255, 20, 38, 61), Offset = 1 });
-            home.Background = backdrop;
-            var shade = new LinearGradientBrush
-            {
-                StartPoint = new Windows.Foundation.Point(0, 0.5),
-                EndPoint = new Windows.Foundation.Point(1, 0.5)
-            };
-            shade.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(232, 8, 14, 24), Offset = 0 });
-            shade.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(175, 8, 14, 24), Offset = 0.48 });
-            shade.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(65, 8, 14, 24), Offset = 1 });
+            var shade = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0.5),
+                EndPoint = new Windows.Foundation.Point(1, 0.5) };
+            shade.GradientStops.Add(new GradientStop { Color = surface, Offset = 0 });
+            shade.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(10, 20, 24, 31), Offset = 1 });
             wallpaperShade.Background = shade;
         }
         storeSurface.Background = new SolidColorBrush(surface);
         settingsSurface.Background = new SolidColorBrush(surface);
         librarySurface.Background = new SolidColorBrush(surface);
         if (detailPage != null) detailPage.Background = new SolidColorBrush(surface);
-        var tint = Windows.UI.Color.FromArgb(255, 20, 33, 50);
+        var tint = Windows.UI.Color.FromArgb(255, 28, 34, 43);
         headerSurface.Background = null;
+        updateRouteSelection?.Invoke();
         helpSurface.Background = new SolidColorBrush(surface);
         if (controlPanel != null)
             controlPanel.Background = highContrast ? new SolidColorBrush(background)
@@ -2303,7 +2387,7 @@ internal sealed class Home
         if (!reload.IsEnabled) return;
         reload.IsEnabled = settings.IsEnabled = false;
         unavailable = false;
-        status.Text = "Instant Boot · loading public catalog…";
+        status.Text = "Connecting to SysOne catalog…";
         try
         {
             var token = lifetime.Token;
@@ -2487,7 +2571,6 @@ internal sealed class Home
             clock.Text = DateTimeOffset.Now.ToString("HH:mm");
             clockTimer.Start();
             UpdateMaterials();
-            if (highlightedTile != null) transition.Focus(highlightedTile, true, preferences.Motion);
         }
         else
         {

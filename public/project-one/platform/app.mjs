@@ -85,12 +85,11 @@ const meta = {
   support: 'SysOne yordam xizmati',
   hub: 'SYSONE / SMART HUB',
 };
-const getNav = () =>
-  state.edition
-    ? state.edition.nav
-        .filter((n) => n.visible && !retired.has(n.id) && n.id !== 'store' && n.id !== 'settings')
-        .map((n) => ({ key: n.id, label: n.label, icon: n.icon }))
-    : ['home', 'library', 'apps', 'games'].map((key) => ({ key }));
+const getNav = () => {
+ const base=['home','store','library','games','apps','downloads','settings','support'].map(key=>({key}));
+ const extra=(state.edition?.nav||[]).filter(n=>n.visible&&!retired.has(n.id)&&!base.some(x=>x.key===n.id)&&n.id!=='owner').map(n=>({key:n.id,label:n.label,icon:n.icon}));
+ return [...base,...extra,...(state.me?.scopes?.length?[{key:'owner'}]:[])];
+};
 function label(k) {
   return k === 'gallery' ? 'Gallery' : k === 'hub' ? 'Smart Hub' : k === 'profile' ? 'Hisob va profil' : k === 'windows-download' ? 'Download Center' : k === 'guide' ? 'Qo‘llanma' : k === 'ticket' ? 'Murojaat' : k === 'downloads' ? 'Download Manager' : k === 'owner'
     ? (state.me?.scopes?.includes('owner')?'Owner Center':'Admin Center')
@@ -162,7 +161,7 @@ function shell(name) {
         {ariaLabel:'Profil',class:'topProfile','data-shell-key':'profile'}),
       el('time',{class:'clock','data-shell-key':'clock'})
     );
-    nav.replaceChildren(...navItems.map(n=>btn([glyph(n.icon || routeIcon[n.key]),n.label || label(n.key)],()=>go(n.key),
+    nav.replaceChildren(...navItems.map(n=>btn([glyph(n.icon || routeIcon[n.key] || ({games:'games',apps:'apps',downloads:'download'})[n.key]),n.label || label(n.key)],()=>go(n.key),
       {'data-route-key':n.key,'data-shell-key':'nav:'+n.key})));
     footer.replaceChildren(
       el('div',{class:'footerNav'},btn([glyph('left'),tr('back')],back,{id:'shellBack',class:'mouseNav',ariaLabel:tr('back'),title:tr('back')+' · Esc','data-shell-key':'footer-back'}),btn(glyph('home'),()=>go('home'),{id:'shellHome',class:'mouseNav',ariaLabel:tr('home'),title:tr('home'),'data-shell-key':'footer-home'})),
@@ -175,10 +174,7 @@ function shell(name) {
   if(download)download.hidden=!homeDownloadVisible(name,webDownloadVisible());
   const profile = document.querySelector('.workspace>header .topProfile');
   if (profile) {
-    if (isConsoleRoute(name)) {
-      const anchor=download&&!download.hidden?download:left;
-      if (anchor.nextElementSibling !== profile) anchor.after(profile);
-    } else if (profile.parentElement !== t) t.insertBefore(profile,t.querySelector('.clock'));
+    if (profile.parentElement !== t) t.insertBefore(profile,t.querySelector('.clock'));
   }
   for (const node of nav.querySelectorAll('[data-route-key]')) {
     const active = node.dataset.routeKey === name;
@@ -189,14 +185,13 @@ function shell(name) {
   const entry = ['welcome','profiles','signin'].includes(name);
   const section=isSectionRoute(name);
   document.body.dataset.sectionScreen=String(section);
+  document.body.dataset.workspaceEntry=String(entry);
   sectionNav.hidden=!section;
   $('#sectionBack').disabled=!backTarget();
   document.body.dataset.route = isConsoleRoute(name) ? 'home' : name;
   document.body.dataset.shellSize = homeRoutes.has(name) ? 'compact' : 'expanded';
-  nav.hidden = entry || section ||
-    (isConsoleRoute(name) && state.edition?.layout.hidden.includes('navigation'));
-  document.querySelector('.workspace>header').hidden = entry || section ||
-    (isConsoleRoute(name) && state.edition?.layout.header === false);
+  nav.hidden = entry;
+  document.querySelector('.workspace>header').hidden = entry;
   // Keep visible mouse navigation even on entry and compact screens.
   footer.hidden = name==='welcome'||section;
   $('#shellBack').hidden = !backTarget();
@@ -292,7 +287,7 @@ function home(main, filter = 'home', previousKey = null) {
       if(!apply({...layout,active:pick.value})){pick.value=layout.active;notify('Space saqlanmadi.');}
       else main.querySelector('.homeSpaces select')?.focus({preventScroll:true});
     });
-    main.append(el('div',{class:'homeSpaces'},pick,btn('Manage spaces',editCurrentSpaces,{ariaLabel:'Manage spaces'})));
+    main.append(el('div',{class:'homeSpaces'},pick,btn('Ish makonlari',editCurrentSpaces,{ariaLabel:'Manage spaces'})));
   }
   const items = [
     ...(filter === 'home' ? [
@@ -315,7 +310,7 @@ function home(main, filter = 'home', previousKey = null) {
   }
   const previousIndex = previousKey === null ? -1 : items.findIndex(x => (x.product ? 'product:' : 'system:') + x.k === previousKey);
   state.index = previousIndex >= 0 ? previousIndex : Math.max(0, Math.min(state.index, items.length - 1));
-  const rail = el('div', { class:'rail', role:'group', ariaLabel:'Karusel' });
+  const rail = el('div', { class:'rail', role:'group', ariaLabel:'Ish maydoni mahsulotlari' });
   const mask = el('div', { class:'rail-mask' }, rail);
   const title = el('h1', { class:'selectedTitle', 'aria-live':'polite' });
   const summary = el('div', { class:'selectionSummary' });
@@ -328,6 +323,16 @@ function home(main, filter = 'home', previousKey = null) {
   next.addEventListener('click',()=>state.move?.(1));
   const consoleRow = el('section', { class:'consoleRow homeEditorial' }, el('div',{class:'railViewport'},mask,prev,next), hero);
   main.append(consoleRow);
+  if(filter==='home'){
+    const personal=Boolean(state.me?.profile);
+    const section=el('section',{class:'signalOverview','aria-label':'Ish maydoni holati'},
+      el('h2',{},'Ish maydoni'),
+      el('div',{class:'signalFacts'},
+        el('article',{},glyph('library'),el('span',{},'Kutubxona'),el('strong',{},personal?(state.serviceIssues?.includes('library')?'Tekshirilmoqda':String(state.lib.length)+' ta mahsulot'):'Hisobga kiring'),btn(personal?'Kutubxonani ochish':'Kirish',()=>go(personal?'library':'signin'))),
+        el('article',{},glyph('download'),el('span',{},'Yuklamalar'),el('strong',{},'Yuklash markazi'),btn('Yuklamalarni ochish',()=>go('downloads'))),
+        el('article',{},glyph('studio'),el('span',{},'Ulanish'),el('strong',{},state.online===true?'Server bilan aloqa mavjud':state.online===false?'Aloqa yo‘q':'Holat noma’lum'),btn('Xizmat holati',()=>go('hub')))));
+    main.append(section);
+  }
   const tiles = items.map((x,i) => {
     const tile = btn([glyph(x.icon), el('span',{},x.title)], () => {if(i!==state.index)select(i,true);return activate();}, {class:'tile',ariaLabel:x.title,title:x.title});
     tile.dataset.tone = String(i % 4);
@@ -348,9 +353,7 @@ function home(main, filter = 'home', previousKey = null) {
   }
   function position() {
     const active = tiles[state.index];
-    const {anchor,offset} = carouselOffset(mask.clientWidth, active.offsetWidth, active.offsetLeft);
-    consoleRow.style.setProperty('--home-anchor',anchor+'px');
-    rail.style.transform = 'translate3d(' + offset + 'px,0,0)';
+    if(document.body.classList.contains('contrast')){const {anchor,offset}=carouselOffset(mask.clientWidth,active.offsetWidth,active.offsetLeft);consoleRow.style.setProperty('--home-anchor',anchor+'px');rail.style.transform='translate3d('+offset+'px,0,0)';}else{consoleRow.style.setProperty('--home-anchor','0px');rail.style.transform='none';}
   }
   function select(i,focus=false) {
     if (i < 0 || i >= items.length) return;
@@ -365,9 +368,9 @@ function home(main, filter = 'home', previousKey = null) {
     title.textContent = x.title;
     showWallpaper(x.product ? (readMedia(x.product).wallpaper || readMedia(x.product).banner || '') : '');
     category.textContent=x.product?(x.product.kind==='GAME'?'O‘YIN':'DASTUR')+' / '+(x.product.runtime==='windows.exe/1'?'WINDOWS':x.product.runtime==='web/1'||x.product.runtime==='external/web'?'WEB':'SYSONE'):(meta[x.k]||'SYSONE');
-    summary.replaceChildren(el('span',{class:'homeDescription'},x.product?(x.product.about||''):(info[x.k]||'')),btn([x.product?'Ishga tushirish':x.k==='store'?'Store’ni ochish':x.k==='support'?'Yordam markazi':tr('open'),glyph('right')],activate,{class:'railOpen homeAction'}),x.product?btn('Batafsil',()=>detail(x.product,go)):null);
+    summary.replaceChildren(...[el('span',{class:'homeDescription'},x.product?(x.product.about||''):(info[x.k]||'')),btn([x.product?'Ishga tushirish':x.k==='store'?'Store’ni ochish':x.k==='support'?'Yordam markazi':tr('open'),glyph('right')],activate,{class:'railOpen homeAction'}),x.product?btn('Batafsil',()=>detail(x.product,go)):null].filter(Boolean));
     position();
-    if(focus) tiles[i].focus({preventScroll:true});
+    if(focus) {tiles[i].focus({preventScroll:true});tiles[i].scrollIntoView({block:'nearest',inline:'nearest'});}
   }
   rail.style.transition='none';
   select(state.index);
@@ -937,7 +940,7 @@ window.addEventListener(
 );
 applyDevicePrefs();
 document.addEventListener('sysone:device-settings',()=>{state.resize?.();const c=$('.clock');if(c)c.textContent=new Intl.DateTimeFormat(state.locale,{hour:'2-digit',minute:'2-digit',hour12:devicePrefs().clock==='12'}).format(new Date());});
-startScene($('#particles'));
+document.body.dataset.scenePaused='true';
 startAdaptivePerformance({prefs:devicePrefs,apply:setAdaptiveQuality});
 let desktopSync=null;
 async function syncDesktop(){
@@ -976,14 +979,16 @@ if (!state.online) {
   if (auth?.startsWith('epic-') || auth?.startsWith('google-')) {
     url.searchParams.delete('auth');history.replaceState(null,'',url);
     const success=auth==='epic-success'||auth==='google-success';
-    await go(success && state.me?.profile ? 'profiles' : 'signin',{auth:success?auth.replace('-success','-session'):auth});
+    await go(success && state.me?.profile ? 'home' : 'signin',{auth:success?auth.replace('-success','-session'):auth});
   } else {
     const requested=url.searchParams.get('view');
-    const allowed=new Set(['home','store','library','apps','games','signin','settings','owner','support','windows-download']);
+    const allowed=new Set(['home','store','library','apps','games','signin','settings','owner','support','windows-download','product','downloads','profile']);
     const requestedSection=url.searchParams.get('section');
+    const product=url.searchParams.get('product');
+    const validProduct=requested==='product'&&typeof product==='string'&&/^[A-Za-z0-9][\w-]{0,95}$/.test(product);
     const section=requested==='owner'&&['design','publisher'].includes(requestedSection)?requestedSection:undefined;
-    if(requested){url.searchParams.delete('view');url.searchParams.delete('section');history.replaceState(null,'',url);}
-    await go(allowed.has(requested)?requested:'welcome',section?{section}:{});
+    if(requested){url.searchParams.delete('view');url.searchParams.delete('section');url.searchParams.delete('product');history.replaceState(null,'',url);}
+    await go(allowed.has(requested)&&(requested!=='product'||validProduct)?requested:'home',validProduct?{product}:section?{section}:{});
   }
   if(state.serviceIssues?.length)notify('Ayrim xizmatlar vaqtincha mavjud emas: '+state.serviceIssues.join(', ')+'. Keyin qayta urinib ko‘ring.');
 }

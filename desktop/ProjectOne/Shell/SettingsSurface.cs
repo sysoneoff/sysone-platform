@@ -30,7 +30,7 @@ internal sealed class SettingsSurface : Grid
     private readonly StackPanel[] sections = new StackPanel[5];
     private readonly Button[] sectionButtons = new Button[5];
     private int selectedSection;
-    public Grid Body { get; } = new() { Padding = new Thickness(32), RowSpacing = 16 };
+    public Grid Body { get; } = new() { Padding = new Thickness(24), RowSpacing = 16 };
     public Button BackButton { get; } = new() { Content = "← Back" };
     public Button SaveButton { get; } = new() { Content = "Save settings" };
     public Button UpdateButton { get; } = new() { Content = "Check signed updates", IsEnabled = NativeUpdate.Available };
@@ -43,7 +43,7 @@ internal sealed class SettingsSurface : Grid
     public SettingsSurface()
     {
         Visibility = Visibility.Collapsed;
-        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 13, 25, 41));
+        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 24, 31));
         Children.Add(Body);
         var navigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 18 };
         navigation.Children.Add(BackButton);
@@ -84,7 +84,7 @@ internal sealed class SettingsSurface : Grid
         foreach (var element in new FrameworkElement[] { remember, pauseDownloads, downloadLimit, chunkCache })
             sections[2].Children.Add(element);
         Heading(3, "Keyboard & navigation", "These shortcuts apply to the native shell, not to running games.");
-        sections[3].Children.Add(new TextBlock { Text = "Left / Right   Browse Home tiles\nEnter   Open selected tile\nEsc or Alt+Left   Back\nF11   Fullscreen / windowed\nCtrl+K   Command Center",
+        sections[3].Children.Add(new TextBlock { Text = "Up / Down   Browse workspace rows\nEnter   Open selected tile\nEsc or Alt+Left   Back\nF11   Fullscreen / windowed\nCtrl+K   Command Center\nCtrl+F   Search workspace",
             TextWrapping = TextWrapping.Wrap });
         sections[3].Children.Add(new TextBlock { Text = "Controller (Windows-supported)\nD-pad / left stick   Navigate\nA / Select   Activate\nB / Back   Return\nMenu   Control Center from Home",
             TextWrapping = TextWrapping.Wrap });

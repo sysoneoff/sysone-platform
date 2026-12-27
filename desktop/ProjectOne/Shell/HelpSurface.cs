@@ -14,7 +14,7 @@ internal sealed class HelpSurface : Grid
     }
     private static readonly Article[] Guides =
     {
-        new("Getting started", "Use the Home carousel to open Store, Help, Library or a product. Select a tile with the mouse or keyboard and press Enter. Escape returns to the source. F11 toggles fullscreen."),
+        new("Getting started", "Use the workspace sidebar or list to open Store, Help, Library or a product. Select a tile with the mouse or keyboard and press Enter. Escape returns to the source. F11 toggles fullscreen."),
         new("Install and open a product", NativeDeployment.Current.IsStable ? "Sign in with your SysOne account, open Library and choose an owned product. Installation and launch require valid ownership and a verified signed package." : "Sign in with a staging account, open Library and choose an owned product. Installation and launch require valid ownership and a verified signed package. If trust is unavailable, installation remains disabled."),
         new("Offline and connection", "Public cached catalog information is display-only. Use Refresh when a connection returns. Account, acquisition and launch actions may require current authorization. Never enter production credentials in staging."),
         new("Product keys", "Redeem an authorized product key in Library. Discount codes alone do not grant ownership. Real-money checkout is disabled."),
@@ -30,7 +30,7 @@ internal sealed class HelpSurface : Grid
         Visibility = Visibility.Collapsed };
     private readonly ScrollViewer bodyScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     private int hubEpoch;
-    public Grid Body { get; } = new() { Padding = new Thickness(32), RowSpacing = 16 };
+    public Grid Body { get; } = new() { Padding = new Thickness(24), RowSpacing = 16 };
     public Button BackButton { get; } = new() { Content = "← Back" };
     public HelpSurface()
     {

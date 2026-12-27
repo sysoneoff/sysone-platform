@@ -9,7 +9,7 @@ namespace SysOne.ProjectOne;
 
 internal sealed class LibrarySurface : Grid
 {
-    public Grid Body { get; } = new() { Padding = new Thickness(32), RowSpacing = 18 };
+    public Grid Body { get; } = new() { Padding = new Thickness(24), RowSpacing = 18 };
     public Button BackButton { get; } = new() { Content = "← Back" };
     public Button ActionButton { get; } = new() { Content = "Sign in" };
     public Button MoveButton { get; } = new() { Content = "Move library", Visibility = Visibility.Collapsed };
@@ -50,7 +50,7 @@ internal sealed class LibrarySurface : Grid
     public LibrarySurface()
     {
         Visibility = Visibility.Collapsed;
-        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 13, 25, 41));
+        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 24, 31));
         Children.Add(Body);
         var navigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 18 };
         navigation.Children.Add(BackButton);
@@ -110,7 +110,7 @@ internal sealed class LibrarySurface : Grid
     public new void Loading()
     {
         heading.Text = "Library";
-        status.Text = "Checking your staging account…";
+        status.Text = NativeDeployment.Current.IsStable ? "Checking your SysOne account…" : "Checking your staging account…";
         ClearRows();
         queueButtons.Clear();
         profileChoices.Clear();

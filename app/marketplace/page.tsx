@@ -1,2 +1,2 @@
-import { redirect } from "next/navigation";
-export default function Page(){redirect("/project-one/platform/?view=store");}
+import PlatformHome from "@/components/PlatformHome";
+export default function Page(){return <PlatformHome catalogOnly/>;}

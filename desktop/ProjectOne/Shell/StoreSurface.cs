@@ -19,7 +19,7 @@ internal sealed class StoreSurface : Grid
         MinWidth = 132 };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.8 };
     private string catalogState = "";
-    public Grid Body { get; } = new() { Padding = new Thickness(32, 20, 32, 20), RowSpacing = 14 };
+    public Grid Body { get; } = new() { Padding = new Thickness(24, 20, 24, 20), RowSpacing = 14 };
     public Button BackButton { get; } = new() { Content = "← Back" };
     public ListView Products { get; } = new() { SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true,
         VerticalAlignment = VerticalAlignment.Stretch };
@@ -28,7 +28,7 @@ internal sealed class StoreSurface : Grid
     public StoreSurface()
     {
         Visibility = Visibility.Collapsed;
-        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 13, 25, 41));
+        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 24, 31));
         Children.Add(Body);
         var navigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         navigation.Children.Add(BackButton);

@@ -1,2 +1,2 @@
-import { redirect } from "next/navigation";
-export default function HomePage(){redirect("/project-one/platform/");}
+import PlatformHome from "@/components/PlatformHome";
+export default function HomePage(){return <PlatformHome/>;}
