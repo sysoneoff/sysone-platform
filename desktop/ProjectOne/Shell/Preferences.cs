@@ -16,7 +16,7 @@ internal sealed record Preferences(MotionMode Motion = MotionMode.Balanced, bool
     int RetainedChunkCacheMiB = 0,
     System.Collections.Generic.Dictionary<string, SpaceLayout>? HomeSpaces = null,
     bool HideHomeWallpaper = false, bool CompactHomeTiles = false, bool LargeHomeText = false,
-    bool DisableBackspaceNavigation = false)
+    bool DisableBackspaceNavigation = false, bool DockGuideSeen = false)
 {
     public string ProfileFor(string accountId, string productId) =>
         ProductProfiles != null && ProductProfiles.TryGetValue(accountId + "/" + productId, out var value) &&

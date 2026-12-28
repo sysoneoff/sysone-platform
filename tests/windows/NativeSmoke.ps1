@@ -42,6 +42,13 @@ function Wait-SysOneControl {
 }
 function Invoke-SysOneButton {
     param([string]$Name)
+    $dockNames = @('Browse Store','Your Library','Home','Profile','Settings','Help and support','Refresh','Power','Downloads','Gallery','Achievements','Switcher','Toggle fullscreen','Commands','Control Center')
+    if ($Name -in $dockNames) {
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
+        $dockCondition = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,'Show workspace navigation')
+        $toggle = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$dockCondition)
+        if ($null -ne $toggle) { $toggle.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+    }
     $button = Wait-SysOneControl $Name
     $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
@@ -183,9 +190,13 @@ try {
     [void](Wait-SysOneControl 'Home carousel' 40)
     Assert-SysOneControlGone 'Skip intro'
     Assert-SysOneControlGone 'Smart Hub'
-    # Production workspace: persistent navigation and synchronized overview search.
-    [void](Wait-SysOneControl 'Browse Store')
-    [void](Wait-SysOneControl 'Your Library')
+    # Workspace dock is explicitly accessible without hover.
+    Start-Sleep -Milliseconds 1000
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
+    $guestCondition = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,'Continue as guest')
+    $guest = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$guestCondition)
+    if ($null -ne $guest) { $guest.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+    [void](Wait-SysOneControl 'Show workspace navigation')
     $workspaceSearch = Wait-SysOneControl 'Search workspace products'
     $workspaceValue = $workspaceSearch.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
     $workspaceValue.SetValue('workspace-smoke')
@@ -239,7 +250,7 @@ try {
     Send-SysOneKey '{ESC}'
     [void](Wait-SysOneControl 'Library')
     [void](Wait-SysOneControl 'Refresh')
-    [void](Wait-SysOneControl 'Profile')
+    [void](Wait-SysOneControl 'Show workspace navigation')
     [void](Wait-SysOneControl 'Control Center')
     Invoke-SysOneButton 'Downloads'
     [void](Wait-SysOneControl 'Download jobs')
@@ -348,7 +359,7 @@ try {
     if ($toggle.Current.ToggleState -eq $before) { throw 'Native settings were not saved and reopened' }
     Invoke-SysOneButton 'Settings Back'
     Start-Sleep -Milliseconds 450
-    [void](Wait-SysOneControl 'Settings')
+    [void](Wait-SysOneControl 'Show workspace navigation')
     if ($StressCycles -gt 0) {
         Wait-SysOneControlGone 'Settings Back'
         Invoke-SysOneNavigationStress

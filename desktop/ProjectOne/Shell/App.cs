@@ -136,6 +136,13 @@ internal sealed class Home
     private readonly List<TextBlock> sidebarSectionTitles = new();
     private readonly List<Button> sidebarButtons = new();
     private ColumnDefinition? sidebarColumn;
+    private Button? dockToggle;
+    private bool dockOpen;
+    private Border? entryPanel;
+    private bool entryChecked;
+    private readonly AuraMark startupMark = new(290);
+    private readonly WallpaperSurface routeWallpaper = new();
+    private readonly AuraMark routeMark = new(420);
     private TextBlock? brandWordmark;
     private readonly List<TextBlock> sidebarLabels = new();
     private readonly CancellationTokenSource lifetime = new();
@@ -209,6 +216,7 @@ internal sealed class Home
         {
             if (lifetime.IsCancellationRequested) return;
             bootDuration = Stopwatch.GetElapsedTime(shellStarted);
+            startupMark.Stop();
             sound.StartMusic();
             RefreshTaskCapsule();
         };
@@ -384,9 +392,15 @@ internal sealed class Home
             Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 13, 21, 40)) };
         detailPage = page;
         // Route surfaces share a persistent desktop navigation column.
-        sidebarColumn = new ColumnDefinition { Width = new GridLength(196) };
+        sidebarColumn = new ColumnDefinition { Width = new GridLength(36) };
         View.ColumnDefinitions.Add(sidebarColumn);
         View.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumnSpan(routeWallpaper, 2);
+        Grid.SetColumnSpan(routeMark, 2);
+        routeMark.HorizontalAlignment = HorizontalAlignment.Right;
+        routeMark.Margin = new Thickness(0, 0, 48, 0);
+        View.Children.Add(routeMark);
+        View.Children.Add(routeWallpaper);
         home.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) =>
         {
             RefreshTaskCapsule();
@@ -1717,6 +1731,7 @@ internal sealed class Home
                 (preferences.DisableBackspaceNavigation ||
                  FocusManager.GetFocusedElement(View.XamlRoot) is TextBox or PasswordBox or RichEditBox)) return;
             if (e.Handled || !boot.IsFinished || !shellForeground) return;
+            if (dockOpen && e.Key == Windows.System.VirtualKey.Escape) { ShowDock(false); dockToggle?.Focus(FocusState.Keyboard); e.Handled = true; return; }
             if (e.Key == Windows.System.VirtualKey.GamepadMenu &&
                 home.Visibility == Visibility.Visible && !libraryOpen && !spacesOpen && !commandOpen &&
                 !transition.IsRunning && !HasRunningProduct)
@@ -1972,7 +1987,26 @@ internal sealed class Home
         sidebarSurface = new Border { Padding = new Thickness(10), Child = new ScrollViewer { Content = sidebar,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } };
         // Insert before full-window overlays; the persistent column sits underneath the control overlay.
-        View.Children.Insert(0, sidebarSurface);
+        sidebarSurface.Width = 196;
+        sidebarSurface.HorizontalAlignment = HorizontalAlignment.Left;
+        sidebarSurface.Visibility = Visibility.Collapsed;
+        Grid.SetColumnSpan(sidebarSurface, 2);
+        View.Children.Insert(View.Children.IndexOf(controlOverlay), sidebarSurface);
+        dockToggle = new Button { Content = "☰", Width = 34, Height = 42, Padding = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(dockToggle, "Show workspace navigation");
+        ToolTipService.SetToolTip(dockToggle, "Workspace navigation · Alt+D");
+        View.Children.Insert(View.Children.IndexOf(sidebarSurface), dockToggle);
+        dockToggle.PointerEntered += (_, e) => { if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse) ShowDock(true); };
+        dockToggle.Click += (_, _) => { ShowDock(!dockOpen); if (dockOpen) goHome.Focus(FocusState.Programmatic); };
+        sidebarSurface.PointerExited += (_, e) => { if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse)
+            { var point = e.GetCurrentPoint(sidebarSurface).Position;
+              if (point.X < 0 || point.Y < 0 || point.X >= sidebarSurface.ActualWidth || point.Y >= sidebarSurface.ActualHeight) ShowDock(false); } };
+        var dockShortcut = new KeyboardAccelerator { Key = Windows.System.VirtualKey.D, Modifiers = Windows.System.VirtualKeyModifiers.Menu };
+        dockShortcut.Invoked += (_, e) => { ShowDock(!dockOpen); if (dockOpen) goHome.Focus(FocusState.Keyboard); else dockToggle.Focus(FocusState.Keyboard); e.Handled = true; };
+        View.KeyboardAccelerators.Add(dockShortcut);
+        foreach (var b in sidebarButtons) b.Click += (_, _) => ShowDock(false);
+
         // Use a quiet accent marker for the visible route. Keep Windows' own focus visual.
         void UpdateRouteSelection()
         {
@@ -1995,8 +2029,18 @@ internal sealed class Home
             }
         }
         foreach (var surface in new FrameworkElement[] { home, storeSurface, settingsSurface, librarySurface, page, helpSurface })
-            surface.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => UpdateRouteSelection());
-        updateRouteSelection = UpdateRouteSelection;
+            surface.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => updateRouteSelection?.Invoke());
+        updateRouteSelection = () =>
+        {
+            UpdateRouteSelection();
+
+            var routeProduct = page.Visibility == Visibility.Visible ? action.Tag as Product :
+                home.Visibility == Visibility.Visible ? (products.SelectedItem as HomeRailTile)?.Product : null;
+            routeWallpaper.Show(HomeArtwork(routeProduct));
+            routeMark.Visibility = HomeArtwork(routeProduct) == null && !preferences.HideHomeWallpaper &&
+                !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast ? Visibility.Visible : Visibility.Collapsed;
+            routeMark.SetMotion(routeMark.Visibility == Visibility.Visible && shellForeground && (transition.Effective(preferences.Motion) is MotionMode.Balanced or MotionMode.Max));
+        };
         UpdateRouteSelection();
         status.HorizontalAlignment = HorizontalAlignment.Left;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(status,
@@ -2170,6 +2214,7 @@ internal sealed class Home
                 details.Text = "";
                 productDetails.Visibility = Visibility.Collapsed;
                 wallpaper.Show(null);
+                updateRouteSelection?.Invoke();
                 wallpaperShade.Visibility = Visibility.Collapsed;
                 ApplyHeroMark(null);
                 return;
@@ -2182,7 +2227,8 @@ internal sealed class Home
             ApplyHeroMark(product);
             heroKicker.Text = product == null ? "SYSONE AURA / WORKSPACE" : "SYSONE AURA / " + (product.Kind == "GAME" ? "GAME" : "APP");
             heroHeading.Text = current.Title;
-            details.Text = current.Description;
+            details.Text = current.Product is { } selected ? selected.Compatibility + " · " + selected.Access : current.Description;
+            updateRouteSelection?.Invoke();
             if (product != null)
             {
                 var next = product.Kind == "SOFTWARE" ? 1 : 0;
@@ -2209,8 +2255,75 @@ internal sealed class Home
 
         };
         reload.Click += (_, _) => Refresh();
+        // Real local loading only; no timer, forced intro, credential placeholder or startup sound.
+        var initialLoading = new Grid { Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 7, 13, 27)) };
+        Grid.SetColumnSpan(initialLoading, 2);
+        var loadingBody = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Spacing = 12 };
+        loadingBody.Children.Add(startupMark);
+        loadingBody.Children.Add(new ProgressRing { IsActive = true, Width = 28, Height = 28 });
+        loadingBody.Children.Add(new TextBlock { Text = "Loading SysOne", HorizontalAlignment = HorizontalAlignment.Center });
+        initialLoading.Children.Add(loadingBody);
+        View.Children.Add(initialLoading);
+        boot.Completed += () => { View.Children.Remove(initialLoading); transition.Reveal(home, preferences.Motion); _ = ShowAccountEntry(); };
+        async Task ShowAccountEntry()
+        {
+            if (entryChecked || lifetime.IsCancellationRequested) return;
+            entryChecked = true;
+            Identity identity;
+            try { identity = await account.Me(lifetime.Token); }
+            catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException) { return; }
+            if (lifetime.IsCancellationRequested) return;
+            if (identity.Profile != null) { SetSpacesIdentity(identity.Profile.Id); await OfferDockGuide(); return; }
+            if (!identity.Mail && !identity.Password && (identity.Oauth?.Length ?? 0) == 0) return;
+            var entry = new StackPanel { Spacing = 10 };
+            entry.Children.Add(new AuraMark(228));
+            entry.Children.Add(new TextBlock { Text = "Your SysOne account", FontSize = 24, TextWrapping = TextWrapping.Wrap });
+            entry.Children.Add(new TextBlock { Text = "Sign in or create an account using the available verification methods.", TextWrapping = TextWrapping.Wrap });
+            var sign = new Button { Content = "Sign in / Register", HorizontalAlignment = HorizontalAlignment.Stretch };
+            var browse = new Button { Content = "Continue as guest", HorizontalAlignment = HorizontalAlignment.Stretch };
+            entry.Children.Add(sign); entry.Children.Add(browse);
+            entryPanel = new Border { Child = entry, Background = new SolidColorBrush(Windows.UI.Color.FromArgb(245, 17, 20, 29)),
+                Padding = new Thickness(24), CornerRadius = new CornerRadius(18), MaxWidth = 420,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumnSpan(entryPanel, 2); View.Children.Add(entryPanel);
+            transition.GlassRise(entryPanel, preferences.Motion);
+            sign.Click += async (_, _) =>
+            {
+                sign.IsEnabled = false;
+                try {
+                    if (await panel.AuthenticateAsync(identity))
+                    { var confirmed = await account.Me(lifetime.Token); if (confirmed.Profile != null) { SetSpacesIdentity(confirmed.Profile.Id); CloseEntry(); await OfferDockGuide(); } }
+                }
+                catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException)
+                { if (!lifetime.IsCancellationRequested) status.Text = "Sign in failed. Please retry or continue as guest."; }
+                finally { sign.IsEnabled = true; }
+            };
+            browse.Click += (_, _) => CloseEntry();
+            void CloseEntry() { if (entryPanel != null) View.Children.Remove(entryPanel); entryPanel = null; transition.Reveal(home, preferences.Motion); products.Focus(FocusState.Programmatic); }
+        }
+        async Task OfferDockGuide()
+        {
+            if (preferences.DockGuideSeen || lifetime.IsCancellationRequested) return;
+            var guide = new ContentDialog { XamlRoot = View.XamlRoot, Title = "Find your workspace",
+                Content = new TextBlock { Text = "Move your mouse to the left edge or tap ☰. Press Alt+D to open navigation with the keyboard. Escape closes it.", TextWrapping = TextWrapping.Wrap },
+                PrimaryButtonText = "Got it", CloseButtonText = "Skip" };
+            await guide.ShowAsync();
+            await preferencesWrite.WaitAsync(lifetime.Token);
+            try { var next = preferences with { DockGuideSeen = true }; await next.SaveAsync(lifetime.Token); preferences = next; }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or OperationCanceledException) { }
+            finally { preferencesWrite.Release(); }
+        }
         ShowSection();
         UpdateMaterials();
+    }
+
+    private void ShowDock(bool open)
+    {
+        if (sidebarSurface == null || dockToggle == null || dockOpen == open) return;
+        dockOpen = open;
+        sidebarSurface.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        dockToggle.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        if (open) transition.GlassRise(sidebarSurface, preferences.Motion);
     }
 
     private void CenterSelection(bool animate = false)
@@ -2344,7 +2457,7 @@ internal sealed class Home
         // Keep catalog rows in the available workspace rather than sizing a carousel.
         if (View.ActualWidth <= 0 || sidebarColumn == null) return;
         var compact = View.ActualWidth < 840;
-        sidebarColumn.Width = new GridLength(compact ? 72 : 196);
+        sidebarColumn.Width = new GridLength(36); // fixed route viewport at every navigation
         foreach (var label in sidebarLabels) label.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         if (brandWordmark != null) brandWordmark.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         foreach (var group in sidebarSectionTitles) group.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
@@ -2353,7 +2466,7 @@ internal sealed class Home
             button.Padding = compact ? new Thickness(6) : new Thickness(10, 6, 10, 6);
             button.HorizontalContentAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         }
-        if (sidebarSurface != null) sidebarSurface.Padding = compact ? new Thickness(5) : new Thickness(10);
+        if (sidebarSurface != null) { sidebarSurface.Width = compact ? 72 : 196; sidebarSurface.Padding = compact ? new Thickness(5) : new Thickness(10); }
         if (overviewHeading != null) overviewHeading.FontSize = compact ? 20 : 27;
         if (artworkColumn != null) artworkColumn.Width = compact ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
         wallpaper.Show(HomeArtwork((products.SelectedItem as HomeRailTile)?.Product));
@@ -2367,9 +2480,9 @@ internal sealed class Home
         var next = preferences.CompactHomeTiles || View.ActualHeight < 650 ? 52.0 : 64.0;
         heroHeading.FontSize = (compact ? 23 : View.ActualHeight >= 760 ? 44 : 31) + (preferences.LargeHomeText ? 3 : 0);
         details.FontSize = preferences.LargeHomeText ? 16 : 13;
-        details.MaxLines = View.ActualHeight < 580 ? 2 : 3;
+        details.MaxLines = 2;
         if (featureSurface != null) featureSurface.Visibility = View.ActualHeight < 500 ? Visibility.Collapsed : Visibility.Visible;
-        if (quickActions != null) quickActions.Visibility = View.ActualHeight < 640 || View.ActualWidth < 630 ? Visibility.Collapsed : Visibility.Visible;
+        if (quickActions != null) quickActions.Visibility = Visibility.Collapsed;
         ApplyHeroMark((products.SelectedItem as HomeRailTile)?.Product);
         if (next != railTileSize) { railTileSize = next; ShowSection(); }
         else SizeRail();
@@ -2389,7 +2502,7 @@ internal sealed class Home
 
     private string? HomeArtwork(Product? product) =>
         preferences.HideHomeWallpaper || View.ActualWidth is > 0 and < 840 || new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast
-            ? null : product?.WallpaperUrl;
+            ? null : product?.WallpaperUrl ?? product?.CoverUrl;
 
     private void UpdateMaterials()
     {
@@ -2401,7 +2514,9 @@ internal sealed class Home
             : Windows.UI.Color.FromArgb(255, 7, 13, 27);
         var surface = highContrast ? background : Windows.UI.Color.FromArgb(255, 17, 20, 29);
         View.Background = new SolidColorBrush(background);
-        home.Background = new SolidColorBrush(background);
+        home.Background = new SolidColorBrush(highContrast ? background : Windows.UI.Color.FromArgb(18, 7, 13, 27));
+        routeWallpaper.SetMotion(highContrast ? MotionMode.Off : transition.Effective(preferences.Motion));
+        routeWallpaper.Visibility = highContrast || preferences.HideHomeWallpaper ? Visibility.Collapsed : Visibility.Visible;
         wallpaper.SetMotion(highContrast ? MotionMode.Off : transition.Effective(preferences.Motion));
         wallpaper.Visibility = wallpaperShade.Visibility = highContrast || preferences.HideHomeWallpaper
             ? Visibility.Collapsed : Visibility.Visible;
@@ -2453,20 +2568,22 @@ internal sealed class Home
             aura.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(255, 10, 16, 32), Offset = 0 });
             aura.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(255, 18, 29, 58), Offset = .58 });
             aura.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(255, 30, 24, 63), Offset = 1 });
-            home.Background = aura;
-            if (featureSurface != null) featureSurface.Background = aura;
+            home.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(18, 7, 13, 27));
+            if (featureSurface != null) featureSurface.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(135, 12, 18, 36));
             productDetails.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 157, 213, 255));
             productDetails.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 7, 13, 27));
         }
         else { productDetails.ClearValue(Control.BackgroundProperty); productDetails.ClearValue(Control.ForegroundProperty); }
-        storeSurface.Background = new SolidColorBrush(surface);
-        settingsSurface.Background = new SolidColorBrush(surface);
-        librarySurface.Background = new SolidColorBrush(surface);
-        if (detailPage != null) detailPage.Background = new SolidColorBrush(surface);
+        var routeTint = highContrast ? surface : Windows.UI.Color.FromArgb(205, 17, 20, 29);
+        storeSurface.Background = new SolidColorBrush(routeTint);
+        settingsSurface.Background = new SolidColorBrush(routeTint);
+        librarySurface.Background = new SolidColorBrush(routeTint);
+        if (detailPage != null) detailPage.Background = new SolidColorBrush(routeTint);
+        routeMark.SetMotion(glow && !preferences.HideHomeWallpaper && routeMark.Visibility == Visibility.Visible);
         var tint = Windows.UI.Color.FromArgb(255, 28, 34, 43);
         headerSurface.Background = null;
         updateRouteSelection?.Invoke();
-        helpSurface.Background = new SolidColorBrush(surface);
+        helpSurface.Background = new SolidColorBrush(routeTint);
         if (controlPanel != null)
             controlPanel.Background = highContrast ? new SolidColorBrush(background)
                 : transition.Effective(preferences.Motion) == MotionMode.Max
@@ -2548,6 +2665,9 @@ internal sealed class Home
         clockTimer.Stop();
         boot.Stop();
         wallpaper.Close();
+        routeWallpaper.Close();
+        routeMark.Stop();
+        startupMark.Stop();
         auraMark.Stop();
         heroMark.Stop();
         transition.Dispose();
@@ -2672,6 +2792,7 @@ internal sealed class Home
             clockTimer.Stop();
             auraMark.SetMotion(false);
             heroMark.SetMotion(false);
+            routeMark.SetMotion(false);
             if (transition.IsRunning) transition.Finish();
         }
     }
