@@ -24,7 +24,11 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Validate native entry and brand assertions
         shell: pwsh
-        run: node --test tests/platform/native-aura-entry.test.mjs
+        run: |
+          node --test tests/platform/native-aura-entry.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Native source assertions failed' }
+          dotnet run --project tests/runtime/PackageTests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Native runtime fixtures failed' }
       - name: Compile in-place WinUI catalog for staging
         shell: pwsh
         run: |

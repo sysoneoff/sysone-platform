@@ -114,17 +114,17 @@ internal static class CatalogFixture
             SpaceLayout.Valid(layout with { Spaces = new[] { new HomeSpace("All", "all", new[] { "g", "g" }) } }))
             throw new Exception("Space validation failed");
         var work = HomeRailTile.Build(items, "", 176, layout.Spaces.Single(s => s.Name == "Work"));
-        if (work.Length != 5 || work[4].Product?.ProductId != "s")
+        if (work.Length != 4 || work[3].Product?.ProductId != "s")
             throw new Exception("Work space did not filter published apps");
         var pinned = HomeRailTile.Build(items, "", 176, new HomeSpace("Custom", "pins", new[] { "u", "missing", "g" }));
-        if (pinned.Length != 6 || pinned[4].Product?.ProductId != "u" || pinned[5].Product?.ProductId != "g")
+        if (pinned.Length != 5 || pinned[3].Product?.ProductId != "u" || pinned[4].Product?.ProductId != "g")
             throw new Exception("Pinned order or unavailable product filtering failed");
         var rail = HomeRailTile.Build(items, "");
-        if (rail.Length != items.Length + 4 || rail[0].Key != "system:store" ||
+        if (rail.Length != items.Length + 3 || rail[0].Key != "system:store" ||
             rail[1].Key != "system:help" || rail[2].Key != "system:library" ||
-            rail[3].Key != "system:hub" || rail.Take(4).Any(t => t.Product != null) ||
-            HomeRailTile.Build(items, "App").Length != 5 ||
-            HomeRailTile.Build(Array.Empty<Product>(), "missing").Length != 4 ||
+            rail.Any(t => t.Key == "system:hub") || rail.Take(3).Any(t => t.Product != null) ||
+            HomeRailTile.Build(items, "App").Length != 4 ||
+            HomeRailTile.Build(Array.Empty<Product>(), "missing").Length != 3 ||
             HomeRailTile.Build(items, "", 120)[0].Size != 120)
             throw new Exception("Unified Home rail contract failed");
         var gallery = Directory.CreateTempSubdirectory("sysone-gallery-");
