@@ -235,8 +235,11 @@ try {
     Invoke-SysOneButton 'Close switcher'
     Start-Sleep -Milliseconds 450
     Assert-SysOneControlGone 'Close switcher'
-    Invoke-SysOneButton 'Control Center'
+    Send-SysOneKey '{F8}'
     [void](Wait-SysOneControl 'Current session')
+    Assert-SysOneControlGone 'Display & motion'
+    Invoke-SysOneButton 'Quick settings'
+    [void](Wait-SysOneControl 'Display & motion')
     [void](Wait-SysOneControl 'Download queue')
     [void](Wait-SysOneControl 'Sound preferences')
     [void](Wait-SysOneControl 'Catalog state')
@@ -247,7 +250,8 @@ try {
     $value.SetValue('catalog-smoke')
     if ($value.Current.Value -cne 'catalog-smoke') { throw 'Search value was not retained' }
     $value.SetValue('')
-    Send-SysOneKey '{ESC}'
+    Send-SysOneKey '{F8}'
+    Wait-SysOneControlGone 'Quick settings'
     Invoke-SysOneButton 'Show workspace navigation'
     [void](Wait-SysOneControl 'Your Library')
     [void](Wait-SysOneControl 'Refresh')
