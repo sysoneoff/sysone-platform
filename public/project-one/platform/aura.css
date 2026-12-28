@@ -96,3 +96,7 @@ body:not(.contrast) .signalFacts article button{background:#ffffff0d;border-colo
 body:not(.contrast)[data-aura-wallpaper=true] .homeEditorial .homeFeature{background:linear-gradient(100deg,#11141dec,#171d2bb3 52%,#171d2b30);border-color:#ffffff24}
 @media(forced-colors:none){body:not(.contrast) #navigation button[aria-current=page]{box-shadow:0 4px 14px #0004!important}}
 
+
+/* Small screens keep a legible foreground without costly backdrop blur. */
+@media(max-width:850px){body:not(.contrast)[data-aura-wallpaper=true] #page .homeEditorial .tile.systemTile{backdrop-filter:none}}
+body[data-quality=eco] .auraWallGem{filter:none}
