@@ -1,4 +1,4 @@
-/* Only immutable shell resources enter this cache. Account, payment, product and Studio API requests always reach their service. */
+/* HALO shell generation 2: verified cache install remains atomic. Account and payment API calls stay network-only. */
 importScripts('./shell-hashes.js');
 const cacheName = 'sysone-shell-' + self.SHELL_VERSION;
 const allowed = new Map(

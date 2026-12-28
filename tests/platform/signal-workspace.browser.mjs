@@ -33,6 +33,9 @@ try{
    console.log('PASS',width,height,label);
   };
   await check('home');
+  const cardRects=await page.locator('.tile').evaluateAll(nodes=>nodes.map(n=>({rect:n.getBoundingClientRect().toJSON(),opacity:Number(getComputedStyle(n).opacity)})));
+  assert.ok(cardRects.length>=3,'system cards rendered');
+  for(const c of cardRects)assert.ok(c.rect.width>20&&c.rect.height>20&&c.rect.top<height&&c.rect.bottom>0&&c.opacity>0,'card has visible geometry');
   assert.equal(await page.locator('.auraGreeting,.auraTileIndex,.homeSpaces').count(),0,'home has no greeting, card numbers or spaces selector');
   if(process.env.SIGNAL_SCREENSHOTS)await page.screenshot({path:process.env.SIGNAL_SCREENSHOTS+'/workspace-'+width+'.png'});
   for(const route of ['store','library','settings','support','home']){
@@ -91,4 +94,19 @@ try{
   assert.deepEqual(errors,[],'uncaught browser errors');
   await page.close();
  }
+
+ // Do not let animation hide cards while a slow GPU is compositing the entrance.
+ const liveMotion=await browser.newPage({viewport:{width:1366,height:768},reducedMotion:'no-preference',serviceWorkers:'block'});
+ await liveMotion.goto(server.url+'/project-one/platform/index.html?view=home');
+ await liveMotion.locator('#boot').waitFor({state:'hidden'});
+ if(await liveMotion.getByRole('button',{name:'Mehmon sifatida davom etish'}).isVisible())await liveMotion.getByRole('button',{name:'Mehmon sifatida davom etish'}).click();
+ await liveMotion.locator('.tile.active').waitFor({state:'visible'});
+ const animationFrames=await liveMotion.evaluate(async()=>{
+  const snapshots=[];
+  for(let i=0;i<12;i++){await new Promise(requestAnimationFrame);snapshots.push([...document.querySelectorAll('.tile')].map(n=>({opacity:Number(getComputedStyle(n).opacity),width:n.getBoundingClientRect().width,height:n.getBoundingClientRect().height})));}
+  return snapshots;
+ });
+ assert.ok(animationFrames.every(f=>f.length>=3&&f.every(x=>x.opacity>0&&x.width>20&&x.height>20)),'all cards remain painted in entrance frames');
+ console.log('PASS full-motion 1366x768 cards never hidden');
+ await liveMotion.close();
 }finally{await browser?.close();await server.close();await rm(dir,{recursive:true,force:true});}

@@ -1036,7 +1036,7 @@ if (!desktopLocal() && 'serviceWorker' in navigator) {
       if(r.scope===location.origin+'/' && worker && new URL(worker.scriptURL).pathname==='/sw.js')await r.unregister();
     }
     if('caches' in window)for(const name of await caches.keys())if(name.startsWith('sysone-public-'))await caches.delete(name);
-  })().catch(()=>{}).finally(()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));};
+  })().catch(()=>{}).finally(async()=>{try{const registration=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});if(navigator.onLine)await registration.update();}catch{}});};
   const idle=()=>{if('requestIdleCallback' in window)window.requestIdleCallback(prepareCache,{timeout:5000});else setTimeout(prepareCache,1500);};
   if(document.readyState==='complete')idle();else window.addEventListener('load',idle,{once:true});
 }

@@ -415,3 +415,9 @@ body[data-quality=eco]:not(.contrast) #navigation::before{backdrop-filter:none!i
  .auraWallpaper .auraWallGem img,.auraWallpaper .auraWallGem:after{animation:none!important}
  body:not(.contrast) #commandDock .dockItemLabel{transition:none}
 }
+
+/* Keep actionable cards visible throughout entrance and slow-GPU compositing. */
+@keyframes auraCardEnter{from{translate:0 8px}to{translate:0 0}}
+body:not(.contrast):not(.reduced):not([data-quality=eco]) #page .homeEditorial .tile{animation-name:auraCardEnter;opacity:1}
+body:not(.contrast) #page .homeEditorial .railViewport{min-width:0;flex-shrink:0}
+@media(prefers-reduced-motion:reduce){body:not(.contrast) #page .homeEditorial .tile{animation:none!important}}
