@@ -1,4 +1,4 @@
-/* HALO shell generation 2: verified cache install remains atomic. Account and payment API calls stay network-only. */
+/* FRAMELESS shell generation 3: verified cache install remains atomic. Account and payment API calls stay network-only. */
 importScripts('./shell-hashes.js');
 const cacheName = 'sysone-shell-' + self.SHELL_VERSION;
 const allowed = new Map(

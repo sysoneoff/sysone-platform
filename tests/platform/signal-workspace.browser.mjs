@@ -24,6 +24,9 @@ try{
   const geometry=()=>page.evaluate(()=>{const header=document.querySelector('.workspace>header'),p=document.querySelector('#page');return [header.getBoundingClientRect().height,p.getBoundingClientRect().x,p.getBoundingClientRect().width]});
   const stable=await geometry(),edge=page.locator('#auraDockEdge');
   assert.equal(await page.locator('#navigation').evaluate(n=>n.inert),true,'closed navigation is not focusable');
+  assert.equal(await edge.evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)','edge has no fill');
+  assert.equal(await edge.evaluate(n=>getComputedStyle(n).borderLeftWidth),'0px','edge has no border');
+  assert.equal(await edge.locator('.auraEdgeGlyph').evaluate(n=>getComputedStyle(n).visibility),'visible');
   const check=async(label)=>{
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,label+' page overflow '+width);
    assert.equal(await edge.getAttribute('aria-expanded'),'false',label+' dock closed');
@@ -39,15 +42,16 @@ try{
   assert.equal(await page.locator('.auraGreeting,.auraTileIndex,.homeSpaces').count(),0,'home has no greeting, card numbers or spaces selector');
   if(process.env.SIGNAL_SCREENSHOTS)await page.screenshot({path:process.env.SIGNAL_SCREENSHOTS+'/workspace-'+width+'.png'});
   for(const route of ['store','library','settings','support','home']){
-   await edge.click();
+   await edge.click({position:{x:24,y:35}});
    await page.waitForFunction(()=>document.body.dataset.auraDockOpen==='true');
    assert.equal(await page.locator('#navigation').evaluate(n=>n.inert),false,'open navigation is keyboard accessible');
+   assert.equal(await edge.locator('.auraEdgeGlyph').evaluate(n=>getComputedStyle(n).visibility),'hidden','open navigation hides cue');
    await page.locator('[data-route-key="'+route+'"]').click();
    await page.waitForFunction(r=>document.body.dataset.auraRoute===r,route);
    await page.waitForFunction(()=>!document.querySelector('.routePending:not([hidden])'));
    await check(route);
   }
-  await edge.click();await page.keyboard.press('Escape');assert.equal(await edge.getAttribute('aria-expanded'),'false');
+  await edge.click({position:{x:24,y:35}});await page.keyboard.press('Escape');assert.equal(await edge.getAttribute('aria-expanded'),'false');
   // Exercise the actual signed-in first-run path; guest-only tests missed the overlay.
   await page.goto(server.url+'/project-one/platform/index.html?view=signin');
   await page.locator('#boot').waitFor({state:'hidden'});
@@ -68,7 +72,7 @@ try{
   for(const [x,y,r,b] of bounds.children)assert.ok(x>=bounds.box[0]&&y>=bounds.box[1]&&r<=bounds.box[2]+1&&b<=bounds.box[3]+1,'all tip copy contained');
   await tip.getByRole('button',{name:'Tushundim'}).click();
   assert.equal(await tip.count(),0);
-  await edge.click();await page.waitForFunction(()=>document.body.dataset.auraDockOpen==='true');
+  await edge.click({position:{x:24,y:35}});await page.waitForFunction(()=>document.body.dataset.auraDockOpen==='true');
   const navLayout=await page.locator('#navigation').evaluate(n=>({height:n.getBoundingClientRect().height,box:getComputedStyle(n).backgroundColor,blur:getComputedStyle(n,'::before').backdropFilter,labels:[...n.querySelectorAll('.auraNavLabel')].map(x=>({width:x.clientWidth,scroll:x.scrollWidth,left:x.getBoundingClientRect().left}))}));
   console.log('HALO dock geometry',width,height,JSON.stringify(navLayout));
   assert.ok(navLayout.height>=height-2,'dock full height');
@@ -79,6 +83,8 @@ try{
   await page.keyboard.press('F8');
   await page.locator('#commandDock[open]').waitFor();
   assert.ok((await page.locator('#commandDock').evaluate(n=>getComputedStyle(n,'::backdrop').backdropFilter)).includes('blur('),'control center backdrop blur');
+  const frame=await page.locator('#commandDock').evaluate(n=>{const s=getComputedStyle(n);return {fill:s.backgroundColor,image:s.backgroundImage,border:s.borderTopWidth,shadow:s.boxShadow};});
+  assert.deepEqual(frame,{fill:'rgba(0, 0, 0, 0)',image:'none',border:'0px',shadow:'none'},'no command center outer card');
   const audio=page.locator('#commandDock').getByRole('button',{name:'Ovoz',exact:true});
   await audio.hover();
   await page.locator('#dockPanel').getByLabel('Ovoz balandligi').waitFor();
@@ -101,6 +107,7 @@ try{
  await liveMotion.locator('#boot').waitFor({state:'hidden'});
  if(await liveMotion.getByRole('button',{name:'Mehmon sifatida davom etish'}).isVisible())await liveMotion.getByRole('button',{name:'Mehmon sifatida davom etish'}).click();
  await liveMotion.locator('.tile.active').waitFor({state:'visible'});
+ assert.equal(await liveMotion.locator('.auraEdgeGlyph').evaluate(n=>getComputedStyle(n).animationName),'auraEdgeInvite','closed cue animates with full motion');
  const animationFrames=await liveMotion.evaluate(async()=>{
   const snapshots=[];
   for(let i=0;i<12;i++){await new Promise(requestAnimationFrame);snapshots.push([...document.querySelectorAll('.tile')].map(n=>({opacity:Number(getComputedStyle(n).opacity),width:n.getBoundingClientRect().width,height:n.getBoundingClientRect().height})));}

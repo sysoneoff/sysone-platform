@@ -777,7 +777,8 @@ function setAuraDock(open){
   const active=Boolean(open)&&document.body.dataset.workspaceEntry!=='true';
   document.body.dataset.auraDockOpen=String(active);
   auraEdge.setAttribute('aria-expanded',String(active));
-  auraEdge.setAttribute('aria-label',active?'Navigatsiyani yopish':'Navigatsiyani ochish');
+  auraEdge.setAttribute('aria-label',active?'Navigatsiya ochiq':'Navigatsiyani ochish');
+  auraEdge.tabIndex=active?-1:0;
   // Keep keyboard navigation reachable via the explicit edge button.
   if(!active&&auraNav.contains(document.activeElement)&&!auraEdge.hidden)auraEdge.focus({preventScroll:true});
   auraNav.inert=!active&&!document.body.classList.contains('contrast');
@@ -795,9 +796,9 @@ function maybeAuraTip(){
   const tip=el('div',{id:'auraDockTip',role:'note',class:'auraDockTip',ariaLabel:'Navigatsiya bo‘yicha yo‘riqnoma'},el('strong',{},'Navigatsiya chap tomonda'),el('p',{},'Sichqonchani chap chetga olib boring yoki navigatsiya tugmasini bosing. Klaviaturada Tab orqali ham ochish mumkin.'),btn('Tushundim',()=>{try{localStorage.setItem(k,'1');}catch{}tip.remove();auraEdge.focus();}));
   document.body.append(tip);
 }
-auraEdge.addEventListener('pointerenter',()=>{if(!auraDockSuppressed&&matchMedia('(hover:hover) and (pointer:fine)').matches)setAuraDock(true);});
+// The extreme left edge opens on hover; the wider cue stays tappable for mouse and touch.
 auraEdge.addEventListener('pointerleave',()=>{auraDockSuppressed=false;});
-auraEdge.addEventListener('click',()=>{auraDockPinned=!auraDockPinned;setAuraDock(auraDockPinned);if(auraDockPinned)auraNav.querySelector('[aria-current=page],button')?.focus({preventScroll:true});});
+auraEdge.addEventListener('click',()=>{auraDockPinned=true;setAuraDock(true);auraNav.querySelector('[aria-current=page],button')?.focus({preventScroll:true});});
 document.addEventListener('pointermove',event=>{
  if(!matchMedia('(hover:hover) and (pointer:fine)').matches||auraDockPinned||auraEdge.hidden)return;
  if(event.clientX>24)auraDockSuppressed=false;

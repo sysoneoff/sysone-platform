@@ -421,3 +421,49 @@ body[data-quality=eco]:not(.contrast) #navigation::before{backdrop-filter:none!i
 body:not(.contrast):not(.reduced):not([data-quality=eco]) #page .homeEditorial .tile{animation-name:auraCardEnter;opacity:1}
 body:not(.contrast) #page .homeEditorial .railViewport{min-width:0;flex-shrink:0}
 @media(prefers-reduced-motion:reduce){body:not(.contrast) #page .homeEditorial .tile{animation:none!important}}
+
+/* FRAMELESS — the edge cue is a glyph, while F8 lives directly on the blurred scene. */
+body:not(.contrast) #auraDockEdge{
+ left:0!important;width:40px;height:70px;padding:0!important;border:0!important;border-radius:0!important;
+ background:transparent!important;box-shadow:none!important;backdrop-filter:none!important;
+ color:#e2eaff!important;font-size:34px;line-height:1;overflow:visible;touch-action:manipulation;
+}
+#auraDockEdge .auraEdgeGlyph{display:block;font-weight:300;line-height:1;pointer-events:none;text-shadow:0 0 12px #9eaaff90;animation:auraEdgeInvite 1.85s ease-in-out infinite}
+@keyframes auraEdgeInvite{0%,100%{transform:translateX(-5px)}50%{transform:translateX(5px)}}
+body:not(.contrast) #auraDockEdge[aria-expanded=true]{color:transparent!important;outline:0!important;cursor:default;pointer-events:none}
+#auraDockEdge[aria-expanded=true] .auraEdgeGlyph{visibility:hidden;animation:none}
+#auraDockEdge:focus-visible .auraEdgeGlyph{animation:none;text-shadow:0 0 15px #d6e5ff}
+body.reduced #auraDockEdge .auraEdgeGlyph,body[data-quality=eco] #auraDockEdge .auraEdgeGlyph{animation:none}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){#auraDockEdge .auraEdgeGlyph{animation:none}}
+body:not(.contrast) #commandDock[open],body[data-quality=eco]:not(.contrast) #commandDock[open]{
+ background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important;width:min(1180px,calc(100vw - 24px));padding:clamp(12px,2vw,24px);
+}
+body:not(.contrast) #commandDock::backdrop{
+ background:linear-gradient(0deg,#07101eed 0%,#0b142bd9 24%,#0a12238a 65%,#08101e66 100%)!important;
+ backdrop-filter:blur(18px) saturate(.85)!important;-webkit-backdrop-filter:blur(18px) saturate(.85)!important;
+}
+body[data-quality=eco]:not(.contrast) #commandDock::backdrop{background:#08101dee!important;backdrop-filter:none!important}
+body:not(.contrast) #commandDock .dockTop{min-height:42px;align-items:center}
+body:not(.contrast) #commandDock .dockTop h2{font-size:clamp(18px,2.2vw,27px);font-weight:600;color:#f3f6ff;letter-spacing:-.035em}
+body:not(.contrast) #commandDock .dockClose{border:0!important;background:transparent!important;box-shadow:none!important;min-width:42px;min-height:42px}
+body:not(.contrast) #commandDock .dockContextCards:not([hidden]){grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(6px,1.5vw,18px);margin:14px 0}
+body:not(.contrast) #commandDock button.dockContextCard{background:transparent!important;border:0!important;border-left:2px solid #c2d5ff46!important;border-radius:0!important;box-shadow:none!important;padding:5px 12px!important;min-height:54px}
+body:not(.contrast) #commandDock .dockContextTitle{font-size:11px;color:#c3d1ea;opacity:1}
+body:not(.contrast) #commandDock .dockContextValue{font-size:13px;color:#fff;line-height:1.4}
+body:not(.contrast) #commandDock .dockPanel{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:12px 0!important;margin:10px 0!important}
+body:not(.contrast) #commandDock .dockCaption{color:#dce8fc;font-size:14px;min-height:1.5em}
+body:not(.contrast) #commandDock .dockRail{padding:12px 4px 14px;gap:5px;scrollbar-width:none}
+body:not(.contrast) #commandDock .dockRailArrow{background:transparent!important;border:0!important;box-shadow:none!important}
+body:not(.contrast) #commandDock button.dockItem{width:clamp(66px,6.3vw,86px);flex:0 0 clamp(66px,6.3vw,86px);height:76px;min-height:76px;padding:8px 3px!important;overflow:visible;gap:7px!important;border:0!important;box-shadow:none!important;background:transparent!important;color:#e4ecff!important}
+body:not(.contrast) #commandDock .dockItem .glyph{width:26px;height:26px}
+body:not(.contrast) #commandDock .dockItemLabel{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;max-width:100%;font-size:11px!important;line-height:1.15;min-height:1.3em}
+body:not(.contrast) #commandDock .dockItem:is(:hover,:focus-visible,[aria-pressed=true],[aria-expanded=true]){background:transparent!important;border:0!important;box-shadow:none!important;color:#fff!important}
+body:not(.contrast) #commandDock .dockItem:is(:hover,:focus-visible,[aria-pressed=true],[aria-expanded=true]) .glyph{filter:drop-shadow(0 0 8px #a3bdff99)}
+body:not(.contrast) #commandDock .dockFooter{border-top:1px solid #afc4ed24;color:#ccd6e9;padding-top:9px}
+@media(max-width:700px){
+ body:not(.contrast) #commandDock .dockContextCards:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
+ body:not(.contrast) #commandDock .dockTop h2{font-size:20px}
+ body:not(.contrast) #commandDock .dockItemLabel{font-size:10px!important}
+}
+@media(max-width:380px){body:not(.contrast) #commandDock[open]{padding:12px 6px}body:not(.contrast) #commandDock .dockContextValue{font-size:12px}}
