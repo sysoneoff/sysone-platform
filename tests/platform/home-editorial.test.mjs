@@ -32,11 +32,13 @@ test('Home layout has bounded short-screen rules and no new animated effects',()
  assert.doesNotMatch(layer,/@keyframes|backdrop-filter:blur|url\(/);
 });
 
-test('Home system rail matches native order and Smart Hub uses actual browser facts',()=>{
- const keys=['store','support','library','hub'];
+test('Home system rail excludes Smart Hub; diagnostics remain available',()=>{
+ const keys=['store','support','library'];
  let previous=-1;
  for(const key of keys){const i=h.indexOf("{k:'"+key+"'");assert.ok(i>previous);previous=i;}
  assert.ok(h.indexOf('...products.map')>previous);
+ const homeOnly=h.slice(0,h.indexOf('async function smartHub()'));
+ assert.doesNotMatch(homeOnly,/\{k:'hub'|btn\('Xizmat holati'/);
  assert.match(a,/else if\(name==='hub'\)node=await smartHub\(\)/);
  const hub=a.slice(a.indexOf('async function smartHub()'),a.indexOf('function selectedRailKey()'));
  assert.match(hub,/await warmCatalog\(\)/);
@@ -44,4 +46,15 @@ test('Home system rail matches native order and Smart Hub uses actual browser fa
  assert.match(hub,/activeAccount\(\)===account/);
  assert.match(hub,/state\.serviceIssues\?\.includes\('library'\)/);
  assert.doesNotMatch(hub,/deviceMemory|hardwareConcurrency|navigator\.storage\.estimate/);
+});
+
+test('Crystal wallpaper is decorative, home-only and honors motion/artwork preferences',()=>{
+ const html=read('index.html'),aura=read('aura.css');
+ assert.match(html,/class="auraWallpaper" aria-hidden="true"/);
+ assert.match(a,/dataset\.auraWallpaper = String\(name === 'home'\)/);
+ assert.match(aura,/\.auraWallpaper\{display:none;[^}]*pointer-events:none/);
+ assert.match(aura,/\[data-aura-wallpaper=true\]:not\(\[data-hide-home-artwork=true\]\) \.auraWallpaper\{display:block\}/);
+ assert.match(aura,/prefers-reduced-motion:reduce/);
+ assert.match(aura,/data-quality=eco[^}]*animation:none/);
+ assert.match(aura,/@keyframes auraCrystalShine/);
 });
