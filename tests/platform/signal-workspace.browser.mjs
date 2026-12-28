@@ -65,6 +65,7 @@ try{
   assert.equal(await tip.count(),0);
   await edge.click();await page.waitForFunction(()=>document.body.dataset.auraDockOpen==='true');
   const navLayout=await page.locator('#navigation').evaluate(n=>({height:n.getBoundingClientRect().height,box:getComputedStyle(n).backgroundColor,blur:getComputedStyle(n,'::before').backdropFilter,labels:[...n.querySelectorAll('.auraNavLabel')].map(x=>({width:x.clientWidth,scroll:x.scrollWidth,left:x.getBoundingClientRect().left}))}));
+  console.log('HALO dock geometry',width,height,JSON.stringify(navLayout));
   assert.ok(navLayout.height>=height-2,'dock full height');
   assert.equal(navLayout.box,'rgba(0, 0, 0, 0)');
   assert.ok(navLayout.blur.includes('blur('));
