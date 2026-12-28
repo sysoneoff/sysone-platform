@@ -139,6 +139,9 @@ internal sealed class Home
     private readonly List<Button> sidebarButtons = new();
     private ColumnDefinition? sidebarColumn;
     private Button? dockToggle;
+    private readonly DispatcherTimer dockCueTimer = new() { Interval = TimeSpan.FromMilliseconds(40) };
+    private readonly TranslateTransform dockCueMotion = new();
+    private double dockCuePhase;
     private bool dockOpen;
     private Border? entryPanel;
     private bool entryChecked;
@@ -1547,6 +1550,7 @@ internal sealed class Home
         {
             if (controlOverlay.Visibility != Visibility.Visible) return;
             controlOverlay.Visibility = Visibility.Collapsed;
+            UpdateDockCue();
             if (miniSettings != null) miniSettings.Visibility = Visibility.Collapsed;
             home.IsHitTestVisible = true;
             if (restoreFocus && home.Visibility == Visibility.Visible) dockToggle?.Focus(FocusState.Keyboard);
@@ -2019,8 +2023,10 @@ internal sealed class Home
         sidebarSurface.Visibility = Visibility.Collapsed;
         Grid.SetColumnSpan(sidebarSurface, 2);
         View.Children.Remove(controlOverlay); View.Children.Add(sidebarSurface); View.Children.Add(controlOverlay);
-        dockToggle = new Button { Content = "☰", Width = 34, Height = 42, Padding = new Thickness(0),
+        dockToggle = new Button { Content = new TextBlock { Text = "›", FontSize = 32, RenderTransform = dockCueMotion }, Width = 42, Height = 64, Padding = new Thickness(0),
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0)), BorderThickness = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+        dockCueTimer.Tick += (_, _) => { dockCuePhase += 0.134; dockCueMotion.X = Math.Sin(dockCuePhase) * 5; };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(dockToggle, "Show workspace navigation");
         ToolTipService.SetToolTip(dockToggle, "Workspace navigation · Alt+D");
         View.Children.Remove(sidebarSurface); View.Children.Remove(controlOverlay);
@@ -2104,7 +2110,7 @@ internal sealed class Home
             content.Children.Add(value);
             var button = new Button { Content = content, Padding = new Thickness(14), MinHeight = 78,
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                CornerRadius = new CornerRadius(12) };
+                CornerRadius = new CornerRadius(0), Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0)), BorderThickness = new Thickness(0, 0, 0, 1) };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, label);
             button.Click += (_, _) => { CloseControl(true); open(); };
             Grid.SetRow(button, row);
@@ -2157,10 +2163,10 @@ internal sealed class Home
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollMode = ScrollMode.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
         controlPanel = new Border { Child = new ScrollViewer { Content = centerBody, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-            Padding = new Thickness(24), CornerRadius = new CornerRadius(12), MaxWidth = 650, MaxHeight = 530,
-            Margin = new Thickness(20, 12, 20, 24), VerticalAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(24), CornerRadius = new CornerRadius(0), MaxWidth = 1100, MaxHeight = 530,
+            Margin = new Thickness(20, 12, 20, 24), VerticalAlignment = VerticalAlignment.Bottom,
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 33, 50)) };
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0)) };
         controlOverlay.Children.Add(controlPanel);
         void OpenControl()
         {
@@ -2168,11 +2174,7 @@ internal sealed class Home
                 page.Visibility == Visibility.Visible || storeSurface.Visibility == Visibility.Visible ||
                 helpSurface.Visibility == Visibility.Visible || settingsSurface.Visibility == Visibility.Visible ||
                 librarySurface.Visibility == Visibility.Visible || libraryOpen || spacesOpen) return;
-            using var process = Process.GetCurrentProcess();
-            process.Refresh();
-            centerText.Text = (unavailable ? "Catalog offline" : items == null ? "Catalog loading" : "Catalog available") + " · Motion " + preferences.Motion +
-                (bootDuration is TimeSpan bootElapsed ? $" · Boot {bootElapsed.TotalMilliseconds:N0} ms" : "") +
-                $" · Shell private memory {process.PrivateMemorySize64 / 1048576:N0} MiB" + transition.CadenceSummary;
+            centerText.Text = "Quick access · F8 / Esc to close";
             sessionCard.Text = nativeRuntime.Running ? nativeRuntime.SessionSummary : HasRunningProduct ? "Session starting or closing" : "No active session";
             var jobs = downloadQueue?.Snapshot();
             queueCard.Text = jobs == null ? "Open Library to connect your queue" :
@@ -2182,7 +2184,9 @@ internal sealed class Home
             catalogCard.Text = unavailable ? "Offline / unavailable" : items == null ? "Loading" :
                 cachedAt != null ? "Saved catalog" : $"{items.Length} published products";
             home.IsHitTestVisible = false;
+            ShowDock(false);
             controlOverlay.Visibility = Visibility.Visible;
+            UpdateDockCue();
             transition.GlassRise(controlPanel, preferences.Motion);
             search.Focus(FocusState.Keyboard);
         }
@@ -2398,6 +2402,16 @@ internal sealed class Home
         sidebarSurface.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         dockToggle.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
         if (open) transition.GlassRise(sidebarSurface, preferences.Motion);
+        UpdateDockCue();
+    }
+
+    private void UpdateDockCue()
+    {
+        bool animate = dockToggle != null && !dockOpen && shellForeground && controlOverlay.Visibility != Visibility.Visible &&
+            !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast &&
+            (transition.Effective(preferences.Motion) is MotionMode.Balanced or MotionMode.Max);
+        if (animate) dockCueTimer.Start();
+        else { dockCueTimer.Stop(); dockCueMotion.X = 0; }
     }
 
     private void CenterSelection(bool animate = false)
@@ -2673,7 +2687,8 @@ internal sealed class Home
                 TintLuminosityOpacity = .40, FallbackColor = Windows.UI.Color.FromArgb(255, 17, 20, 29) };
         if (controlPanel != null)
             controlPanel.Background = highContrast ? new SolidColorBrush(background) :
-                new SolidColorBrush(Windows.UI.Color.FromArgb(170, 28, 34, 43));
+                new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
+        UpdateDockCue();
     }
 
     public async void Refresh()
@@ -2875,6 +2890,7 @@ internal sealed class Home
         else
         {
             clockTimer.Stop();
+            UpdateDockCue();
             auraMark.SetMotion(false);
             heroMark.SetMotion(false);
             routeMark.SetMotion(false);
