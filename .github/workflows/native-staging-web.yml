@@ -2,7 +2,7 @@ name: Native staging web candidate
 on:
   workflow_dispatch:
   push:
-    branches: [development/native-platform-2.0, development/professional-platform-reset]
+    branches: [development/native-platform-2.0, development/professional-platform-reset, development/aura-production]
     paths:
       - '.github/workflows/native-staging-web.yml'
       - 'app/**'
@@ -67,7 +67,7 @@ jobs:
       - run: npx --no-install playwright-core install --with-deps chromium
       - name: Verify actual Web navigation and motion
         run: |
-          if [ "${GITHUB_REF_NAME}" = "development/professional-platform-reset" ]; then
+          if [ "${GITHUB_REF_NAME}" = "development/professional-platform-reset" ] || [ "${GITHUB_REF_NAME}" = "development/aura-production" ]; then
             node tests/platform/signal-workspace.browser.mjs
             npm run build
             node tests/platform/signal-storefront.browser.mjs

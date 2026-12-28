@@ -43,7 +43,7 @@ internal sealed class SettingsSurface : Grid
     public SettingsSurface()
     {
         Visibility = Visibility.Collapsed;
-        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 24, 31));
+        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 13, 21, 40));
         Children.Add(Body);
         var navigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 18 };
         navigation.Children.Add(BackButton);

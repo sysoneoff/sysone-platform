@@ -50,7 +50,7 @@ internal sealed class LibrarySurface : Grid
     public LibrarySurface()
     {
         Visibility = Visibility.Collapsed;
-        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 24, 31));
+        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 13, 21, 40));
         Children.Add(Body);
         var navigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 18 };
         navigation.Children.Add(BackButton);
@@ -61,7 +61,7 @@ internal sealed class LibrarySurface : Grid
         navigation.Children.Add(CancelMoveButton);
         navigation.Children.Add(StopButton);
         var intro = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Top };
-        intro.Children.Add(new TextBlock { Text = "SYSONE · LIBRARY", FontSize = 13, Opacity = 0.75 });
+        intro.Children.Add(new TextBlock { Text = "SYSONE AURA / LIBRARY", FontSize = 13, Opacity = 0.75 });
         intro.Children.Add(heading);
         intro.Children.Add(status);
         intro.Children.Add(sessionDetails);

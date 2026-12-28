@@ -28,7 +28,7 @@ internal sealed class StoreSurface : Grid
     public StoreSurface()
     {
         Visibility = Visibility.Collapsed;
-        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 24, 31));
+        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 13, 21, 40));
         Children.Add(Body);
         var navigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         navigation.Children.Add(BackButton);
@@ -42,7 +42,7 @@ internal sealed class StoreSurface : Grid
         clear.Click += (_, _) => { query.Text = ""; category.SelectedIndex = access.SelectedIndex = order.SelectedIndex = 0; };
         navigation.Children.Add(clear);
         var heading = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Top };
-        heading.Children.Add(new TextBlock { Text = "SYSONE · STORE", FontSize = 13, Opacity = 0.75 });
+        heading.Children.Add(new TextBlock { Text = "SYSONE AURA / STORE", FontSize = 13, Opacity = 0.75 });
         heading.Children.Add(new TextBlock { Text = "Discover games and apps", FontSize = 28,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         heading.Children.Add(new TextBlock { Text = "Browse published products. Product Keys are redeemed in Library.",

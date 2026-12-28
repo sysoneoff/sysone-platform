@@ -161,7 +161,7 @@ function shell(name) {
         {ariaLabel:'Profil',class:'topProfile','data-shell-key':'profile'}),
       el('time',{class:'clock','data-shell-key':'clock'})
     );
-    nav.replaceChildren(...navItems.map(n=>btn([glyph(n.icon || routeIcon[n.key] || ({games:'games',apps:'apps',downloads:'download'})[n.key]),n.label || label(n.key)],()=>go(n.key),
+    nav.replaceChildren(...navItems.map(n=>btn([glyph(n.icon || routeIcon[n.key] || ({games:'games',apps:'apps',downloads:'download'})[n.key]),n.label || (n.key==='downloads'?'Yuklamalar':label(n.key))],()=>go(n.key),
       {'data-route-key':n.key,'data-shell-key':'nav:'+n.key})));
     footer.replaceChildren(
       el('div',{class:'footerNav'},btn([glyph('left'),tr('back')],back,{id:'shellBack',class:'mouseNav',ariaLabel:tr('back'),title:tr('back')+' · Esc','data-shell-key':'footer-back'}),btn(glyph('home'),()=>go('home'),{id:'shellHome',class:'mouseNav',ariaLabel:tr('home'),title:tr('home'),'data-shell-key':'footer-home'})),
@@ -290,13 +290,13 @@ function home(main, filter = 'home', previousKey = null) {
     main.append(el('div',{class:'homeSpaces'},pick,btn('Ish makonlari',editCurrentSpaces,{ariaLabel:'Manage spaces'})));
   }
   const items = [
+    ...products.map(p => ({k:p.product,title:p.name,icon:p.kind === 'GAME' ? 'games' : 'apps',product:p})),
     ...(filter === 'home' ? [
       {k:'store',title:label('store'),icon:'store'},
       {k:'support',title:label('support'),icon:'info'},
       {k:'library',title:label('library'),icon:'library'},
       {k:'hub',title:label('hub'),icon:'studio'}
     ] : []),
-    ...products.map(p => ({k:p.product,title:p.name,icon:p.kind === 'GAME' ? 'games' : 'apps',product:p})),
   ];
   if (!items.length) {
     showWallpaper();
@@ -315,7 +315,8 @@ function home(main, filter = 'home', previousKey = null) {
   const title = el('h1', { class:'selectedTitle', 'aria-live':'polite' });
   const summary = el('div', { class:'selectionSummary' });
   const category = el('span',{class:'homeCategory'});
-  const hero = el('div',{class:'homeFeature'},category,title,summary);
+  const heroArt=el('div',{class:'auraHeroArt','aria-hidden':'true'});
+  const hero = el('div',{class:'homeFeature'},heroArt,category,title,summary);
   // Use direct click listeners: async button wrappers would re-enable an endpoint arrow.
   const prev=el('button',{type:'button',class:'railArrow railPrev',ariaLabel:'Oldingi card',title:'Oldingi card'},glyph('left'));
   const next=el('button',{type:'button',class:'railArrow railNext',ariaLabel:'Keyingi card',title:'Keyingi card'},glyph('right'));
@@ -325,10 +326,13 @@ function home(main, filter = 'home', previousKey = null) {
   main.append(consoleRow);
   if(filter==='home'){
     const personal=Boolean(state.me?.profile);
+    const greeting=el('div',{class:'auraGreeting'},el('span',{},'SYSONE / AURA'),el('h2',{},personal?'Xush kelibsiz, '+state.me.profile.name:'Sizning raqamli makoningiz'));
+    main.prepend(greeting);
     const section=el('section',{class:'signalOverview','aria-label':'Ish maydoni holati'},
       el('h2',{},'Ish maydoni'),
       el('div',{class:'signalFacts'},
         el('article',{},glyph('library'),el('span',{},'Kutubxona'),el('strong',{},personal?(state.serviceIssues?.includes('library')?'Tekshirilmoqda':String(state.lib.length)+' ta mahsulot'):'Hisobga kiring'),btn(personal?'Kutubxonani ochish':'Kirish',()=>go(personal?'library':'signin'))),
+        el('article',{},glyph('store'),el('span',{},'Store'),el('strong',{},'Mahsulotlar katalogi'),btn('Store’ni ochish',()=>go('store'))),
         el('article',{},glyph('download'),el('span',{},'Yuklamalar'),el('strong',{},'Yuklash markazi'),btn('Yuklamalarni ochish',()=>go('downloads'))),
         el('article',{},glyph('studio'),el('span',{},'Ulanish'),el('strong',{},state.online===true?'Server bilan aloqa mavjud':state.online===false?'Aloqa yo‘q':'Holat noma’lum'),btn('Xizmat holati',()=>go('hub')))));
     main.append(section);
@@ -366,6 +370,9 @@ function home(main, filter = 'home', previousKey = null) {
     });
     prev.disabled=i===0;next.disabled=i===items.length-1;
     title.textContent = x.title;
+    const visual=x.product&&(readMedia(x.product).wallpaper||readMedia(x.product).banner||readMedia(x.product).cover);
+    heroArt.style.backgroundImage=visual?'linear-gradient(90deg,#080d19 0%,#080d1980 40%,transparent 75%),url("'+visual+'")':'';
+    heroArt.classList.toggle('hasArt',Boolean(visual));
     showWallpaper(x.product ? (readMedia(x.product).wallpaper || readMedia(x.product).banner || '') : '');
     category.textContent=x.product?(x.product.kind==='GAME'?'O‘YIN':'DASTUR')+' / '+(x.product.runtime==='windows.exe/1'?'WINDOWS':x.product.runtime==='web/1'||x.product.runtime==='external/web'?'WEB':'SYSONE'):(meta[x.k]||'SYSONE');
     summary.replaceChildren(...[el('span',{class:'homeDescription'},x.product?(x.product.about||''):(info[x.k]||'')),btn([x.product?'Ishga tushirish':x.k==='store'?'Store’ni ochish':x.k==='support'?'Yordam markazi':tr('open'),glyph('right')],activate,{class:'railOpen homeAction'}),x.product?btn('Batafsil',()=>detail(x.product,go)):null].filter(Boolean));
@@ -1043,3 +1050,19 @@ window.addEventListener('online', () => {
   else if (!state.online) location.reload();
   else if(['store','product'].includes(state.route))go(state.route,routeParams,{back:true}).catch(()=>{});
 });
+
+// AURA pulse follows only fine mouse input, leaves native cursor and keyboard intact.
+if(!desktopLocal()&&!window.chrome?.webview&&matchMedia('(pointer:fine) and (hover:hover)').matches){
+ const pulse=el('div',{class:'auraPulse','aria-hidden':'true'});document.body.append(pulse);
+ let raf=0,x=0,y=0;
+ const clear=()=>pulse.dataset.active='false';
+ document.addEventListener('pointermove',e=>{
+  if(e.pointerType!=='mouse'||motionReduced()||document.body.dataset.quality==='eco'||document.body.classList.contains('contrast')){clear();return;}
+  if(devicePrefs().auraCursor===false){clear();return;}
+  x=e.clientX;y=e.clientY;pulse.dataset.active='true';pulse.dataset.action=String(e.target instanceof Element&&!!e.target.closest('button,a'));
+  if(!raf)raf=requestAnimationFrame(()=>{pulse.style.transform='translate3d('+x+'px,'+y+'px,0)';raf=0;});
+ },{passive:true});
+ document.documentElement.addEventListener('pointerleave',clear);window.addEventListener('blur',clear);
+ document.addEventListener('pointerdown',()=>pulse.dataset.press='true');document.addEventListener('pointerup',()=>pulse.dataset.press='false');
+ document.addEventListener('sysone:device-settings',clear);
+}

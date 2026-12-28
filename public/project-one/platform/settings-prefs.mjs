@@ -1,5 +1,5 @@
 // Device-only preferences. No account credentials, product data or server claims.
-export const DEFAULT_PREFS=Object.freeze({scale:100,cards:100,light:80,rays:true,particles:true,particleFPS:30,blur:20,volume:75,bootSound:true,uiSound:true,noticeSound:true,shortcut:'F8',wheel:100,clock:'24',quality:'balanced',motionMode:'system',hideHomeArtwork:false,compactHomeTiles:false,largeHomeText:false,backspaceNavigation:false});
+export const DEFAULT_PREFS=Object.freeze({scale:100,cards:100,light:80,rays:true,particles:true,particleFPS:30,blur:20,volume:75,bootSound:true,uiSound:true,noticeSound:true,shortcut:'F8',wheel:100,clock:'24',quality:'balanced',motionMode:'system',hideHomeArtwork:false,compactHomeTiles:false,largeHomeText:false,backspaceNavigation:false,auraCursor:true});
 export const PRESETS=Object.freeze({eco:{rays:false,particles:false,particleFPS:15,blur:6,light:45},balanced:{rays:true,particles:true,particleFPS:30,blur:20,light:80},quality:{rays:true,particles:true,particleFPS:60,blur:26,light:100}});
 const choices={motionMode:['system','full'],shortcut:['F8','Ctrl+Shift+Space'],clock:['24','12'],quality:['auto','eco','balanced','quality','custom'],particleFPS:[15,30,60]};
 const ranges={scale:[85,125],cards:[80,115],light:[0,100],blur:[0,26],volume:[0,100],wheel:[50,200]};

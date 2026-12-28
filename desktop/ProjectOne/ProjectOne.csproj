@@ -35,9 +35,11 @@
     <Compile Include="ProductSdk.cs"/>
     <Compile Include="WindowsExeHost.cs"/>
     <Compile Include="MotionJpeg.cs"/>
+    <Content Include="../../public/project-one/assets/brand/aura-diamond.png" Link="aura-diamond.png" CopyToOutputDirectory="PreserveNewest"/>
     <Content Include="../../public/project-one/assets/brand/app-512.png" Link="brand.png" CopyToOutputDirectory="PreserveNewest"/>
     <Content Include="../../public/project-one/platform/assets/instant.gif" Link="instant.gif" CopyToOutputDirectory="PreserveNewest"/>
     <Content Include="../../public/project-one/platform/assets/startup.ogg" Link="startup.ogg" CopyToOutputDirectory="PreserveNewest"/>
+    <Content Include="Shell/Assets/aura-glint.png" Link="aura-glint.png" CopyToOutputDirectory="PreserveNewest"/>
     <Content Include="Shell/Assets/*.wav" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260317003"/>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />

@@ -1,0 +1,55 @@
+/* AURA: a spatial launcher, built around the existing functional application shell. */
+html{--canvas:#080d19;--surface:#111b30;--ink:#f4f7ff;--muted:#b8c5dc;--accent:#a5d5ff;--focus:#cdf0ff}
+body:not(.contrast){background:#080d19!important}
+body:not(.contrast) .workspace,body:not(.contrast)[data-section-screen=true] .workspace{background:radial-gradient(ellipse at 78% 8%,#253b6a80,transparent 55%),radial-gradient(ellipse at 18% 100%,#30285780,transparent 55%),#080d19;grid-template-columns:120px minmax(0,1fr)}
+body:not(.contrast) .workspace>header{background:#0b1325b8;border-color:#87afff26;padding:0 25px}
+body:not(.contrast) #homeBrand{font-size:17px;letter-spacing:.14em}
+body:not(.contrast) #navigation{margin:14px 8px 14px 12px;padding:10px 6px;gap:8px;border:1px solid #91baff30;border-radius:25px;background:linear-gradient(155deg,#172740dd,#0d1729ee);box-shadow:0 14px 32px #0005;overflow:auto}
+body:not(.contrast) #navigation button{font-size:11px;line-height:1.18;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;padding:8px 3px;min-height:58px;border-radius:14px;white-space:normal;overflow-wrap:normal;hyphens:none}
+body:not(.contrast) #navigation button .glyph{width:23px;height:23px;flex-shrink:0}
+body:not(.contrast) #navigation button[aria-current=page],body:not(.contrast) #navigation button.active{background:linear-gradient(145deg,#4567b5a0,#223a67)!important;border:1px solid #b7dcff80!important;color:#f6f8ff!important;box-shadow:0 0 16px #739aff36}
+body:not(.contrast) #navigation button:hover{background:#304776}
+body:not(.contrast) #page,body:not(.contrast) #page.home{padding:clamp(16px,2.3vw,36px);min-width:0}
+body:not(.contrast) .workspace footer:not([hidden]){background:#0b1325a0;border-color:#91baff22}
+body:not(.contrast) .auraGreeting{padding:0 0 15px}.auraGreeting>span{color:#b1b7fb;font-size:10px;letter-spacing:.24em;font-weight:700}.auraGreeting h2{font-size:clamp(23px,3vw,38px);margin:4px 0 0;letter-spacing:-.035em;overflow-wrap:anywhere}
+body:not(.contrast) #page .consoleRow.homeEditorial{gap:24px}
+body:not(.contrast) .homeEditorial .homeFeature{min-height:clamp(220px,25vw,340px);display:flex;flex-direction:column;justify-content:center;position:relative;isolation:isolate;overflow:hidden;padding:clamp(22px,4vw,58px);border-radius:26px;background:radial-gradient(ellipse at 85% 50%,#2f519c90,transparent 57%),linear-gradient(110deg,#151d32,#111b30);border:1px solid #8eaefc50;box-shadow:0 24px 60px #03060eb0}
+.auraHeroArt{position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(90deg,#101a30 18%,transparent 55%),url('../assets/brand/aura-diamond.webp');background-size:100% 100%,contain;background-repeat:no-repeat;background-position:right;opacity:.7}
+.auraHeroArt.hasArt{background-size:cover;background-position:center;opacity:1}
+body[data-hide-home-artwork=true] .auraHeroArt{display:none}
+body:not(.contrast) .homeEditorial .homeFeature .selectedTitle{font-size:clamp(26px,4.5vw,61px);max-width:75%;line-height:1;letter-spacing:-.045em;text-wrap:balance;overflow-wrap:anywhere;text-shadow:0 2px 15px #01040c}
+body:not(.contrast) .homeEditorial .selectionSummary{max-width:65%;gap:10px;background:none;color:#e2e9f5;text-shadow:0 2px 5px #080d19}
+body:not(.contrast) .homeEditorial .homeCategory{color:#d0d8ff;letter-spacing:.17em}
+body:not(.contrast) #page .homeEditorial .homeAction{background:linear-gradient(120deg,#fff,#b6d9ff,#9ff4ff);color:#101b32;border-radius:99px;border:1px solid #def5ff;box-shadow:0 0 20px #699aff55;text-shadow:none}
+body:not(.contrast) .homeEditorial .rail{grid-template-columns:repeat(auto-fill,minmax(min(100%,155px),1fr));gap:15px}
+body:not(.contrast) .homeEditorial .tile,body:not(.contrast) .homeEditorial .tile.active{height:155px;border:1px solid #8caeff55;border-radius:18px;box-shadow:0 14px 30px #01040b66;transition:transform .22s,box-shadow .22s,border-color .22s}
+body:not(.contrast) #page .homeEditorial .tile.systemTile{background:linear-gradient(145deg,#263e6b,#142139 68%);border-color:#759bec55}
+body:not(.contrast) #page .homeEditorial .tile.active,body:not(.contrast) #page .homeEditorial .tile:hover{transform:translateY(-4px);border-color:#c9e4ff;box-shadow:0 10px 30px #729aff55}
+body:not(.contrast) .homeEditorial .tile .glyph{color:#c0d8ff;width:42px;height:42px}
+body:not(.contrast) .signalFacts article{background:linear-gradient(145deg,#23375e,#131e34 65%);border:1px solid #87a7ef55;border-radius:20px;box-shadow:0 14px 35px #01040b44;padding:18px}.signalFacts article .glyph{color:#c0d8ff!important}
+body:not(.contrast) .signalFacts article button{border-radius:99px;background:#233759;border-color:#94baff55}
+body:not(.contrast) .workspace :is(.item,.empty,.authPanel,.pane,.storeObsidian,.libraryPanel){border-radius:18px}
+body:not(.contrast) .workspace button.primary{background:linear-gradient(120deg,#eaf2ff,#a5d5ff);color:#12213c;border-radius:99px}
+body:not(.contrast) #commandDock[open],body:not(.contrast) #sheet[open]{border:1px solid #9ac0ff55;border-radius:24px;background:linear-gradient(145deg,#1d2b48,#111b30);box-shadow:0 24px 70px #0009}
+.auraPulse{position:fixed;top:0;left:0;z-index:1000;pointer-events:none;width:0;height:0;opacity:0}.auraPulse[data-active=true]{opacity:1}.auraPulse:after{content:'';position:absolute;left:-13px;top:-13px;width:26px;height:26px;border-radius:50%;border:1px solid #d7efffaa;box-shadow:0 0 13px #748dff90;transition:.16s}.auraPulse[data-action=true]:after{left:-20px;top:-20px;width:40px;height:40px;background:#a6c6ff18}.auraPulse[data-press=true]:after{left:-9px;top:-9px;width:18px;height:18px}
+@keyframes auraReveal{from{opacity:0;translate:0 12px}to{opacity:1;translate:0 0}}
+body:not(.contrast):not(.reduced):not([data-quality=eco]) .homeEditorial .tile{animation:auraReveal .3s backwards}
+body:not(.contrast):not(.reduced):not([data-quality=eco]) .homeEditorial .tile:nth-child(2){animation-delay:.05s}
+body:not(.contrast):not(.reduced):not([data-quality=eco]) .homeEditorial .tile:nth-child(3){animation-delay:.10s}
+body:not(.contrast):not(.reduced):not([data-quality=eco]) .homeEditorial .tile:nth-child(n+4){animation-delay:.15s}
+body:not(.contrast):not(.reduced):not([data-quality=eco]) .signalFacts article{animation:auraReveal .3s backwards}
+body:not(.contrast):not(.reduced):not([data-quality=eco]) .signalFacts article:nth-child(2){animation-delay:.06s}
+body:not(.contrast):not(.reduced):not([data-quality=eco]) .signalFacts article:nth-child(3){animation-delay:.12s}
+body:not(.contrast):not(.reduced):not([data-quality=eco]) .signalFacts article:nth-child(4){animation-delay:.18s}
+body.reduced .auraPulse,body.contrast .auraPulse,body[data-quality=eco] .auraPulse{display:none}
+body.contrast .auraHeroArt{display:none}.auraGreeting{margin:0 var(--gutter)}
+body:not(.contrast)[data-workspace-entry=true] .workspace{grid-template-columns:minmax(0,1fr)}
+@media(max-width:850px){body:not(.contrast) .workspace{grid-template-columns:minmax(0,1fr)}body:not(.contrast) #navigation{margin:7px 10px;padding:6px;gap:5px;border-radius:14px;flex-direction:row}body:not(.contrast) #navigation button{min-width:67px;min-height:48px;padding:5px 6px;font-size:10px}body:not(.contrast) #navigation button .glyph{width:20px;height:20px}body:not(.contrast) .workspace>header{padding:0 12px}.auraGreeting{margin:0}body:not(.contrast) .homeEditorial .homeFeature{min-height:260px;padding:20px}body:not(.contrast) .homeEditorial .homeFeature .selectedTitle{max-width:90%}body:not(.contrast) .homeEditorial .selectionSummary{max-width:85%}body:not(.contrast) .homeEditorial .tile,body:not(.contrast) .homeEditorial .tile.active{height:110px}body:not(.contrast) .homeEditorial .rail{grid-template-columns:repeat(auto-fill,minmax(min(100%,120px),1fr));gap:9px}}
+@media(prefers-reduced-motion:reduce),(forced-colors:active),(pointer:coarse){.auraPulse{display:none!important}}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){.homeEditorial .tile,.signalFacts article{animation:none!important;transition:none!important}}
+/* The existing shared-motion stylesheet has explicit important rules for core buttons. */
+@media(forced-colors:none){
+ body:not(.contrast) #navigation button[aria-current=page]{border-radius:14px!important;box-shadow:0 0 16px #739aff36!important}
+ body:not(.contrast) #page .homeEditorial .homeAction{background:linear-gradient(120deg,#fff,#b6d9ff,#9ff4ff)!important;color:#101b32!important;border-radius:99px!important;box-shadow:0 0 20px #699aff55!important}
+ body:not(.contrast) :is(#sheet,#commandDock){border-radius:24px!important;background:linear-gradient(145deg,#1d2b48,#111b30)!important;border:1px solid #9ac0ff55!important}
+}

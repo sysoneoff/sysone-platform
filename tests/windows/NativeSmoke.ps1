@@ -198,6 +198,19 @@ try {
     Invoke-SysOneButton 'Home'
     Wait-SysOneControlGone 'Library Back'
     [void](Wait-SysOneControl 'Search workspace products')
+    # AURA logo is decorative but packaged; validate exact same archive source as the boot/sidebar.
+    $auraMark = Join-Path $dir 'aura-diamond.png'
+    if (!(Test-Path -LiteralPath $auraMark) -or (Get-Item -LiteralPath $auraMark).Length -lt 1024) {
+        throw 'AURA brand artwork missing from native package'
+    }
+    $rootElement = [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
+    $quickCondition = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Quick Store')
+    if ($null -ne $rootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $quickCondition)) {
+        Invoke-SysOneButton 'Quick Store'
+        [void](Wait-SysOneControl 'Store products')
+        Invoke-SysOneButton 'Home'
+        Wait-SysOneControlGone 'Store Back'
+    }
 
     Assert-SysOneControlGone 'Active download'
     Invoke-SysOneButton 'Switcher'
