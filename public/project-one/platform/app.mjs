@@ -139,7 +139,7 @@ function animateShell(before) {
   }
 }
 function shell(name) {
-  const before = !transitioning&&!isSectionRoute(name)&&!shellReduced()?shellSnapshot():null;
+  const before = document.body.classList.contains('contrast')&&!transitioning&&!isSectionRoute(name)&&!shellReduced()?shellSnapshot():null;
   const t = $('#headerTools'), nav = $('#navigation'), footer = $('#footer'), sectionNav=$('#sectionNav');
   const profileName = state.me?.profile?.name || tr('guest');
   const navItems = getNav();
@@ -189,14 +189,17 @@ function shell(name) {
   sectionNav.hidden=!section;
   $('#sectionBack').disabled=!backTarget();
   document.body.dataset.route = isConsoleRoute(name) ? 'home' : name;
-  document.body.dataset.auraWallpaper = String(name === 'home');
-  document.body.dataset.shellSize = homeRoutes.has(name) ? 'compact' : 'expanded';
+  document.body.dataset.auraWallpaper = 'true';
+  document.body.dataset.auraRoute = name;
+  document.body.dataset.shellSize = document.body.classList.contains('contrast')?(homeRoutes.has(name)?'compact':'expanded'):'expanded';
+  resetAuraDock(entry);
+  if(name==='home')maybeAuraTip();else {$('#auraDockTip')?.remove();auraTipAccount=null;}
   nav.hidden = entry;
   document.querySelector('.workspace>header').hidden = entry;
   // Keep visible mouse navigation even on entry and compact screens.
-  footer.hidden = name==='welcome'||section;
+  footer.hidden = name==='welcome'||(section&&document.body.classList.contains('contrast'));
   $('#shellBack').hidden = !backTarget();
-  $('#shellHome').hidden = name==='home'||name==='settings';
+  $('#shellHome').hidden = name==='home'||(name==='settings'&&document.body.classList.contains('contrast'));
   footer.querySelector('[data-shell-key="footer-center"]').hidden=entry||name==='settings';
   footer.querySelector('.hint').hidden=!homeRoutes.has(name);
   const tick = () => {
@@ -328,13 +331,7 @@ function home(main, filter = 'home', previousKey = null) {
     const personal=Boolean(state.me?.profile);
     const greeting=el('div',{class:'auraGreeting'},el('span',{},'SYSONE / AURA'),el('h2',{},personal?'Xush kelibsiz, '+state.me.profile.name:'Sizning raqamli makoningiz'));
     main.prepend(greeting);
-    const section=el('section',{class:'signalOverview','aria-label':'Ish maydoni holati'},
-      el('h2',{},'Ish maydoni'),
-      el('div',{class:'signalFacts'},
-        el('article',{},glyph('library'),el('span',{},'Kutubxona'),el('strong',{},personal?(state.serviceIssues?.includes('library')?'Tekshirilmoqda':String(state.lib.length)+' ta mahsulot'):'Hisobga kiring'),btn(personal?'Kutubxonani ochish':'Kirish',()=>go(personal?'library':'signin'))),
-        el('article',{},glyph('store'),el('span',{},'Store'),el('strong',{},'Mahsulotlar katalogi'),btn('Store’ni ochish',()=>go('store'))),
-        el('article',{},glyph('download'),el('span',{},'Yuklamalar'),el('strong',{},'Yuklash markazi'),btn('Yuklamalarni ochish',()=>go('downloads')))));
-    main.append(section);
+
   }
   const tiles = items.map((x,i) => {
     const tile = btn([
@@ -350,6 +347,8 @@ function home(main, filter = 'home', previousKey = null) {
       tile.classList.add('covered');
       tile.style.backgroundImage = 'linear-gradient(0deg,#06101ce6,transparent 65%),url("' + cover + '")';
     }
+    tile.addEventListener('pointerenter',()=>{if(matchMedia('(hover:hover) and (pointer:fine)').matches&&state.index!==i)select(i,false);});
+    tile.addEventListener('focus',()=>{if(state.index!==i)select(i,false);});
     rail.append(tile);
     return tile;
   });
@@ -376,7 +375,7 @@ function home(main, filter = 'home', previousKey = null) {
     const visual=x.product&&(readMedia(x.product).wallpaper||readMedia(x.product).banner||readMedia(x.product).cover);
     heroArt.style.backgroundImage=visual?'linear-gradient(90deg,#080d19 0%,#080d1980 40%,transparent 75%),url("'+visual+'")':'';
     heroArt.classList.toggle('hasArt',Boolean(visual));
-    showWallpaper(x.product ? (readMedia(x.product).wallpaper || readMedia(x.product).banner || '') : '');
+    showWallpaper(x.product ? (readMedia(x.product).banner || readMedia(x.product).wallpaper || readMedia(x.product).cover || asset(state.edition?.products.find(p=>p.id===x.k)?.cover) || '') : '');
     category.textContent=x.product?(x.product.kind==='GAME'?'O‘YIN':'DASTUR')+' / '+(x.product.runtime==='windows.exe/1'?'WINDOWS':x.product.runtime==='web/1'||x.product.runtime==='external/web'?'WEB':'SYSONE'):(meta[x.k]||'SYSONE');
     summary.replaceChildren(...[el('span',{class:'homeDescription'},x.product?(x.product.about||''):(info[x.k]||'')),btn([x.product?'Ishga tushirish':x.k==='store'?'Store’ni ochish':x.k==='support'?'Yordam markazi':tr('open'),glyph('right')],activate,{class:'railOpen homeAction'}),x.product?btn('Batafsil',()=>detail(x.product,go)):null].filter(Boolean));
     position();
@@ -454,6 +453,7 @@ function renderLibrary(main, preferredKey = null) {
       title.textContent=entry.p.name;
       meta.replaceChildren(el('span',{},productKinds[entry.p.kind]||entry.p.kind),runtimeBadge(entry.p.runtime),el('span',{class:'libraryStatus','data-status':entry.update?'update':entry.status},entry.badge));
       description.textContent=entry.p.about||'';description.hidden=!description.textContent;
+      const media=readMedia(entry.p);showWallpaper(media.banner||media.wallpaper||media.cover||'');
     }
     function draw(preferred=selected?.product){
       if(activeAccount()!==account)return;
@@ -462,7 +462,7 @@ function renderLibrary(main, preferredKey = null) {
       selected=null;cards.length=0;entries.length=0;grid.replaceChildren();
       count.textContent=visible.length+' / '+owned.length+' ta mahsulot';
       preview.hidden=!visible.length;
-      if(!visible.length){grid.append(empty('Mahsulot topilmadi','Qidiruv yoki filtrlarni o‘zgartiring.'));return;}
+      if(!visible.length){showWallpaper();grid.append(empty('Mahsulot topilmadi','Qidiruv yoki filtrlarni o‘zgartiring.'));return;}
       for (const p of visible) {
       const status = libraryStatus(p,ids,Boolean(window.chrome?.webview));
       const update=status==='installed'&&inventory.account===account&&productUpdate(p,inventory.packages[p.product]);
@@ -692,7 +692,7 @@ async function navigate(name, params = {}, navigation = {}) {
   if (homeRoutes.has(from) && name === 'library') lastHomeKey = selectedRailKey();
   const previousKey = navigation.railKey || (from === 'library' && homeRoutes.has(name) ? lastHomeKey : null);
   if (isConsoleRoute(name) && from !== name) state.index = 0;
-  if (!isConsoleRoute(name)) showWallpaper();
+  showWallpaper();
   close();
   const load = ++state.sequence;
   state.route = name;
@@ -792,6 +792,45 @@ async function navigate(name, params = {}, navigation = {}) {
   }finally{clearTimeout(loadingTimer);}
 }
 $('#homeBrand').onclick = () => go('home');
+const auraEdge=$('#auraDockEdge'),auraNav=$('#navigation');
+let auraDockPinned=false,auraDockSuppressed=false,auraTipAccount=null;
+function setAuraDock(open){
+  if(!auraEdge||!auraNav)return;
+  const active=Boolean(open)&&document.body.dataset.workspaceEntry!=='true';
+  document.body.dataset.auraDockOpen=String(active);
+  auraEdge.setAttribute('aria-expanded',String(active));
+  auraEdge.setAttribute('aria-label',active?'Navigatsiyani yopish':'Navigatsiyani ochish');
+  // Keep keyboard navigation reachable via the explicit edge button.
+  if(!active&&auraNav.contains(document.activeElement)&&!auraEdge.hidden)auraEdge.focus({preventScroll:true});
+  auraNav.inert=!active&&!document.body.classList.contains('contrast');
+}
+function resetAuraDock(entry){
+  if(!auraEdge||!auraNav)return;
+  auraDockPinned=false;auraDockSuppressed=false;auraEdge.hidden=entry;
+  setAuraDock(false);
+  if(document.body.classList.contains('contrast'))auraNav.inert=false;
+}
+function maybeAuraTip(){
+  const account=activeAccount();if(!account||auraTipAccount===account||document.body.classList.contains('contrast'))return;
+  const k='sysone-aura-dock-tip:'+account;try{if(localStorage.getItem(k))return;}catch{}
+  auraTipAccount=account;const previous=$('#auraDockTip');previous?.remove();
+  const tip=el('aside',{id:'auraDockTip',role:'note',class:'auraDockTip'},el('strong',{},'Navigatsiya chap tomonda'),el('p',{},'Sichqonchani chap chetga olib boring yoki navigatsiya tugmasini bosing. Klaviaturada Tab orqali ham ochish mumkin.'),btn('Tushundim',()=>{try{localStorage.setItem(k,'1');}catch{}tip.remove();auraEdge.focus();}));
+  document.querySelector('.workspace').append(tip);
+}
+auraEdge.addEventListener('pointerenter',()=>{if(!auraDockSuppressed&&matchMedia('(hover:hover) and (pointer:fine)').matches)setAuraDock(true);});
+auraEdge.addEventListener('pointerleave',()=>{auraDockSuppressed=false;});
+auraEdge.addEventListener('click',()=>{auraDockPinned=!auraDockPinned;setAuraDock(auraDockPinned);if(auraDockPinned)auraNav.querySelector('[aria-current=page],button')?.focus({preventScroll:true});});
+document.addEventListener('pointermove',event=>{
+ if(!matchMedia('(hover:hover) and (pointer:fine)').matches||auraDockPinned||auraEdge.hidden)return;
+ if(event.clientX>24)auraDockSuppressed=false;
+ if(event.clientX<=16&&!auraDockSuppressed)setAuraDock(true);
+ else if(!auraNav.contains(event.target)&&!auraEdge.contains(event.target)&&!auraNav.contains(document.activeElement))setAuraDock(false);
+},{passive:true});
+document.addEventListener('focusin',event=>{if(auraNav.contains(event.target))setAuraDock(true);else if(!auraEdge.contains(event.target)&&!auraDockPinned)setAuraDock(false);});
+document.addEventListener('click',event=>{if(auraDockPinned&&!auraNav.contains(event.target)&&!auraEdge.contains(event.target)){auraDockPinned=false;setAuraDock(false);}},true);
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.body.dataset.auraDockOpen==='true'&&!dockOpen()&&!$('#sheet').open){event.preventDefault();event.stopImmediatePropagation();auraDockPinned=false;auraDockSuppressed=true;setAuraDock(false);auraEdge.focus();}},true);
+document.addEventListener('sysone:device-settings',()=>{if(document.body.classList.contains('contrast')){auraNav.inert=false;}else setAuraDock(document.body.dataset.auraDockOpen==='true');});
+
 $('#sheetClose').onclick = close;
 document.addEventListener('keydown', (e) => {
   if(e.key==='F9'){e.preventDefault();if(!e.repeat)openAudit();return;}
@@ -1006,7 +1045,7 @@ if (!state.online) {
     const validProduct=requested==='product'&&typeof product==='string'&&/^[A-Za-z0-9][\w-]{0,95}$/.test(product);
     const section=requested==='owner'&&['design','publisher'].includes(requestedSection)?requestedSection:undefined;
     if(requested){url.searchParams.delete('view');url.searchParams.delete('section');url.searchParams.delete('product');history.replaceState(null,'',url);}
-    await go(allowed.has(requested)&&(requested!=='product'||validProduct)?requested:'home',validProduct?{product}:section?{section}:{});
+    await go(allowed.has(requested)&&(requested!=='product'||validProduct)?requested:(state.me?.profile?'home':'signin'),validProduct?{product}:section?{section}:{});
   }
   if(state.serviceIssues?.length)notify('Ayrim xizmatlar vaqtincha mavjud emas: '+state.serviceIssues.join(', ')+'. Keyin qayta urinib ko‘ring.');
 }

@@ -227,3 +227,92 @@ body:not(.contrast) #page :is(.storeCard,.libraryCard):is(:hover,:focus-visible)
 body.reduced .auraTileVisual,body[data-quality=eco] .auraTileVisual{transition:none;transform:none}
 body.reduced .homeEditorial .tile,body[data-quality=eco] .homeEditorial .tile{transition:none!important;transform:none!important;backdrop-filter:none!important}
 @media(prefers-reduced-motion:reduce),(forced-colors:active){.auraTileVisual,.homeEditorial .tile{transition:none!important;transform:none!important}}
+
+/* AURA ORBIT — the same spatial canvas persists between authentication and workspace. */
+body:not(.contrast) .workspace{position:relative;isolation:isolate}
+body:not(.contrast):not([data-hide-home-artwork=true]) .workspace .auraWallpaper{display:block;z-index:0}
+body:not(.contrast) .workspace{background:transparent!important}
+body:not(.contrast) .workspace>.auraWallpaper{position:absolute;inset:0;pointer-events:none}
+body:not(.contrast) .workspace>:is(header,#page,#footer,#sectionNav){position:relative;z-index:1}
+.auraGemStage{position:absolute;inset:0;perspective:1200px;transform-origin:74% 50%;transform:scale(1);transition:transform 700ms cubic-bezier(.2,.75,.2,1),opacity 420ms ease}
+.auraWallpaper .auraWallGem{width:min(67vw,900px);right:-4%;top:51%}
+body.booting .auraGemStage,body[data-workspace-entry=true] .auraGemStage{transform:scale(1.72) translate(-8%,2%);opacity:.92}
+body[data-aura-route=signin][data-aura-auth-mode=register] .auraGemStage{transform:scale(1.52) translate(-2%,-6%)}
+body[data-section-screen=true] .auraGemStage{transform:scale(1.14) translate(6%,-1%);opacity:.53}
+body[data-aura-route=store] .auraGemStage{transform:scale(1.13) translate(4%,3%)}
+body[data-aura-route=settings] .auraGemStage{transform:scale(.88) translate(7%,5%);opacity:.36}
+.auraWallBanner{position:absolute;inset:0;z-index:2;opacity:0;transition:opacity 460ms ease;pointer-events:none}
+.auraWallBanner.hasBanner{opacity:.85}
+.auraWallBanner img{width:100%;height:100%;object-fit:cover;object-position:center;animation:auraBannerSettle .58s cubic-bezier(.2,.7,.2,1) backwards}
+.auraWallBanner:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#0a1022e0 0%,#0b102395 37%,#07101f25 77%),linear-gradient(0deg,#080b16ef,transparent 63%)}
+@keyframes auraBannerSettle{from{opacity:0;transform:scale(1.045)}to{opacity:1;transform:scale(1)}}
+body:not(.contrast)[data-workspace-entry=true] #page.authPage{display:flex;align-items:center;justify-content:flex-start;padding:clamp(24px,7vw,110px);overflow:auto}
+body:not(.contrast) #page.authPage .authPanel{width:min(100%,440px);margin:0;background:linear-gradient(145deg,#111421df,#1c2039b5);border:1px solid #c4afff40;box-shadow:0 22px 65px #04061080;backdrop-filter:blur(18px);border-radius:26px}
+body:not(.contrast) .authBrand img{width:46px;height:46px;object-fit:contain}
+html:not([data-native-boot=true]) body.booting .auraWallpaper{display:block}
+html:not([data-native-boot=true]) body.booting #boot:not([hidden]){background:#101624cc;backdrop-filter:blur(14px)}
+html:not([data-native-boot=true]) .auraEntryBar{position:relative;overflow:hidden;background:#b9c3ff26}
+html:not([data-native-boot=true]) .auraEntryBar:after{content:'';position:absolute;inset:0;width:48%;border-radius:inherit;background:linear-gradient(90deg,#9d86ee,#c7ecff);animation:auraLoading 1.1s ease-in-out infinite}
+@keyframes auraLoading{from{transform:translateX(-110%)}to{transform:translateX(220%)}}
+/* A fixed geometry in all functional routes, with an independently overlaid dock. */
+body:not(.contrast):not([data-workspace-entry=true]) .workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:64px 0 minmax(0,1fr) auto}
+body:not(.contrast):not([data-workspace-entry=true]) .workspace>header{grid-column:1;grid-row:1;height:64px;min-height:64px;padding:0 clamp(16px,2.4vw,30px)}
+body:not(.contrast):not([data-workspace-entry=true]) #page{grid-column:1;grid-row:3;padding:clamp(16px,2.3vw,34px) clamp(22px,4.2vw,72px);scrollbar-gutter:stable}
+body:not(.contrast):not([data-workspace-entry=true]) #sectionNav{display:none!important}
+body:not(.contrast):not([data-workspace-entry=true]) .workspace>footer:not([hidden]){grid-column:1;grid-row:4;min-height:46px;height:46px;padding:4px clamp(16px,2.4vw,30px)}
+body:not(.contrast):not([data-workspace-entry=true]) #navigation:not([hidden]){
+ position:absolute;z-index:20;left:12px;top:74px;bottom:14px;width:136px;max-height:calc(100dvh - 88px);margin:0;display:flex!important;flex-direction:column;gap:6px;padding:12px 9px;overflow:auto;
+ background:linear-gradient(160deg,#191e32f2,#111522f5);border:1px solid #adabff50;box-shadow:0 18px 54px #04060ca0;
+ transform:translateX(calc(-100% - 15px));opacity:0;visibility:hidden;pointer-events:none;
+ transition:transform 280ms cubic-bezier(.2,.8,.2,1),opacity 180ms ease,visibility 0s 280ms
+}
+body:not(.contrast)[data-aura-dock-open=true] #navigation:not([hidden]){
+ transform:translateX(0);opacity:1;visibility:visible;pointer-events:auto;transition-delay:0s
+}
+body:not(.contrast) #navigation button{min-height:50px;height:50px;flex:none;padding:5px 9px;border:1px solid transparent!important;flex-direction:row;justify-content:flex-start;text-align:left;gap:8px;white-space:normal}
+body:not(.contrast) #navigation button:is(.active,[aria-current=page]){border:1px solid #c4c0ff7a!important}
+body:not(.contrast) #navigation button .glyph{width:19px;height:19px;flex:none}
+body:not(.contrast) #navigation button[aria-current=page]::before{top:22%;bottom:auto;height:56%;width:3px;left:-6px}
+#auraDockEdge{position:absolute;z-index:21;left:0;top:50%;width:17px;height:70px;transform:translateY(-50%);padding:0;display:grid;place-items:center;border:1px solid #c0caff39;border-radius:0 11px 11px 0;background:#182035c4;color:#cfd6ff;font-size:25px}
+#auraDockEdge[aria-expanded=true]{left:148px}
+#auraDockEdge[hidden],body.contrast #auraDockEdge{display:none!important}
+#auraDockEdge:focus-visible{width:32px;outline-offset:2px}
+.auraDockTip{position:absolute;left:32px;top:42%;z-index:22;max-width:min(310px,85vw);background:#151b30f5;border:1px solid #adabff66;border-radius:16px;box-shadow:0 12px 34px #030610a0;padding:16px;color:#f5f4ff}
+.auraDockTip p{font-size:13px;margin:7px 0 12px}.auraDockTip button{font-size:13px;background:#a9b8fd;color:#172031}
+body:not(.contrast) #page.home .homeSpaces{margin:0 0 8px;justify-content:flex-end}
+body:not(.contrast) #page.home .auraGreeting{padding:0 0 12px;margin:0}
+body:not(.contrast) #page.home .auraGreeting h2{font-size:clamp(20px,2.4vw,32px)}
+body:not(.contrast) #page .consoleRow.homeEditorial{gap:14px}
+body:not(.contrast) #page .homeEditorial .homeFeature{padding:10px 4px 14px;min-height:0;background:none;border:0;box-shadow:none;max-width:680px}
+body:not(.contrast) #page .homeEditorial .auraHeroArt{display:none}
+body:not(.contrast) #page .homeEditorial .homeFeature .selectedTitle{font-size:clamp(28px,4.2vw,55px);margin:6px 0;max-width:100%}
+body:not(.contrast) #page .homeEditorial .selectionSummary{max-width:100%;gap:8px;margin:8px 0}
+body:not(.contrast) #page .homeEditorial .homeDescription{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:52ch;font-size:14px}
+body:not(.contrast) #page .homeEditorial .rail{grid-template-columns:repeat(auto-fill,minmax(min(100%,165px),1fr));gap:18px}
+body:not(.contrast) #page .homeEditorial .tile,body:not(.contrast) #page .homeEditorial .tile.active{height:clamp(115px,12vw,170px);min-height:0}
+body:not(.contrast) #page .homeEditorial .auraTileIndex{opacity:.55}
+body:not(.contrast) #page .homeEditorial .auraTileName{font-size:13px!important}
+body:not(.contrast) #page .homeEditorial .auraTileArrow{opacity:0}
+body:not(.contrast) #page .homeEditorial .tile:is(.active,:focus-visible,:hover) .auraTileArrow{opacity:1}
+@media(max-width:850px){
+ body:not(.contrast):not([data-workspace-entry=true]) .workspace{grid-template-rows:60px 0 minmax(0,1fr) auto}
+ body:not(.contrast):not([data-workspace-entry=true]) .workspace>header{height:60px;min-height:60px;padding:0 12px}
+ body:not(.contrast):not([data-workspace-entry=true]) #navigation:not([hidden]){top:68px;width:138px;max-height:calc(100dvh - 82px)}
+ #auraDockEdge{width:24px;height:62px}
+ body:not(.contrast)[data-workspace-entry=true] #page.authPage{padding:20px;justify-content:center}
+ .auraGemStage{transform-origin:85% 40%}
+ .auraWallpaper .auraWallGem{width:min(110vw,700px);right:-31%}
+ body:not(.contrast) #page .homeEditorial .rail{grid-template-columns:repeat(auto-fill,minmax(min(100%,130px),1fr));gap:12px}
+ body:not(.contrast) #page .homeEditorial .tile,body:not(.contrast) #page .homeEditorial .tile.active{height:119px}
+}
+body.reduced :is(.auraGemStage,.auraWallBanner,.auraWallBanner img,#navigation,.auraEntryBar:after),
+body[data-quality=eco] :is(.auraGemStage,.auraWallBanner,.auraWallBanner img,#navigation,.auraEntryBar:after){animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){
+ .auraGemStage,.auraWallBanner,.auraWallBanner img,#navigation,.auraEntryBar:after{animation:none!important;transition:none!important}
+}
+/* Keep common shell dimensions even on section routes formerly using a separate toolbar. */
+body:not(.contrast):not([data-workspace-entry=true]) .workspace>footer:not([hidden]){display:flex!important}
+body:not(.contrast):not([data-workspace-entry=true]) .workspace>header:not([hidden]){display:flex!important}
+body:not(.contrast)[data-aura-route=signin] .auraWallpaper{opacity:1}
+body:not(.contrast) #page.authPage .authPanel{max-height:none;overflow:visible}
+body:not(.contrast)[data-workspace-entry=true] .workspace>footer:not([hidden]){grid-row:2;grid-column:1}

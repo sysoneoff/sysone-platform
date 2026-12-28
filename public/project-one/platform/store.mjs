@@ -1,6 +1,7 @@
 import {MOTION_EASING,motionLevel,motionDuration} from './motion-engine.mjs';
 import {api,el,btn,empty,state,fmt,glyph} from './ui.mjs';
 import {readMedia} from './product-media.mjs';
+import {showWallpaper} from './design.mjs';
 import {motionReduced} from './settings-prefs.mjs';
 import {mediaImage} from './product-media-ui.mjs';
 export const productKinds={GAME:'O‘yin',SOFTWARE:'Dastur',THEME:'Mavzu'};
@@ -44,7 +45,9 @@ function artwork(p,kind){
  return el('div',{class:'storeArt storeArt-'+kind},fallback(),src?mediaImage(src,'',{loading:kind==='hero'?'eager':'lazy'}):null);
 }
 export function storeCard(p,go,owned){
- return btn([artwork(p,'card'),el('div',{class:'storeCardInfo'},el('span',{class:'storeType'},el('span',{},productKinds[p.kind]||p.kind),runtimeBadge(p.runtime)),el('strong',{},p.name),el('span',{class:'storeCardPrice'},owned?'Kutubxonada':priceLabel(p)))],()=>go('product',{product:p.product}),{class:'storeCard','data-product-key':p.product,ariaLabel:p.name+' · '+(owned?'Kutubxonada':priceLabel(p))});
+ const card=btn([artwork(p,'card'),el('div',{class:'storeCardInfo'},el('span',{class:'storeType'},el('span',{},productKinds[p.kind]||p.kind),runtimeBadge(p.runtime)),el('strong',{},p.name),el('span',{class:'storeCardPrice'},owned?'Kutubxonada':priceLabel(p)))],()=>go('product',{product:p.product}),{class:'storeCard','data-product-key':p.product,ariaLabel:p.name+' · '+(owned?'Kutubxonada':priceLabel(p))});
+ const preview=()=>{if(state.route!=='store'||!card.isConnected)return;const m=readMedia(p);showWallpaper(m.banner||m.wallpaper||m.cover||'');};
+ card.addEventListener('focus',preview);card.addEventListener('pointerenter',preview);return card;
 }
 const defaults={kind:'',q:'',cost:'all',platform:'all',sort:'new'};
 let remembered={...defaults};
@@ -66,6 +69,7 @@ export async function storePage(go){
  const showcase=el('section',{class:'storeShowcase',ariaLabel:'Tanlangan mahsulotlar'});
  const heroBody=el('div',{class:'storeHeroBody'}),dots=el('div',{class:'storeHeroDots storeSpotlightNav',role:'group',ariaLabel:'Tanlangan mahsulotlar'});
  const drawHero=()=>{const p=spotlights[selected],m=readMedia(p);
+   if(state.route==='store')showWallpaper(m.banner||m.wallpaper||m.cover||'');
    heroBody.replaceChildren(artwork(p,'hero'),el('div',{class:'storeHeroText'},el('span',{class:'storeKicker'},'TANLANGAN NASHR'),m.logo?mediaImage(m.logo,p.name+' logosi',{class:'storeHeroLogo'}):null,el('h2',{},p.name),el('p',{},p.about||productKinds[p.kind]||''),el('div',{class:'storeHeroMeta'},runtimeBadge(p.runtime),el('span',{},owned.has(p.product)?'Kutubxonada':priceLabel(p))),btn(['Mahsulotni ko‘rish',glyph('right')],()=>go('product',{product:p.product}),{class:'primary storeFeatureAction','data-product-key':p.product})));
    [...dots.children].forEach((n,i)=>n.setAttribute('aria-pressed',String(i===selected)));revealStore(heroBody,220);
  };
@@ -93,5 +97,6 @@ export async function storePage(go){
 export function offlineNotice(data,retry){return el('div',{class:'offlineCatalogNotice',role:'status'},el('div',{},el('strong',{},'Offline katalog'),el('p',{},'Saqlangan nusxa: '+new Date(data.savedAt).toLocaleString()+'. Narxlar va mavjudlik o‘zgarishi mumkin. Xarid va ishga tushirish uchun internet kerak.')),btn('Qayta ulanish',retry));}
 export function productHero(p,actions,go,owned){
  const m=readMedia(p);
+ if(state.route==='product')showWallpaper(m.banner||m.wallpaper||m.cover||'');
  return el('section',{class:'storeProductHero'},artwork(p,'hero'),el('div',{class:'storeProductHeroText'},el('div',{class:'storeProductTop'},btn('← Store',()=>go('store')),el('span',{class:'eyebrow'},productKinds[p.kind]||p.kind)),m.logo?mediaImage(m.logo,p.name+' logosi',{class:'storeHeroLogo'}):null,el('h1',{},p.name),el('div',{class:'storeHeroMeta'},runtimeBadge(p.runtime),el('span',{},owned?'Kutubxonada':priceLabel(p))),el('div',{class:'storeProductActions'},actions)));
 }

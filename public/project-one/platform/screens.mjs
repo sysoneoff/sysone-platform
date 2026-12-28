@@ -178,6 +178,7 @@ export async function screen(name, go, params = {}) {
     };
     function render(focus=false) {
       panel.dataset.mode=mode;
+      if(state.route==='signin')document.body.dataset.auraAuthMode=mode;
       const register=mode==='register', content=[];
       const tabs=el('div',{class:'authTabs',role:'group',ariaLabel:'Hisob rejimi'},
         ...[['login','Kirish'],['register','Ro‘yxatdan o‘tish']].map(([key,title])=>btn(title,()=>{mode=key;render(true)},{'aria-pressed':String(mode===key)})));
@@ -196,7 +197,7 @@ export async function screen(name, go, params = {}) {
       if(!register&&state.me?.password)content.push(btn('Parol bilan kirish',()=>sheet('Parol bilan kirish',form([['email','Email','email'],['password','Parol','password']],'Kirish',async v=>{await api('auth/login',v);await refresh();await go('home');})),{class:'authSecondary'}));
       if(!content.length)content.push(el('p',{class:'authMessage'},'Bu rejimda kirish usuli hali ulanmagan.'),btn('Qayta tekshirish',async()=>{await refresh();render();},{class:'authSecondary'}));
       panel.replaceChildren(
-        el('div',{class:'authBrand'},el('img',{src:'../assets/brand/white.svg',alt:''}),el('span',{},'SYSONE')),
+        el('div',{class:'authBrand'},el('img',{src:'../assets/brand/aura-diamond.webp',alt:''}),el('span',{},'SYSONE')),
         el('h1',{id:'authTitle'},register?'Hisob yarating':'Hisobga kirish'),
         el('p',{class:'authIntro'},register?'O‘yinlar, dasturlar va shaxsiy kutubxonangiz uchun yagona hisob.':'O‘yinlar va dasturlaringizga qaytish uchun hisobingizga kiring.'),
         Object.hasOwn(messages,params.auth)?el('div',{class:'authMessage',role:'alert'},messages[params.auth]):null,

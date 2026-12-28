@@ -101,7 +101,17 @@ export function bootPlan(record, reduced, seen) {
   const instant=settings.mode==='instant';
   return {settings,play,duration:play?(instant?1200:Math.max(1650,edition.design.experience?.bootMs||1650)):0,visual:instant?'instant-gif':'white-fade'};
 }
-let sceneRef='',wallCleanup=0;
+let sceneRef='',wallCleanup=0, auraRef='',auraEpoch=0;
+// Last selection wins. A failed banner always returns to the branded Crystal.
+function showAuraBanner(src){
+  const stage=document.querySelector('.auraWallBanner');if(!stage)return;
+  if(src===auraRef)return;auraRef=src;const epoch=++auraEpoch;
+  stage.classList.remove('hasBanner');stage.replaceChildren();if(!src)return;
+  const image=new Image();image.alt='';image.decoding='async';image.draggable=false;
+  image.addEventListener('load',()=>{if(epoch!==auraEpoch)return;stage.replaceChildren(image);stage.classList.add('hasBanner');},{once:true});
+  image.addEventListener('error',()=>{if(epoch!==auraEpoch)return;stage.classList.remove('hasBanner');stage.replaceChildren();auraRef='';},{once:true});
+  image.src=src;
+}
 function settleWallpaper(){
   clearTimeout(wallCleanup);wallCleanup=0;
   document.querySelectorAll('#wall .wallScene:not(.current)').forEach(node=>node.remove());
@@ -109,6 +119,7 @@ function settleWallpaper(){
 export function showWallpaper(ref = '') {
   const wall=$('#wall');
   const src=state.edition?.layout.wallMode==='plain'?'':(mediaUrl(ref)||asset(ref));
+  showAuraBanner(src);
   if(src===sceneRef)return;
   sceneRef=src;
   settleWallpaper();
