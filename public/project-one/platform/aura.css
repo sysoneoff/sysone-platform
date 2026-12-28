@@ -136,3 +136,94 @@ html:not([data-native-boot=true]) body.auraEntered:not(.reduced):not(.contrast):
 body.contrast .auraSearchHero,body.contrast .auraSearchResults>.item{background:var(--surface);border:1px solid var(--ink)}
 body.contrast .auraSearchInput input{background:var(--surface);color:var(--ink)}
 @media(max-width:520px){.auraSearchFilters{grid-template-columns:1fr}.auraSearchInput{grid-template-columns:minmax(0,1fr) auto}.auraSearchHero{padding:18px}}
+
+/* AURA PRISM — editorial crystal cards and a precision glass navigation rail.
+   All surfaces stay real buttons; only their artwork moves. */
+body:not(.contrast) .workspace>header{
+  background:linear-gradient(110deg,#101523e8,#17182be6 55%,#141a2aeb);
+  border-bottom:1px solid #b5b5ff25;box-shadow:0 8px 26px #04071330;
+}
+body:not(.contrast) #navigation{
+  position:relative;isolation:isolate;align-self:stretch;border:1px solid #a4b1e638;
+  border-radius:22px;background:linear-gradient(165deg,#212d45b8,#0e1525de 65%,#33264d95);
+  box-shadow:inset 0 1px 0 #ffffff19,0 16px 36px #0005;gap:7px;padding:10px 9px;
+}
+body:not(.contrast) #navigation button{position:relative;min-height:55px;border-radius:12px!important;color:#cbd4e8}
+body:not(.contrast) #navigation button:hover{background:#a2aeff16}
+body:not(.contrast) #navigation button[aria-current=page],body:not(.contrast) #navigation button.active{
+  background:linear-gradient(145deg,#a6b4ff30,#7363c526)!important;color:#f7f5ff!important;
+  border:1px solid #c4c0ff7a!important;box-shadow:inset 0 1px 0 #ffffff30,0 0 17px #aca4ff28!important
+}
+body:not(.contrast) #navigation button[aria-current=page]::before,body:not(.contrast) #navigation button.active::before{
+  content:'';position:absolute;left:-6px;top:21%;height:58%;width:3px;border-radius:3px;
+  background:linear-gradient(#e8e5ff,#9d82ff);box-shadow:0 0 9px #aea3ff
+}
+body:not(.contrast) .workspace footer:not([hidden]){background:#141925cf;border-top:1px solid #a8a4ff22;}
+body:not(.contrast) .homeEditorial .homeFeature{
+  border-radius:26px;background:linear-gradient(108deg,#101727f5 0%,#19213bca 46%,#242c5126 100%);
+  border:1px solid #c6c5ff36;box-shadow:inset 0 1px 0 #fff1,0 18px 42px #0004;
+}
+body:not(.contrast)[data-aura-wallpaper=true] .homeEditorial .homeFeature{
+  min-height:clamp(185px,19vw,270px);background:linear-gradient(110deg,#111829f2,#1c2341ab 53%,#222b4730);
+  border-color:#b2b7e839;box-shadow:inset 0 1px 0 #cbd5ff17,0 16px 38px #0003
+}
+body:not(.contrast) #page .homeEditorial .rail{grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:20px;padding:6px 5px 12px;}
+body:not(.contrast) #page .homeEditorial .tile,body:not(.contrast) #page .homeEditorial .tile.active{
+  position:relative;isolation:isolate;overflow:hidden;
+  min-height:158px;height:clamp(160px,14vw,205px);padding:15px 17px 14px;
+  display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;
+  border-radius:20px 8px 20px 8px;border:1px solid color-mix(in srgb,var(--role,#b0bfff) 46%,#ffffff0f);
+  box-shadow:inset 0 1px 0 #ffffff28,0 14px 28px #03061070;
+  color:#f7f7ff;text-align:left;transition:transform .24s ease,border-color .24s,box-shadow .24s;
+}
+body:not(.contrast) #page .homeEditorial .tile.systemTile{
+  background:linear-gradient(145deg,color-mix(in srgb,var(--role-surface,#26365b) 80%,#283044) 0%,#121a2bab 48%,#151a2cee 100%);
+  backdrop-filter:blur(9px)
+}
+body:not(.contrast) #page .homeEditorial .tile::before{
+  content:'';position:absolute;z-index:-1;inset:0;pointer-events:none;
+  background:linear-gradient(125deg,#ffffff1c,transparent 35%,transparent 62%,color-mix(in srgb,var(--role,#b0bfff) 23%,transparent));
+}
+body:not(.contrast) #page .homeEditorial .tile::after{
+  content:'';position:absolute;inset:auto 9% 0;height:1px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,var(--role,#b0bfff),transparent);opacity:.65;
+}
+body:not(.contrast) #page .homeEditorial .tile:is(.active,:hover,:focus-visible){
+  transform:translateY(-4px);border:1px solid var(--role,#b0bfff);
+  box-shadow:inset 0 1px 0 #ffffff45,0 13px 26px #0006,0 0 22px color-mix(in srgb,var(--role,#b0bfff) 25%,transparent);
+}
+body:not(.contrast) .auraTileIndex{align-self:flex-end;font:600 10px system-ui;letter-spacing:.18em;color:var(--role,#b0bfff);opacity:.8}
+body:not(.contrast) .auraTileVisual{
+  position:absolute;top:16%;left:12%;width:70px;height:70px;display:grid;place-items:center;
+  transform:rotate(-7deg);border-radius:18px 7px 18px 7px;
+  background:linear-gradient(145deg,color-mix(in srgb,var(--role,#b0bfff) 28%,#1b2438),#101a2b80);
+  border:1px solid color-mix(in srgb,var(--role,#b0bfff) 65%,transparent);
+  box-shadow:inset 0 1px 0 #ffffff5e,5px 7px 0 #13192a80,9px 11px 0 color-mix(in srgb,var(--role,#b0bfff) 20%,transparent),0 10px 22px #0006;
+  transition:transform .28s ease;
+}
+body:not(.contrast) .auraTileVisual .glyph{width:35px!important;height:35px!important;color:var(--role,#b0bfff)!important;transform:rotate(7deg);filter:drop-shadow(0 0 5px color-mix(in srgb,var(--role,#b0bfff) 60%,transparent))}
+body:not(.contrast) .tile:is(.active,:hover,:focus-visible) .auraTileVisual{transform:rotate(-3deg) translateY(-3px)}
+body:not(.contrast) .auraTileCaption{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;min-width:0;text-shadow:0 2px 7px #060910}
+body:not(.contrast) .auraTileName{font-size:15px!important;font-weight:650;line-height:1.3;overflow-wrap:anywhere;text-align:left;}
+body:not(.contrast) .auraTileArrow{width:27px;height:27px;display:grid;place-items:center;flex:none;border-radius:9px;color:var(--role,#b0bfff);border:1px solid #ffffff21;background:#0d14257c;font-size:17px!important}
+body:not(.contrast) .tile.covered .auraTileVisual{opacity:.72}
+body.contrast .auraTileIndex,body.contrast .auraTileArrow{display:none}
+body.contrast .auraTileCaption{display:block}
+body:not(.contrast) .signalFacts article{border-radius:18px 7px 18px 7px;background:linear-gradient(150deg,#232a3dbb,#151a26ed);border:1px solid #a5b0ed35;box-shadow:inset 0 1px 0 #ffffff12,0 10px 25px #0003}
+body:not(.contrast) #page :is(.storeCard,.libraryCard){border-radius:18px 7px 18px 7px;border:1px solid #a6b3ed38;background:linear-gradient(150deg,#242d44,#151b27);box-shadow:inset 0 1px 0 #ffffff13,0 14px 32px #0004}
+body:not(.contrast) #page :is(.storeCard,.libraryCard):is(:hover,:focus-visible){border-color:#c2b8ff;box-shadow:0 12px 28px #0006,0 0 16px #a998ff20}
+@media(max-width:850px){
+ body:not(.contrast) #navigation{margin:8px 10px;border-radius:16px;gap:6px;padding:6px 8px}
+ body:not(.contrast) #navigation button{min-height:49px}
+ body:not(.contrast) #navigation button[aria-current=page]::before,body:not(.contrast) #navigation button.active::before{left:24%;top:auto;bottom:-4px;width:52%;height:2px}
+ body:not(.contrast) #page .homeEditorial .rail{grid-template-columns:repeat(auto-fill,minmax(min(100%,145px),1fr));gap:12px;padding:4px 0 9px}
+ body:not(.contrast) #page .homeEditorial .tile,body:not(.contrast) #page .homeEditorial .tile.active{height:136px;min-height:136px;padding:12px}
+ body:not(.contrast) .auraTileVisual{width:49px;height:49px;top:15%;left:12%}
+ body:not(.contrast) .auraTileVisual .glyph{width:27px!important;height:27px!important}
+ body:not(.contrast) .auraTileName{font-size:13px!important}
+ body:not(.contrast) .auraTileArrow{width:22px;height:22px;font-size:13px!important}
+ body:not(.contrast) #page .homeEditorial .tile.systemTile{backdrop-filter:none}
+}
+body.reduced .auraTileVisual,body[data-quality=eco] .auraTileVisual{transition:none;transform:none}
+body.reduced .homeEditorial .tile,body[data-quality=eco] .homeEditorial .tile{transition:none!important;transform:none!important;backdrop-filter:none!important}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){.auraTileVisual,.homeEditorial .tile{transition:none!important;transform:none!important}}

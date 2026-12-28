@@ -337,7 +337,11 @@ function home(main, filter = 'home', previousKey = null) {
     main.append(section);
   }
   const tiles = items.map((x,i) => {
-    const tile = btn([glyph(x.icon), el('span',{},x.title)], () => {if(i!==state.index)select(i,true);return activate();}, {class:'tile',ariaLabel:x.title,title:x.title});
+    const tile = btn([
+      el('span',{class:'auraTileIndex','aria-hidden':'true'},String(i+1).padStart(2,'0')),
+      el('span',{class:'auraTileVisual','aria-hidden':'true'},glyph(x.icon)),
+      el('span',{class:'auraTileCaption'},el('span',{class:'auraTileName'},x.title),el('span',{class:'auraTileArrow','aria-hidden':'true'},'↗'))
+    ], () => {if(i!==state.index)select(i,true);return activate();}, {class:'tile',ariaLabel:x.title,title:x.title});
     tile.dataset.tone = String(i % 4);
     if (!x.product) tile.classList.add('systemTile');
     tile.dataset.railKey = (x.product ? 'product:' : 'system:') + x.k;
