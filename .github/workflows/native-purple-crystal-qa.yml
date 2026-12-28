@@ -1,0 +1,72 @@
+name: Native Purple Crystal branch QA
+on:
+  push:
+    branches: ['development/aura-native-crystal-qa']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-purple-crystal-qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      RELEASE_VERSION: 1.1.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Validate native entry and brand assertions
+        shell: pwsh
+        run: node --test tests/platform/native-aura-entry.test.mjs
+      - name: Compile in-place WinUI catalog for staging
+        shell: pwsh
+        run: |
+          if ($env:RELEASE_VERSION -notmatch '^1\.1\.[1-9][0-9]{0,3}$') { throw "Release version allocation exhausted" }
+          dotnet build desktop/ProjectOne/ProjectOne.csproj -c Release -p:NativeShell=true -p:Platform=x64 "-p:Version=$env:RELEASE_VERSION" "-p:AssemblyVersion=$env:RELEASE_VERSION.0" "-p:FileVersion=$env:RELEASE_VERSION.0"
+          if ($LASTEXITCODE -ne 0) { throw "Native build failed" }
+      - name: Package unsigned staging preview and record its digest
+        shell: pwsh
+        run: |
+          $root = 'desktop/ProjectOne/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64'
+          foreach ($file in 'SysOne.exe','SysOne.dll','Microsoft.UI.Xaml.dll','brand.png','instant.gif','startup.ogg','focus.wav','confirm.wav','back.wav','error.wav','notification.wav','ambient-gaming.wav','ambient-programming.wav','ambient-store.wav') {
+            if (!(Test-Path "$root/$file")) { throw "Missing $file" }
+          }
+          tar.exe -a -cf SysOne-staging.zip -C $root .
+          if ($LASTEXITCODE) { throw "Preview archive failed" }
+          $hash = (Get-FileHash SysOne-staging.zip -Algorithm SHA256).Hash
+          "$hash  SysOne-staging.zip" | Set-Content SHA256SUMS -Encoding ascii
+          "Unsigned staging preview $env:GITHUB_SHA SHA256 $hash" >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SysOne-WinUI-UNSIGNED-staging-${{ github.sha }}
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            SysOne-staging.zip
+            SHA256SUMS
+      - name: Exercise unpacked WinUI preview through Windows UI Automation
+        timeout-minutes: 6
+        shell: powershell
+        run: |
+          # A new hosted runner only; no real user settings or credentials.
+          $prefs = Join-Path $env:LOCALAPPDATA 'SysOne/ProjectOne/staging-preferences-v1.json'
+          if (Test-Path -LiteralPath $prefs) { throw 'Hosted QA requires fresh staging preferences' }
+          New-Item -ItemType Directory -Force -Path (Split-Path -Parent $prefs) | Out-Null
+          '{"Motion":3,"RememberCatalog":false}' | Set-Content -LiteralPath $prefs -Encoding ascii
+          ./tests/windows/NativeSmoke.ps1 -Archive "$PWD/SysOne-staging.zip" -StressCycles 24 -EvidenceDirectory "$PWD/native-qa"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SysOne-Native-Windows-QA-evidence-${{ github.sha }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: native-qa/
+

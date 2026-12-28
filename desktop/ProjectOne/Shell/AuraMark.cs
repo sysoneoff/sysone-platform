@@ -10,12 +10,11 @@ using Windows.UI.ViewManagement;
 
 namespace SysOne.ProjectOne;
 
-// Native, bounded brand effect. Exact local company artwork, no remote pixels,
-// background timer, network work or animation when reduced motion is selected.
+// Exact packaged Purple Crystal. The only animated layer is a bounded
+// ambient halo; the artwork itself is never distorted or covered by old glint.
 internal sealed class AuraMark : Grid
 {
     private readonly Image image = new() { Stretch = Stretch.Uniform };
-    private readonly Image glint = new() { Stretch = Stretch.Uniform, Opacity = 0 };
     private readonly Ellipse halo = new() { IsHitTestVisible = false };
     private bool useMotion;
     private bool attached;
@@ -34,19 +33,16 @@ internal sealed class AuraMark : Grid
             RadiusX = .5,
             RadiusY = .5
         };
-        gradient.GradientStops.Add(new GradientStop { Color = Color.FromArgb(110, 54, 137, 255), Offset = 0 });
-        gradient.GradientStops.Add(new GradientStop { Color = Color.FromArgb(58, 133, 90, 255), Offset = .55 });
-        gradient.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0, 33, 95, 255), Offset = 1 });
+        gradient.GradientStops.Add(new GradientStop { Color = Color.FromArgb(83, 105, 140, 255), Offset = 0 });
+        gradient.GradientStops.Add(new GradientStop { Color = Color.FromArgb(65, 151, 104, 237), Offset = .55 });
+        gradient.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0, 151, 104, 237), Offset = 1 });
         halo.Fill = gradient;
-        Children.Add(halo);
+        // Small brand marks should be crisp, not surrounded by a distracting glow.
+        if (size >= 100) Children.Add(halo);
         image.ImageFailed += (_, _) => { if (!fallbackAttempted) { fallbackAttempted = true; image.Source = new BitmapImage(new Uri("ms-appx:///brand.png")); } };
-        image.Margin = new Thickness(size * .08);
-        // Keep decode memory proportional to native element size.
-        image.Source = new BitmapImage(new Uri("ms-appx:///aura-diamond.png")) { DecodePixelWidth = (int)Math.Ceiling(size * 2) };
+        image.Margin = new Thickness(size * .04);
+        image.Source = new BitmapImage(new Uri("ms-appx:///aura-diamond.png")) { DecodePixelWidth = Math.Min(768, (int)Math.Ceiling(size * 2)) };
         Children.Add(image);
-        glint.Margin = image.Margin;
-        glint.Source = new BitmapImage(new Uri("ms-appx:///aura-glint.png")) { DecodePixelWidth = (int)Math.Ceiling(size * 2) };
-        Children.Add(glint);
         Loaded += (_, _) => { attached = true; Apply(); };
         Unloaded += (_, _) => { StopAnimation(); attached = false; };
     }
@@ -59,46 +55,36 @@ internal sealed class AuraMark : Grid
 
     private void Apply()
     {
-        if (!attached) return;
+        if (!attached || !Children.Contains(halo)) return;
         var highContrast = new AccessibilitySettings().HighContrast;
         halo.Visibility = highContrast ? Visibility.Collapsed : Visibility.Visible;
-        var visual = ElementCompositionPreview.GetElementVisual(halo);
-        var crystal = ElementCompositionPreview.GetElementVisual(glint);
-        bool animate = useMotion && !highContrast && new UISettings().AnimationsEnabled;
+        bool animate = useMotion && !highContrast && new UISettings().AnimationsEnabled && Visibility == Visibility.Visible;
         if (animate == playing) return;
-        playing = animate;
-        visual.StopAnimation("Opacity");
-        visual.Opacity = 1;
-        crystal.StopAnimation("Opacity");
-        crystal.Opacity = 0;
+        StopAnimation();
         if (!animate) return;
+        var visual = ElementCompositionPreview.GetElementVisual(halo);
         var animation = visual.Compositor.CreateScalarKeyFrameAnimation();
-        animation.InsertKeyFrame(0f, .62f);
+        animation.InsertKeyFrame(0f, .65f);
         animation.InsertKeyFrame(.5f, 1f);
-        animation.InsertKeyFrame(1f, .62f);
-        animation.Duration = TimeSpan.FromSeconds(4.8);
+        animation.InsertKeyFrame(1f, .65f);
+        animation.Duration = TimeSpan.FromSeconds(7);
         animation.IterationBehavior = Microsoft.UI.Composition.AnimationIterationBehavior.Forever;
         visual.StartAnimation("Opacity", animation);
-        var sparkle = crystal.Compositor.CreateScalarKeyFrameAnimation();
-        sparkle.InsertKeyFrame(0f, 0f);
-        sparkle.InsertKeyFrame(.45f, .85f);
-        sparkle.InsertKeyFrame(1f, 0f);
-        sparkle.Duration = animation.Duration;
-        sparkle.IterationBehavior = Microsoft.UI.Composition.AnimationIterationBehavior.Forever;
-        crystal.StartAnimation("Opacity", sparkle);
+        playing = true;
     }
 
     private void StopAnimation()
     {
-        ElementCompositionPreview.GetElementVisual(halo).StopAnimation("Opacity");
-        ElementCompositionPreview.GetElementVisual(glint).StopAnimation("Opacity");
+        if (!playing) return;
+        var visual = ElementCompositionPreview.GetElementVisual(halo);
+        visual.StopAnimation("Opacity");
+        visual.Opacity = 1;
         playing = false;
     }
 
     public void Stop()
     {
         useMotion = false;
-        if (attached) Apply();
-        else if (playing) StopAnimation();
+        StopAnimation();
     }
 }

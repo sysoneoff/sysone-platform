@@ -79,13 +79,13 @@ public partial class App : Application
             !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
         {
             var caption = window.AppWindow.TitleBar;
-            var dark = Windows.UI.Color.FromArgb(255, 13, 21, 40);
+            var dark = Windows.UI.Color.FromArgb(255, 17, 20, 29);
             var white = Windows.UI.Color.FromArgb(255, 240, 245, 255);
             caption.BackgroundColor = caption.InactiveBackgroundColor = dark;
             caption.ForegroundColor = caption.InactiveForegroundColor = white;
             caption.ButtonBackgroundColor = caption.ButtonInactiveBackgroundColor = dark;
             caption.ButtonForegroundColor = caption.ButtonInactiveForegroundColor = white;
-            caption.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(255, 34, 52, 85);
+            caption.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(255, 48, 42, 65);
             caption.ButtonHoverForegroundColor = white;
         }
         window.Activate();
@@ -104,7 +104,7 @@ internal sealed class Home
     private readonly Action minimizeWindow;
     private readonly Action restoreWindow;
     private readonly Transition transition = new();
-    private readonly BootOverlay boot = new();
+    private readonly StartupGate boot = new();
     private TimeSpan? bootDuration;
     private readonly SoundEngine sound = new();
     private readonly StoreSurface storeSurface = new();
@@ -130,7 +130,7 @@ internal sealed class Home
     private readonly List<Button> auraQuickButtons = new();
     private Border? auraFeatureOutline;
     private readonly AuraMark auraMark = new(42);
-    private readonly AuraMark heroMark = new(164);
+    private readonly AuraMark heroMark = new(200);
     private ColumnDefinition? artworkColumn;
     private TextBlock? overviewHeading;
     private readonly List<TextBlock> sidebarSectionTitles = new();
@@ -390,8 +390,7 @@ internal sealed class Home
         home.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) =>
         {
             RefreshTaskCapsule();
-            heroMark.SetMotion(shellForeground && home.Visibility == Visibility.Visible &&
-                heroMark.Visibility == Visibility.Visible && (transition.Effective(preferences.Motion) is MotionMode.Balanced or MotionMode.Max));
+            ApplyHeroMark((products.SelectedItem as HomeRailTile)?.Product);
         });
         controlOverlay.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => RefreshTaskCapsule());
         foreach (var surface in new FrameworkElement[] { home, storeSurface, settingsSurface, librarySurface, page, helpSurface })
@@ -400,9 +399,7 @@ internal sealed class Home
             View.Children.Add(surface);
         }
         Grid.SetColumnSpan(controlOverlay, 2);
-        Grid.SetColumnSpan(boot, 2);
         View.Children.Add(controlOverlay);
-        View.Children.Add(boot);
         FrameworkElement detailBackground = home;
         ListView detailList = products;
         FrameworkElement? detailSource = null;
@@ -1966,17 +1963,15 @@ internal sealed class Home
         var libraryNav = IconButton(library, "\uE8F1", "Your Library");
         var helpNav = IconButton(new Button(), "\uE897", "Help and support");
         helpNav.Click += (_, _) => { if (helpSurface.Visibility != Visibility.Visible || informationKey != "system:help") NavigateHomeAction(OpenHelp); };
-        var hubNav = IconButton(new Button(), "\uE80A", "Smart Hub");
-        hubNav.Click += (_, _) => { if (helpSurface.Visibility != Visibility.Visible || informationKey != "system:hub") NavigateHomeAction(OpenSmartHub); };
         AddGroup("WORKSPACE", goHome, storeNav, libraryNav, downloads);
         AddGroup("ACCOUNT & DEVICE", IconButton(profile, "\uE77B", "Profile"), IconButton(settings, "\uE713", "Settings"),
-            helpNav, hubNav, gallery, achievements, switcher);
+            helpNav, gallery, achievements, switcher);
         AddGroup("TOOLS", searchButton, IconButton(reload, "\uE72C", "Refresh"), audio,
             IconButton(commands, "\uE92E", "Commands"), fullscreen, IconButton(center, "\uE712", "Control Center"),
             IconButton(power, "\uE7E8", "Power"));
         sidebarSurface = new Border { Padding = new Thickness(10), Child = new ScrollViewer { Content = sidebar,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } };
-        // Insert before full-window overlays; the persistent column is still blocked while a dialog or boot is open.
+        // Insert before full-window overlays; the persistent column sits underneath the control overlay.
         View.Children.Insert(0, sidebarSurface);
         // Use a quiet accent marker for the visible route. Keep Windows' own focus visual.
         void UpdateRouteSelection()
@@ -1985,8 +1980,8 @@ internal sealed class Home
                 : storeSurface.Visibility == Visibility.Visible ? storeNav
                 : librarySurface.Visibility == Visibility.Visible ? libraryNav
                 : settingsSurface.Visibility == Visibility.Visible ? settings
-                : helpSurface.Visibility == Visibility.Visible ? informationKey == "system:hub" ? hubNav : helpNav : goHome;
-            var routes = new[] { goHome, storeNav, libraryNav, settings, hubNav, helpNav };
+                : helpSurface.Visibility == Visibility.Visible ? helpNav : goHome;
+            var routes = new[] { goHome, storeNav, libraryNav, settings, helpNav };
             foreach (var button in routes)
             {
                 button.FontWeight = ReferenceEquals(route, button) ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
@@ -2176,7 +2171,7 @@ internal sealed class Home
                 productDetails.Visibility = Visibility.Collapsed;
                 wallpaper.Show(null);
                 wallpaperShade.Visibility = Visibility.Collapsed;
-                heroMark.Visibility = Visibility.Visible;
+                ApplyHeroMark(null);
                 return;
             }
             var product = current.Product;
@@ -2184,8 +2179,7 @@ internal sealed class Home
             productDetails.Content = product == null ? "Open  →" : "Product details  →";
             wallpaper.Show(HomeArtwork(product));
             wallpaperShade.Visibility = HomeArtwork(product) is null ? Visibility.Collapsed : Visibility.Visible;
-            heroMark.Visibility = View.ActualWidth is > 0 and < 840 || HomeArtwork(product) != null ? Visibility.Collapsed : Visibility.Visible;
-            heroMark.SetMotion(shellForeground && heroMark.Visibility == Visibility.Visible && (transition.Effective(preferences.Motion) is MotionMode.Balanced or MotionMode.Max));
+            ApplyHeroMark(product);
             heroKicker.Text = product == null ? "SYSONE AURA / WORKSPACE" : "SYSONE AURA / " + (product.Kind == "GAME" ? "GAME" : "APP");
             heroHeading.Text = current.Title;
             details.Text = current.Description;
@@ -2376,11 +2370,21 @@ internal sealed class Home
         details.MaxLines = View.ActualHeight < 580 ? 2 : 3;
         if (featureSurface != null) featureSurface.Visibility = View.ActualHeight < 500 ? Visibility.Collapsed : Visibility.Visible;
         if (quickActions != null) quickActions.Visibility = View.ActualHeight < 640 || View.ActualWidth < 630 ? Visibility.Collapsed : Visibility.Visible;
-        heroMark.Visibility = compact || HomeArtwork((products.SelectedItem as HomeRailTile)?.Product) != null ? Visibility.Collapsed : Visibility.Visible;
-        heroMark.SetMotion(shellForeground && home.Visibility == Visibility.Visible &&
-            heroMark.Visibility == Visibility.Visible && (transition.Effective(preferences.Motion) is MotionMode.Balanced or MotionMode.Max));
+        ApplyHeroMark((products.SelectedItem as HomeRailTile)?.Product);
         if (next != railTileSize) { railTileSize = next; ShowSection(); }
         else SizeRail();
+    }
+
+    // A single visibility/motion decision prevents stale artwork or a compositor
+    // animation from carrying over after a route, preference or window change.
+    private void ApplyHeroMark(Product? product)
+    {
+        var highContrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+        var visible = !preferences.HideHomeWallpaper && !highContrast &&
+            !(View.ActualWidth is > 0 and < 840) && HomeArtwork(product) == null;
+        heroMark.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        heroMark.SetMotion(visible && shellForeground && home.Visibility == Visibility.Visible &&
+            (transition.Effective(preferences.Motion) is MotionMode.Balanced or MotionMode.Max));
     }
 
     private string? HomeArtwork(Product? product) =>
@@ -2395,34 +2399,45 @@ internal sealed class Home
         var background = highContrast
             ? new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Background)
             : Windows.UI.Color.FromArgb(255, 7, 13, 27);
-        var surface = highContrast ? background : Windows.UI.Color.FromArgb(255, 13, 21, 40);
+        var surface = highContrast ? background : Windows.UI.Color.FromArgb(255, 17, 20, 29);
         View.Background = new SolidColorBrush(background);
         home.Background = new SolidColorBrush(background);
         wallpaper.SetMotion(highContrast ? MotionMode.Off : transition.Effective(preferences.Motion));
         wallpaper.Visibility = wallpaperShade.Visibility = highContrast || preferences.HideHomeWallpaper
             ? Visibility.Collapsed : Visibility.Visible;
         wallpaper.Show(HomeArtwork((products.SelectedItem as HomeRailTile)?.Product));
-        heroMark.Visibility = View.ActualWidth is > 0 and < 840 || HomeArtwork((products.SelectedItem as HomeRailTile)?.Product) != null
-            ? Visibility.Collapsed : Visibility.Visible;
+        ApplyHeroMark((products.SelectedItem as HomeRailTile)?.Product);
         if (sidebarSurface != null) sidebarSurface.Background = new SolidColorBrush(surface);
         if (featureSurface != null) featureSurface.Background = new SolidColorBrush(surface);
         var effective = transition.Effective(preferences.Motion);
         bool glow = shellForeground && (effective is MotionMode.Balanced or MotionMode.Max) && !highContrast;
         auraMark.SetMotion(glow);
-        heroMark.SetMotion(glow && home.Visibility == Visibility.Visible && heroMark.Visibility == Visibility.Visible);
         if (auraFeatureOutline != null) auraFeatureOutline.BorderBrush = highContrast
-            ? null : new SolidColorBrush(Windows.UI.Color.FromArgb(150, 118, 170, 255));
-        foreach (var button in auraQuickButtons)
+            ? null : new SolidColorBrush(Windows.UI.Color.FromArgb(105, 180, 160, 243));
+        // Distinct destination accents complement the AURA crystal instead of
+        // painting every action with the same gradient.
+        var quickColors = new[] {
+            Windows.UI.Color.FromArgb(255, 53, 41, 75), // Library: lavender
+            Windows.UI.Color.FromArgb(255, 23, 55, 46), // Store: mint
+            Windows.UI.Color.FromArgb(255, 67, 46, 32)  // Downloads: amber
+        };
+        var quickEdges = new[] {
+            Windows.UI.Color.FromArgb(190, 207, 185, 255),
+            Windows.UI.Color.FromArgb(190, 130, 226, 187),
+            Windows.UI.Color.FromArgb(190, 255, 208, 154)
+        };
+        for (int i = 0; i < auraQuickButtons.Count; i++)
         {
+            var button = auraQuickButtons[i];
             if (highContrast) { button.ClearValue(Control.BackgroundProperty); button.ClearValue(Control.BorderBrushProperty); }
             else
             {
                 var tileGradient = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0),
                     EndPoint = new Windows.Foundation.Point(1, 1) };
-                tileGradient.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(255, 21, 38, 73), Offset = 0 });
-                tileGradient.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(255, 29, 34, 70), Offset = 1 });
+                tileGradient.GradientStops.Add(new GradientStop { Color = quickColors[i % quickColors.Length], Offset = 0 });
+                tileGradient.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(255, 23, 27, 36), Offset = 1 });
                 button.Background = tileGradient;
-                button.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(190, 104, 169, 255));
+                button.BorderBrush = new SolidColorBrush(quickEdges[i % quickEdges.Length]);
             }
         }
         if (!highContrast)
@@ -2476,8 +2491,9 @@ internal sealed class Home
                 sound.Apply(preferences.Sound);
                 sound.SetSection(sectionIndex);
                 UpdateMaterials();
-                if (!boot.IsFinished) sound.Play(Cue.Startup);
-                boot.Start(preferences.Motion);
+                // Direct entry: finish as soon as local preferences are loaded.
+                // Catalog/account requests continue independently; no startup audio.
+                boot.Stop();
             }
             if (preferences.RememberCatalog && items is null)
             {
