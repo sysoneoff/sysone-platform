@@ -32,7 +32,7 @@ try{
   fail=true;await page.reload();await page.getByText('Katalogga ulanishning imkoni bo‘lmadi.').waitFor();fail=false;await page.getByRole('button',{name:'Qayta urinish'}).click();await page.locator('#catalog').getByRole('heading',{name:'QA Game'}).waitFor();
   await page.unroute('**/api/v1/me');await page.route('**/api/v1/me',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({profile:{id:'fixture-only',name:'QA'}})}));
   await page.goto(base+'/welcome');await page.locator('[data-aura-diamond]').waitFor();assert.equal(new URL(page.url()).pathname,'/welcome');
-  await page.goto(base);await page.waitForURL('**/project-one/platform/?view=home');
+  await page.goto(base);await page.waitForURL(u=>u.pathname.replace(/\/$/,'')==='/project-one/platform'&&u.searchParams.get('view')==='home');
   assert.deepEqual(errors,[]);console.log('PASS storefront',width,height,'filter/search/detail/retry');await page.close();
  }
 }finally{await browser?.close();next.kill();}
