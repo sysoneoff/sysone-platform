@@ -123,6 +123,8 @@ internal sealed class LibraryPanel(Account account, FrameworkElement root, Cance
         return true;
     }
 
+    public Task<bool> AuthenticateAsync(Identity methods) => Login(methods);
+
     public async Task Open(Product? claim = null)
     {
         var signingOut = false;

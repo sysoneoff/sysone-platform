@@ -48,10 +48,14 @@ test('Home system rail excludes Smart Hub; diagnostics remain available',()=>{
  assert.doesNotMatch(hub,/deviceMemory|hardwareConcurrency|navigator\.storage\.estimate/);
 });
 
-test('Crystal wallpaper is decorative, home-only and honors motion/artwork preferences',()=>{
+test('Crystal wallpaper is decorative, persistent across routes and honors motion/artwork preferences',()=>{
  const html=read('index.html'),aura=read('aura.css');
  assert.match(html,/class="auraWallpaper" aria-hidden="true"/);
- assert.match(a,/dataset\.auraWallpaper = String\(name === 'home'\)/);
+ assert.match(a,/dataset\.auraWallpaper = 'true'/);
+ assert.match(a,/dataset\.auraRoute = name/);
+ assert.match(html,/id="auraDockEdge"[^>]*aria-controls="navigation"/);
+ assert.match(aura,/\.auraGemStage\{[^}]*transition:transform/);
+ assert.match(aura,/data-aura-dock-open=true/);
  assert.match(aura,/\.auraWallpaper\{display:none;[^}]*pointer-events:none/);
  assert.match(aura,/\[data-aura-wallpaper=true\]:not\(\[data-hide-home-artwork=true\]\) \.auraWallpaper\{display:block\}/);
  assert.match(aura,/prefers-reduced-motion:reduce/);
