@@ -181,7 +181,8 @@ public static class SysOneQaWindow {
 }
 try {
     [void](Wait-SysOneControl 'Home carousel' 40)
-    Wait-SysOneControlGone 'Skip intro'
+    Assert-SysOneControlGone 'Skip intro'
+    Assert-SysOneControlGone 'Smart Hub'
     # Production workspace: persistent navigation and synchronized overview search.
     [void](Wait-SysOneControl 'Browse Store')
     [void](Wait-SysOneControl 'Your Library')
@@ -198,10 +199,14 @@ try {
     Invoke-SysOneButton 'Home'
     Wait-SysOneControlGone 'Library Back'
     [void](Wait-SysOneControl 'Search workspace products')
-    # AURA logo is decorative but packaged; validate exact same archive source as the boot/sidebar.
+    # AURA logo is decorative but packaged; validate the approved native crystal resource.
     $auraMark = Join-Path $dir 'aura-diamond.png'
     if (!(Test-Path -LiteralPath $auraMark) -or (Get-Item -LiteralPath $auraMark).Length -lt 1024) {
         throw 'AURA brand artwork missing from native package'
+    }
+    $expectedAura = '98a267d41d1ad02268c6f71b88ebc5aa7a3c658d84ea1750809a44877260b52f'
+    if ((Get-FileHash -LiteralPath $auraMark -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expectedAura) {
+        throw 'Native Purple Crystal does not match the approved package asset'
     }
     $rootElement = [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
     $quickCondition = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Quick Store')
@@ -283,7 +288,8 @@ try {
     Invoke-SysOneButton 'Help Back'
     Start-Sleep -Milliseconds 450
     Assert-SysOneControlGone 'Help Back'
-    Open-SysOneTile 'Smart Hub'
+    Invoke-SysOneButton 'Control Center'
+    Invoke-SysOneButton 'Catalog state'
     [void](Wait-SysOneControl 'Windows system drive')
     [void](Wait-SysOneControl 'Public catalog')
     Invoke-SysOneButton 'Smart Hub Back'
