@@ -143,6 +143,7 @@ internal sealed class Home
     private readonly AuraMark startupMark = new(290);
     private readonly WallpaperSurface routeWallpaper = new();
     private readonly AuraMark routeMark = new(420);
+    private bool backdropNear = true;
     private TextBlock? brandWordmark;
     private readonly List<TextBlock> sidebarLabels = new();
     private readonly CancellationTokenSource lifetime = new();
@@ -399,6 +400,7 @@ internal sealed class Home
         Grid.SetColumnSpan(routeMark, 2);
         routeMark.HorizontalAlignment = HorizontalAlignment.Right;
         routeMark.Margin = new Thickness(0, 0, 48, 0);
+        routeMark.Loaded += (_, _) => SetBackdropNear(backdropNear);
         View.Children.Add(routeMark);
         View.Children.Add(routeWallpaper);
         home.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) =>
@@ -1991,13 +1993,14 @@ internal sealed class Home
         sidebarSurface.HorizontalAlignment = HorizontalAlignment.Left;
         sidebarSurface.Visibility = Visibility.Collapsed;
         Grid.SetColumnSpan(sidebarSurface, 2);
-        View.Children.Insert(View.Children.IndexOf(controlOverlay), sidebarSurface);
+        View.Children.Remove(controlOverlay); View.Children.Add(sidebarSurface); View.Children.Add(controlOverlay);
         dockToggle = new Button { Content = "☰", Width = 34, Height = 42, Padding = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(dockToggle, "Show workspace navigation");
         ToolTipService.SetToolTip(dockToggle, "Workspace navigation · Alt+D");
-        View.Children.Insert(View.Children.IndexOf(sidebarSurface), dockToggle);
-        dockToggle.PointerEntered += (_, e) => { if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse) ShowDock(true); };
+        View.Children.Remove(sidebarSurface); View.Children.Remove(controlOverlay);
+        View.Children.Add(dockToggle); View.Children.Add(sidebarSurface); View.Children.Add(controlOverlay);
+        View.PointerMoved += (_, e) => { if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse && e.GetCurrentPoint(View).Position.X <= 12) ShowDock(true); };
         dockToggle.Click += (_, _) => { ShowDock(!dockOpen); if (dockOpen) goHome.Focus(FocusState.Programmatic); };
         sidebarSurface.PointerExited += (_, e) => { if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse)
             { var point = e.GetCurrentPoint(sidebarSurface).Position;
@@ -2147,12 +2150,10 @@ internal sealed class Home
         feature.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
         artworkColumn = new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) };
         feature.ColumnDefinitions.Add(artworkColumn);
-        feature.Children.Add(heroMark);
-        Grid.SetColumn(heroMark, 1);
-        feature.Children.Add(wallpaper);
-        feature.Children.Add(wallpaperShade);
-        Grid.SetColumn(wallpaper, 1);
-        Grid.SetColumn(wallpaperShade, 1);
+        // Keep compatibility controls mounted but visually quiet; the persistent backdrop spans all routes.
+        var legacyArtwork = new Grid { Opacity = 0, IsHitTestVisible = false };
+        legacyArtwork.Children.Add(heroMark); legacyArtwork.Children.Add(wallpaper); legacyArtwork.Children.Add(wallpaperShade);
+        Grid.SetColumn(legacyArtwork, 1); feature.Children.Add(legacyArtwork);
         feature.Children.Add(hero);
         auraFeatureOutline = new Border { CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1),
             IsHitTestVisible = false };
@@ -2271,10 +2272,11 @@ internal sealed class Home
             entryChecked = true;
             Identity identity;
             try { identity = await account.Me(lifetime.Token); }
-            catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException) { return; }
+            catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException) { SetBackdropNear(false); return; }
             if (lifetime.IsCancellationRequested) return;
-            if (identity.Profile != null) { SetSpacesIdentity(identity.Profile.Id); await OfferDockGuide(); return; }
-            if (!identity.Mail && !identity.Password && (identity.Oauth?.Length ?? 0) == 0) return;
+            if (!shellForeground || libraryOpen || transition.IsRunning || home.Visibility != Visibility.Visible) { SetBackdropNear(false); return; }
+            if (identity.Profile != null) { SetSpacesIdentity(identity.Profile.Id); SetBackdropNear(false); await OfferDockGuide(); return; }
+            if (!identity.Mail && !identity.Password && (identity.Oauth?.Length ?? 0) == 0) { SetBackdropNear(false); return; }
             var entry = new StackPanel { Spacing = 10 };
             entry.Children.Add(new AuraMark(228));
             entry.Children.Add(new TextBlock { Text = "Your SysOne account", FontSize = 24, TextWrapping = TextWrapping.Wrap });
@@ -2299,7 +2301,7 @@ internal sealed class Home
                 finally { sign.IsEnabled = true; }
             };
             browse.Click += (_, _) => CloseEntry();
-            void CloseEntry() { if (entryPanel != null) View.Children.Remove(entryPanel); entryPanel = null; transition.Reveal(home, preferences.Motion); products.Focus(FocusState.Programmatic); }
+            void CloseEntry() { if (entryPanel != null) View.Children.Remove(entryPanel); entryPanel = null; SetBackdropNear(false); transition.Reveal(home, preferences.Motion); products.Focus(FocusState.Programmatic); }
         }
         async Task OfferDockGuide()
         {
@@ -2317,9 +2319,25 @@ internal sealed class Home
         UpdateMaterials();
     }
 
+    private void SetBackdropNear(bool near)
+    {
+        backdropNear = near;
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(routeMark);
+        visual.StopAnimation("Scale");
+        visual.CenterPoint = new System.Numerics.Vector3(210, 210, 0);
+        var target = near ? 1.32f : 1f;
+        var from = visual.Scale;
+        visual.Scale = new System.Numerics.Vector3(target, target, 1);
+        if (transition.Effective(preferences.Motion) is MotionMode.Off or MotionMode.Performance) return;
+        var animation = visual.Compositor.CreateVector3KeyFrameAnimation();
+        animation.InsertKeyFrame(0, from);
+        animation.InsertKeyFrame(1, visual.Scale);
+        animation.Duration = TimeSpan.FromMilliseconds(360);
+        visual.StartAnimation("Scale", animation);
+    }
     private void ShowDock(bool open)
     {
-        if (sidebarSurface == null || dockToggle == null || dockOpen == open) return;
+        if (sidebarSurface == null || dockToggle == null || dockOpen == open || (open && (!boot.IsFinished || entryPanel != null))) return;
         dockOpen = open;
         sidebarSurface.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         dockToggle.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
