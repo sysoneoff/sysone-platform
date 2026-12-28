@@ -53,3 +53,46 @@ body:not(.contrast)[data-workspace-entry=true] .workspace{grid-template-columns:
  body:not(.contrast) #page .homeEditorial .homeAction{background:linear-gradient(120deg,#fff,#b6d9ff,#9ff4ff)!important;color:#101b32!important;border-radius:99px!important;box-shadow:0 0 20px #699aff55!important}
  body:not(.contrast) :is(#sheet,#commandDock){border-radius:24px!important;background:linear-gradient(145deg,#1d2b48,#111b30)!important;border:1px solid #9ac0ff55!important}
 }
+
+/* AURA Crystal: a single optical gemstone, gently drifting behind the entire home workspace. */
+.auraWallpaper{display:none;position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0;isolation:isolate;background:radial-gradient(ellipse at 80% 42%,#22478355 0%,transparent 54%),radial-gradient(ellipse at 68% 89%,#4d288c40,transparent 58%),linear-gradient(120deg,#080d19,#111e36 55%,#08111f)}
+body:not(.contrast)[data-aura-wallpaper=true]:not([data-hide-home-artwork=true]) .auraWallpaper{display:block}
+.auraWallpaper:before,.auraWallpaper:after{content:'';position:absolute;width:115%;height:48%;left:-7%;border-radius:50%;pointer-events:none;transform:rotate(-16deg);border-top:2px solid #86caff6b;box-shadow:0 -6px 45px #3f79fc40,inset 0 8px 60px #6d8aff16}
+.auraWallpaper:before{top:58%}.auraWallpaper:after{top:74%;border-color:#b78cff55;transform:rotate(10deg)}
+.auraWallGem{position:absolute;width:min(69vw,820px);aspect-ratio:1;right:-4%;top:50%;translate:0 -50%;isolation:isolate;opacity:.71;filter:drop-shadow(0 0 35px #387bff50);transform:perspective(1300px) rotateY(-8deg) rotateZ(-7deg);animation:auraCrystalDrift 18s ease-in-out infinite}
+.auraWallGem img{display:block;width:100%;height:100%;object-fit:contain;user-select:none;animation:auraCrystalLight 9s ease-in-out infinite}
+.auraWallGem:after{content:'';position:absolute;inset:0;mask:url('../assets/brand/aura-diamond.webp') center/contain no-repeat;background:linear-gradient(117deg,transparent 24%,#b9e9ff00 37%,#e8f4ffbc 49%,#70caff00 61%,transparent 75%) 150% 0/240% 100%;mix-blend-mode:screen;animation:auraCrystalShine 11s ease-in-out infinite}
+body:not(.contrast)[data-aura-wallpaper=true] .workspace{background:transparent}
+body:not(.contrast)[data-aura-wallpaper=true] .workspace>:not(.auraWallpaper){position:relative;z-index:1}
+body:not(.contrast)[data-aura-wallpaper=true] .homeEditorial .homeFeature{background:linear-gradient(100deg,#101a30ed,#111b30ac 52%,#101a3040);box-shadow:0 15px 38px #03060e60;min-height:clamp(175px,18vw,260px)}
+body[data-aura-wallpaper=true] .auraHeroArt:not(.hasArt){display:none}
+body:not(.contrast)[data-aura-wallpaper=true] #page .homeEditorial .tile.systemTile{background:linear-gradient(145deg,#263e6bd9,#142139c9 68%);backdrop-filter:blur(10px)}
+body:not(.contrast)[data-aura-wallpaper=true] .signalFacts article{background:linear-gradient(145deg,#23375ed9,#131e34dc 65%)}
+@keyframes auraCrystalDrift{0%,100%{transform:perspective(1300px) rotateY(-8deg) rotateZ(-7deg) translateY(0)}50%{transform:perspective(1300px) rotateY(10deg) rotateZ(-2deg) translateY(-14px)}}
+@keyframes auraCrystalLight{0%,100%{filter:brightness(.92) saturate(1.04)}50%{filter:brightness(1.16) saturate(1.18)}}
+@keyframes auraCrystalShine{0%,15%{background-position:150% 0;opacity:0}30%{opacity:.7}58%,100%{background-position:-70% 0;opacity:0}}
+@media(max-width:850px){.auraWallGem{width:min(94vw,660px);right:-30%;top:40%;opacity:.42}.auraWallpaper{background:linear-gradient(115deg,#080d19,#142542 76%,#091426)}}
+body.reduced .auraWallGem,body.reduced .auraWallGem img,body.reduced .auraWallGem:after,body[data-quality=eco] .auraWallGem,body[data-quality=eco] .auraWallGem img,body[data-quality=eco] .auraWallGem:after{animation:none}
+body.reduced .auraWallGem:after,body[data-quality=eco] .auraWallGem:after{display:none}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){.auraWallGem,.auraWallGem img,.auraWallGem:after{animation:none!important}.auraWallGem:after{display:none}}
+
+/* Intentional hierarchy: neutral graphite chrome, distinctive role accents, crystal as the hero. */
+body:not(.contrast) .workspace>header{background:#11141de8;border-color:#ffffff12}
+body:not(.contrast) #navigation{background:linear-gradient(160deg,#20242fef,#10131cee);border-color:#ffffff19;box-shadow:0 14px 32px #0005}
+body:not(.contrast) #navigation button[aria-current=page],body:not(.contrast) #navigation button.active{background:#edf1f6!important;color:#17202c!important;border-color:#ffffff!important;box-shadow:0 4px 14px #0004!important}
+body:not(.contrast) #navigation button:hover:not(.active){background:#ffffff12}
+body:not(.contrast) .workspace footer:not([hidden]){background:#151923d9;border-color:#ffffff15}
+body:not(.contrast) .homeEditorial .tile.systemTile[data-rail-key="system:store"]{--role:#82e2bb;--role-surface:#17372e}
+body:not(.contrast) .homeEditorial .tile.systemTile[data-rail-key="system:support"]{--role:#ffd09a;--role-surface:#432e20}
+body:not(.contrast) .homeEditorial .tile.systemTile[data-rail-key="system:library"]{--role:#cfb9ff;--role-surface:#35294b}
+body:not(.contrast) #page .homeEditorial .tile.systemTile{background:linear-gradient(145deg,var(--role-surface,#252a35),#171b24dc);border-color:color-mix(in srgb,var(--role,#aebbcf) 36%,transparent)}
+body:not(.contrast) .homeEditorial .tile.systemTile .glyph{color:var(--role,#d9e0ed)}
+body:not(.contrast) #page .homeEditorial .tile.systemTile:is(.active,:hover){border-color:var(--role,#e2e7f0);box-shadow:0 10px 30px #0006}
+body:not(.contrast) .signalFacts article{background:#171c26e0;border-color:#ffffff20}
+body:not(.contrast) .signalFacts article:nth-child(1) .glyph{color:#cfb9ff!important}
+body:not(.contrast) .signalFacts article:nth-child(2) .glyph{color:#82e2bb!important}
+body:not(.contrast) .signalFacts article:nth-child(3) .glyph{color:#ffd09a!important}
+body:not(.contrast) .signalFacts article button{background:#ffffff0d;border-color:#ffffff24}
+body:not(.contrast)[data-aura-wallpaper=true] .homeEditorial .homeFeature{background:linear-gradient(100deg,#11141dec,#171d2bb3 52%,#171d2b30);border-color:#ffffff24}
+@media(forced-colors:none){body:not(.contrast) #navigation button[aria-current=page]{box-shadow:0 4px 14px #0004!important}}
+

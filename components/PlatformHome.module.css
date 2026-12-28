@@ -34,3 +34,16 @@
 @media(max-width:880px){.headerInner{gap:14px;padding:12px 20px}.brand{font-size:18px}.header .nav.open{top:70px;background:#10192b;z-index:8}.hero{min-height:auto;grid-template-columns:1fr;padding:42px 0 15px;gap:0}.hero h1{font-size:clamp(48px,10vw,79px)}.heroCopy{max-width:660px}.diamond{max-width:470px;margin:-9px auto 0}.hero:after{height:85%;top:3%;border-radius:45%}.showcase{grid-template-columns:1fr;gap:18px;padding:22px 0 40px}.deck{max-width:530px;width:100%;margin:auto;min-height:clamp(220px,50vw,320px)}.showcase h2{font-size:32px}.catalog{padding-top:42px}.heroMeta{margin-top:20px}}
 @media(max-width:530px){.hero h1{font-size:clamp(44px,10vw,59px)}.brand img{width:37px;height:37px}.brand{font-size:16px}.heroActions>a{width:auto}.heroActions{align-items:stretch;flex-direction:column}.showcase .heroActions{align-items:flex-start}.content{padding-inline:18px}.heroMeta{gap:8px}.deck{min-height:210px}.diamond{margin:0 auto}.hero:after{border-bottom-width:1px}.header .nav.open{top:65px}.sectionHead h2{font-size:28px}}
 @media(prefers-reduced-motion:reduce),(forced-colors:active),(pointer:coarse){.cursor{display:none!important}}@media(prefers-reduced-motion:reduce),(forced-colors:active){.platform *{animation:none!important;transition:none!important}.diamond canvas{display:none}.diamond img{opacity:1!important}.hero:after,.orbit,.orbit2{box-shadow:none}}
+
+/* Optical crystal animation preserves the approved silhouette and polished gemstone facets. */
+.diamond img{animation:crystalLanding 13s ease-in-out infinite;will-change:transform,filter;filter:drop-shadow(0 0 19px #7da7ff45);transform:perspective(1400px) rotateY(-7deg)}
+.diamond .crystalShine{position:absolute;inset:0;z-index:3;mask:url('/project-one/assets/brand/aura-diamond.webp') center/contain no-repeat;background:linear-gradient(117deg,transparent 30%,#e6f4ffb0 49%,transparent 66%) 150% 0/240% 100%;mix-blend-mode:screen;animation:crystalShine 10s ease-in-out infinite;pointer-events:none}
+@keyframes crystalLanding{0%,100%{transform:perspective(1400px) rotateY(-7deg) translateY(0);filter:drop-shadow(0 0 19px #7da7ff45) brightness(.98)}50%{transform:perspective(1400px) rotateY(8deg) translateY(-9px);filter:drop-shadow(0 0 35px #7da7ff70) brightness(1.12)}}
+@keyframes crystalShine{0%,15%{background-position:150% 0;opacity:0}30%{opacity:.65}65%,100%{background-position:-70% 0;opacity:0}}
+.diamond[data-motion=false] img,.diamond[data-motion=false] .crystalShine{animation:none}.diamond[data-motion=false] .crystalShine{display:none}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){.diamond img,.diamond .crystalShine{animation:none!important}.diamond .crystalShine{display:none}}
+
+/* Restrained editorial contrast, not a uniform blue card grid. */
+.platform{--panel:#181b23;--border:#333740;--accent:#b7d6ff}
+.diamond .orbit{border-color:#c7e6ff58}.diamond .orbit2{border-color:#c3a3ff44}
+

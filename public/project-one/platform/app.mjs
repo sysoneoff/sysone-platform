@@ -189,6 +189,7 @@ function shell(name) {
   sectionNav.hidden=!section;
   $('#sectionBack').disabled=!backTarget();
   document.body.dataset.route = isConsoleRoute(name) ? 'home' : name;
+  document.body.dataset.auraWallpaper = String(name === 'home');
   document.body.dataset.shellSize = homeRoutes.has(name) ? 'compact' : 'expanded';
   nav.hidden = entry;
   document.querySelector('.workspace>header').hidden = entry;
@@ -293,8 +294,7 @@ function home(main, filter = 'home', previousKey = null) {
     ...(filter === 'home' ? [
       {k:'store',title:label('store'),icon:'store'},
       {k:'support',title:label('support'),icon:'info'},
-      {k:'library',title:label('library'),icon:'library'},
-      {k:'hub',title:label('hub'),icon:'studio'}
+      {k:'library',title:label('library'),icon:'library'}
     ] : []),
     ...products.map(p => ({k:p.product,title:p.name,icon:p.kind === 'GAME' ? 'games' : 'apps',product:p})),
   ];
@@ -333,8 +333,7 @@ function home(main, filter = 'home', previousKey = null) {
       el('div',{class:'signalFacts'},
         el('article',{},glyph('library'),el('span',{},'Kutubxona'),el('strong',{},personal?(state.serviceIssues?.includes('library')?'Tekshirilmoqda':String(state.lib.length)+' ta mahsulot'):'Hisobga kiring'),btn(personal?'Kutubxonani ochish':'Kirish',()=>go(personal?'library':'signin'))),
         el('article',{},glyph('store'),el('span',{},'Store'),el('strong',{},'Mahsulotlar katalogi'),btn('Store’ni ochish',()=>go('store'))),
-        el('article',{},glyph('download'),el('span',{},'Yuklamalar'),el('strong',{},'Yuklash markazi'),btn('Yuklamalarni ochish',()=>go('downloads'))),
-        el('article',{},glyph('studio'),el('span',{},'Ulanish'),el('strong',{},state.online===true?'Server bilan aloqa mavjud':state.online===false?'Aloqa yo‘q':'Holat noma’lum'),btn('Xizmat holati',()=>go('hub')))));
+        el('article',{},glyph('download'),el('span',{},'Yuklamalar'),el('strong',{},'Yuklash markazi'),btn('Yuklamalarni ochish',()=>go('downloads')))));
     main.append(section);
   }
   const tiles = items.map((x,i) => {
@@ -1066,3 +1065,4 @@ if(!desktopLocal()&&!window.chrome?.webview&&matchMedia('(pointer:fine) and (hov
  document.addEventListener('pointerdown',()=>pulse.dataset.press='true');document.addEventListener('pointerup',()=>pulse.dataset.press='false');
  document.addEventListener('sysone:device-settings',clear);
 }
+
