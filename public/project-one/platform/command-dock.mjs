@@ -7,7 +7,7 @@ export function dockShortcut(e,shortcut='F8') {return isDockKey(e,shortcut);}
 export function dockMove(index,delta,count){return count>0?(index+delta+count)%count:0;}
 export function dockModules(signed,owner,runtime){
   if(runtime)return ['return','audio','network'];
-  return ['home','store','library','switcher','spaces',...(signed?['achievements','gallery']:[]),'multiplayer','audio','network','downloads',...(signed?['notifications','wallet','family','plans']:[]),'settings','profile','support',...(signed&&owner?['owner']:[]),'power'];
+  return ['home','store','library','switcher',...(signed?['achievements','gallery']:[]),'multiplayer','audio','network','downloads',...(signed?['notifications','wallet','family','plans']:[]),'settings','profile','support',...(signed&&owner?['owner']:[]),'power'];
 }
 const copy={
  uz:{return:'Mahsulotga qaytish',audio:'Ovoz',network:'Tarmoq',downloads:'Yuklamalar',multiplayer:'Multiplayer',profile:'Profil',power:'Chiqish',notifications:'Bildirishnomalar',online:'Serverga ulanish mavjud',offline:'Serverga ulanib bo‘lmadi',checking:'Tekshirilmoqda…',check:'Qayta tekshirish',mute:'Launcher ovozini o‘chirish',unmute:'Launcher ovozini yoqish',muted:'Ovoz o‘chiq',audible:'Ovoz yoqilgan',motion:'Harakatni kamaytirish',fullMotion:'Animatsiyalarni yoqish',close:'Yopish',signout:'Hisobdan chiqish',confirm:'Hisobdan chiqishni tasdiqlang',downloadInfo:'Yuklash navbati va o‘rnatish holati.',multiInfo:'Lobby va takliflar uchun EOS Runtime integratsiyasi kerak. Hozircha umumiy lobby faol emas.',powerInfo:'Kirish ekraniga qaytish. Qurilma o‘chirilmaydi.',localAudio:'Faqat Launcher tovushlari. O‘yin va Windows ovozi o‘zgarmaydi.',guestSettings:'Mahalliy sozlamalar',select:'Tanlash',failed:'Amal bajarilmadi.'},

@@ -1,7 +1,7 @@
 import {MOTION_EASING,motionLevel,motionDuration,consoleRoutePlan,createMotionController} from './motion-engine.mjs';
 import {profilePage} from './profile-menu.mjs';
 import {galleryPage} from './gallery-page.mjs';
-import {defaultSpaces,readSpaces,writeSpaces,selectSpace} from './spaces.mjs';
+import {defaultSpaces,readSpaces,writeSpaces} from './spaces.mjs';
 import {editSpaces} from './spaces-ui.mjs';
 import {auditEvent,auditSnapshot} from './audit.mjs';
 import {openExternalProduct,openWebProduct} from './runtime.mjs';
@@ -276,26 +276,8 @@ function editCurrentSpaces(){
 function home(main, filter = 'home', previousKey = null) {
   const account = state.me?.profile?.id || null;
   const eligible = homeProducts(account?state.lib:[], inventory.account === account ? inventory.ids : [], filter, Boolean(window.chrome?.webview));
-  const layout=scopedSpaces(account);
-  const products = filter==='home'?selectSpace(eligible,layout.spaces.find(s=>s.name===layout.active)):eligible;
-  if(filter==='home'){
-    const pick=el('select',{ariaLabel:'Active space'},layout.spaces.map(s=>el('option',{value:s.name},s.name)));
-    pick.value=layout.active;
-    const current=()=>activeAccount()===account&&state.route==='home'&&spacesAccount===account;
-    function apply(next){
-      if(!current())return false;
-      if(account){try{if(!writeSpaces(account,next,localStorage))return false;}catch{return false;}}
-      homeSpaces=next;
-      state.index=0;
-      redrawConsole();
-      return true;
-    }
-    pick.addEventListener('change',()=>{
-      if(!apply({...layout,active:pick.value})){pick.value=layout.active;notify('Space saqlanmadi.');}
-      else main.querySelector('.homeSpaces select')?.focus({preventScroll:true});
-    });
-    main.append(el('div',{class:'homeSpaces'},pick,btn('Ish makonlari',editCurrentSpaces,{ariaLabel:'Manage spaces'})));
-  }
+  // Home is the unfiltered product collection; saved spaces remain intact.
+  const products = eligible;
   const items = [
     ...(filter === 'home' ? [
       {k:'store',title:label('store'),icon:'store'},
@@ -316,7 +298,7 @@ function home(main, filter = 'home', previousKey = null) {
   }
   const previousIndex = previousKey === null ? -1 : items.findIndex(x => (x.product ? 'product:' : 'system:') + x.k === previousKey);
   state.index = previousIndex >= 0 ? previousIndex : Math.max(0, Math.min(state.index, items.length - 1));
-  const rail = el('div', { class:'rail', role:'group', ariaLabel:'Ish maydoni mahsulotlari' });
+  const rail = el('div', { class:'rail', role:'group', ariaLabel:'Mahsulotlar va asosiy bo‘limlar' });
   const mask = el('div', { class:'rail-mask' }, rail);
   const title = el('h1', { class:'selectedTitle', 'aria-live':'polite' });
   const summary = el('div', { class:'selectionSummary' });
@@ -330,15 +312,8 @@ function home(main, filter = 'home', previousKey = null) {
   next.addEventListener('click',()=>state.move?.(1));
   const consoleRow = el('section', { class:'consoleRow homeEditorial' }, el('div',{class:'railViewport'},mask,prev,next), hero);
   main.append(consoleRow);
-  if(filter==='home'){
-    const personal=Boolean(state.me?.profile);
-    const greeting=el('div',{class:'auraGreeting'},el('span',{},'SYSONE / AURA'),el('h2',{},personal?'Xush kelibsiz, '+state.me.profile.name:'Sizning raqamli makoningiz'));
-    main.prepend(greeting);
-
-  }
   const tiles = items.map((x,i) => {
     const tile = btn([
-      el('span',{class:'auraTileIndex','aria-hidden':'true'},String(i+1).padStart(2,'0')),
       el('span',{class:'auraTileVisual','aria-hidden':'true'},glyph(x.icon)),
       el('span',{class:'auraTileCaption'},el('span',{class:'auraTileName'},x.title),el('span',{class:'auraTileArrow','aria-hidden':'true'},'↗'))
     ], () => {if(i!==state.index)select(i,true);return activate();}, {class:'tile',ariaLabel:x.title,title:x.title});

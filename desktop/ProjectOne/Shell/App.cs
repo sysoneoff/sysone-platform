@@ -230,7 +230,6 @@ internal sealed class Home
         overviewHeading = new TextBlock { Text = "Overview", FontSize = 27,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         navigation.Children.Add(overviewHeading);
-        controls.Children.Add(spaceLabel);
         controls.Children.Add(clock);
         void UpdateClock() => clock.Text = DateTimeOffset.Now.ToString("HH:mm");
         UpdateClock();
@@ -1564,7 +1563,7 @@ internal sealed class Home
         bool wasMaximized = false;
         Windows.Graphics.RectInt32? windowedRect = null;
         Action openControl = () => { };
-        var commandNames = new[] { "Home", "Store", "Help", "Library", "Smart Hub", "Spaces", "Gallery", "Settings", "Search", "Refresh", "Fullscreen", "Power" };
+        var commandNames = new[] { "Home", "Store", "Help", "Library", "Smart Hub", "Gallery", "Settings", "Search", "Refresh", "Fullscreen", "Power" };
         bool commandOpen = false;
         async System.Threading.Tasks.Task OpenCommands()
         {
@@ -2147,7 +2146,6 @@ internal sealed class Home
             button.Click += (_, _) => { CloseControl(); action(); };
             centerActions.Children.Add(button);
         }
-        CenterAction("Spaces", () => _ = EditSpaces());
         CenterAction("Gallery", () => _ = OpenGallery());
         CenterAction("Library", OpenLibrarySurface);
         CenterAction("Settings", EditSettings);
@@ -2423,8 +2421,7 @@ internal sealed class Home
         if (storeSurface.Visibility == Visibility.Visible) storeSurface.Show(items, unavailable, cachedAt != null);
         var query = search.Text.Trim();
         var previous = (products.SelectedItem as HomeRailTile)?.Key;
-        spaceLabel.Text = homeSpaces.Active == "All" ? "" : homeSpaces.Active;
-        var rail = HomeRailTile.Build(items ?? Array.Empty<Product>(), query, railTileSize, homeSpaces.Selected);
+        var rail = HomeRailTile.Build(items ?? Array.Empty<Product>(), query, railTileSize);
         var firstProduct = rail.FirstOrDefault(t => t.Product != null);
         var selected = !homeCatalogReady && firstProduct != null && (previous == null || previous == "system:store")
             ? firstProduct : rail.FirstOrDefault(t => t.Key == previous) ?? firstProduct ?? rail[0];
@@ -2438,7 +2435,7 @@ internal sealed class Home
             : unavailable ? "Catalog unavailable · Refresh to retry"
             : items == null ? "Loading catalog…"
             : count > 0 ? $"{count} " + (count == 1 ? "product" : "products")
-            : query.Length > 0 ? "No matching products" : homeSpaces.Active != "All" ? "No products in this space" : "No published products";
+            : query.Length > 0 ? "No matching products" : "No published products";
     }
 
     private void SetSpacesIdentity(string? id)

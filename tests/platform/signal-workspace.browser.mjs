@@ -33,6 +33,7 @@ try{
    console.log('PASS',width,height,label);
   };
   await check('home');
+  assert.equal(await page.locator('.auraGreeting,.auraTileIndex,.homeSpaces').count(),0,'home has no greeting, card numbers or spaces selector');
   if(process.env.SIGNAL_SCREENSHOTS)await page.screenshot({path:process.env.SIGNAL_SCREENSHOTS+'/workspace-'+width+'.png'});
   for(const route of ['store','library','settings','support','home']){
    await edge.click();
@@ -58,6 +59,7 @@ try{
   await page.getByLabel('Tasdiqlash kodi').fill(JSON.parse(await readFile(path.join(mailDir,message),'utf8')).code);
   await page.getByRole('button',{name:'Tasdiqlash',exact:true}).click();
   const tip=page.locator('#auraDockTip');await tip.waitFor();
+  assert.equal(await page.locator('.auraGreeting,.auraTileIndex,.homeSpaces').count(),0,'authenticated home is equally minimal');
   const bounds=await tip.evaluate(n=>{const box=n.getBoundingClientRect();return {box:[box.x,box.y,box.right,box.bottom],children:[...n.children].map(c=>{const b=c.getBoundingClientRect();return [b.left,b.top,b.right,b.bottom]})};});
   assert.ok(bounds.box[0]>=0&&bounds.box[1]>=0&&bounds.box[2]<=width+1&&bounds.box[3]<=height+1,'tip in viewport');
   for(const [x,y,r,b] of bounds.children)assert.ok(x>=bounds.box[0]&&y>=bounds.box[1]&&r<=bounds.box[2]+1&&b<=bounds.box[3]+1,'all tip copy contained');
