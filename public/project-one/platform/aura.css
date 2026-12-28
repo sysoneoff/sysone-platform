@@ -120,3 +120,19 @@ html[data-native-boot=true] .auraEntryLabel,html[data-native-boot=true] .auraEnt
 @keyframes auraDirectEntry{from{opacity:.88;translate:0 5px}to{opacity:1;translate:0 0}}
 html:not([data-native-boot=true]) body.auraEntered:not(.reduced):not(.contrast):not([data-quality=eco]) #page{animation:auraDirectEntry .22s ease-out}
 @media(prefers-reduced-motion:reduce),(forced-colors:active){html:not([data-native-boot=true]) body.auraEntered #page{animation:none!important}}
+
+/* Discover — usable search, visible status and responsive controls. */
+.auraSearchShell{max-width:950px;margin:0 auto;display:grid;gap:16px;min-width:0}
+.auraSearchHero{border-radius:24px;border:1px solid #bba5ff35;background:radial-gradient(ellipse at 86% 0%,#62419945,transparent 65%),#171c29;padding:clamp(20px,4vw,40px)}
+.auraSearchHero h2{font-size:clamp(24px,4vw,42px);letter-spacing:-.04em;margin:8px 0}
+.auraSearchHero p{margin:0 0 20px;color:#c7c5da}
+.auraSearchInput{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px}
+.auraSearchInput input{width:100%;min-width:0;min-height:52px;border-radius:14px;background:#0d1321;border:1px solid #a995ed60;padding:12px 15px;font-size:16px}
+.auraSearchClear{border-radius:14px;min-height:52px}
+.auraSearchFilters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.auraSearchFilters select{width:100%;min-width:0;min-height:42px;border-radius:12px}
+.auraSearchStatus{margin:0;color:var(--muted);font-size:14px}
+.auraSearchResults>.item{padding:16px;border:1px solid #bba5ff20;background:#151a25;border-radius:15px}
+body.contrast .auraSearchHero,body.contrast .auraSearchResults>.item{background:var(--surface);border:1px solid var(--ink)}
+body.contrast .auraSearchInput input{background:var(--surface);color:var(--ink)}
+@media(max-width:520px){.auraSearchFilters{grid-template-columns:1fr}.auraSearchInput{grid-template-columns:minmax(0,1fr) auto}.auraSearchHero{padding:18px}}

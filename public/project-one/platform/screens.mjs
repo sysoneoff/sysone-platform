@@ -248,88 +248,55 @@ export async function screen(name, go, params = {}) {
     );
   }
   if (name === 'search') {
-    const result = list();
+    const result = el('div',{class:'list auraSearchResults',id:'auraSearchResults'});
+    const status=el('p',{class:'auraSearchStatus',role:'status','aria-live':'polite'},'Qidirishni boshlash uchun kamida 2 ta harf kiriting.');
     const input = el('input', {
-      type: 'search',
-      placeholder: 'Mahsulot, odam yoki qo‘llanma',
-      ariaLabel: 'Qidiruv',
+      type:'search',maxLength:120,id:'auraGlobalSearch',
+      placeholder:'O‘yin, dastur yoki qo‘llanma',
+      ariaLabel:'Qidiruv','aria-controls':'auraSearchResults',
     });
-    const filter = (label, options) =>
-      el(
-        'select',
-        { ariaLabel: label },
-        options.map(([value, title]) => el('option', { value }, title)),
-      );
-    const category = filter('Mahsulot turi', [
-      ['', 'Barcha turlar'],
-      ['GAME', 'O‘yinlar'],
-      ['SOFTWARE', 'Dasturlar'],
-      ['THEME', 'Mavzular'],
-    ]);
-    const cost = filter('Narx filtri', [
-      ['all', 'Barcha narxlar'],
-      ['free', 'Bepul'],
-      ['paid', 'Pullik'],
-      ...(profile ? [['owned', 'Kutubxonamda']] : []),
-    ]);
-    const sort = filter('Tartiblash', [
-      ['name', 'Nomi bo‘yicha'],
-      ['new', 'Yangi nashrlar'],
-      ['low', 'Arzonidan'],
-      ['high', 'Qimmatidan'],
-    ]);
-    let stamp = 0,
-      timer;
-    function find() {
-      const n = ++stamp;
+    const filter=(label,options)=>el('select',{ariaLabel:label},options.map(([value,title])=>el('option',{value},title)));
+    const category=filter('Mahsulot turi',[['','Barcha turlar'],['GAME','O‘yinlar'],['SOFTWARE','Dasturlar'],['THEME','Mavzular']]);
+    const cost=filter('Narx filtri',[['all','Barcha narxlar'],['free','Bepul'],['paid','Pullik'],...(profile?[['owned','Kutubxonamda']]:[])]);
+    const sort=filter('Tartiblash',[['name','Nomi bo‘yicha'],['new','Yangi nashrlar'],['low','Arzonidan'],['high','Qimmatidan']]);
+    let stamp=0,timer,active;
+    function find(immediate=false){
+      const n=++stamp;
       clearTimeout(timer);
-      const q = input.value.trim();
-      if (q.length < 2) {
-        result.replaceChildren();
-        return;
-      }
-      timer = setTimeout(async () => {
-        try {
-          const params = new URLSearchParams({
-            q,
-            kind: category.value,
-            cost: cost.value,
-            sort: sort.value,
-          });
-          const r = await api('search?' + params);
-          if (n !== stamp || !input.isConnected) return;
-          const rows = [
-            ...r.products.map((p) =>
-              item(p.name, p.kind, [
-                btn('Batafsil', async () => {
-                  const catalog = await api('catalog');
-                  const selected = catalog.items.find(
-                    (x) => x.product === p.product,
-                  );
-                  if (selected) await detail(selected, go);
-                  else {
-                    notify('Mahsulot katalogdan olindi.');
-                    find();
-                  }
-                }),
-              ]),
-            ),
-            ...r.guides.map((p) =>
-              item(p.key, p.locale, [btn('Qo‘llanmalar', () => go('support'))]),
-            ),
+      active?.abort();
+      const q=input.value.trim();
+      result.replaceChildren();
+      if(q.length<2){status.textContent='Qidirishni boshlash uchun kamida 2 ta harf kiriting.';return;}
+      status.textContent='Qidirilmoqda…';
+      const run=async()=>{
+        if(n!==stamp||!input.isConnected)return;
+        const controller=new AbortController();active=controller;
+        const timeout=setTimeout(()=>controller.abort(),10000);
+        try{
+          const query=new URLSearchParams({q,kind:category.value,cost:cost.value,sort:sort.value});
+          const r=await api('search?'+query,undefined,{signal:controller.signal});
+          if(n!==stamp||!input.isConnected)return;
+          const products=Array.isArray(r.products)?r.products:[];
+          const guides=Array.isArray(r.guides)?r.guides:[];
+          const rows=[
+            ...products.map(p=>item(p.name,p.kind,[btn('Batafsil',()=>go('product',{product:p.product}))])),
+            ...guides.map(p=>item(p.title||p.key,p.locale||'Qo‘llanma',[btn('Qo‘llanmalar',()=>go('support'))]))
           ];
-          result.replaceChildren(
-            ...(rows.length ? rows : [empty('Natija topilmadi')]),
-          );
-        } catch (e) {
-          if (n === stamp) notify(e.message);
-        }
-      }, 200);
+          status.textContent=rows.length+' ta natija';
+          result.replaceChildren(...(rows.length?rows:[empty('Natija topilmadi','Boshqa so‘z yoki filtr bilan urinib ko‘ring.')]));
+        }catch{
+          if(n!==stamp||!input.isConnected)return;
+          status.textContent='Qidiruv vaqtincha ishlamayapti.';
+          result.replaceChildren(empty('Serverga ulanib bo‘lmadi'),btn('Qayta urinish',()=>find(true),{class:'primary'}));
+        }finally{clearTimeout(timeout);if(active===controller)active=null;}
+      };
+      if(immediate)void run();else timer=setTimeout(run,200);
     }
-    input.addEventListener('input', find);
-    for (const control of [category, cost, sort])
-      control.addEventListener('change', find);
-    return list(input, row(category, cost, sort), result);
+    input.addEventListener('input',()=>find());
+    input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();find(true);}});
+    for(const control of [category,cost,sort])control.addEventListener('change',()=>find(true));
+    const clear=btn('Tozalash',()=>{input.value='';category.value='';cost.value='all';sort.value='name';find(true);input.focus();},{class:'auraSearchClear'});
+    return el('section',{class:'auraSearchShell'},el('div',{class:'auraSearchHero'},el('span',{class:'eyebrow'},'SYSONE / DISCOVER'),el('h2',{},'Kerakli narsani toping'),el('p',{},'Katalog va qo‘llanmalar bir joyda.'),el('div',{class:'auraSearchInput'},input,clear)),el('div',{class:'auraSearchFilters'},category,cost,sort),status,result);
   }
   if (name === 'music') return music();
   if(name==='guide'){

@@ -154,7 +154,7 @@ function shell(name) {
     sectionNav.replaceChildren(btn([glyph('left'),tr('back')],back,{id:'sectionBack',class:'sectionNavButton',ariaLabel:tr('back'),title:tr('back')+' · Esc'}),btn(glyph('home'),()=>go('home'),{id:'sectionHome',class:'sectionNavButton',ariaLabel:tr('home'),title:tr('home')}));
     t.replaceChildren(
       ...(state.me?.localStaging ? [el('span',{class:'stageName'},'Mahalliy sinov')] : []),
-      btn(glyph('search'),()=>go('search'),{ariaLabel:tr('search'),title:tr('search'),'data-shell-key':'search'}),
+      btn(glyph('search'),()=>go('search'),{ariaLabel:tr('search'),title:tr('search')+' · Ctrl+K','data-shell-key':'search'}),
       btn(glyph('studio'),center,{ariaLabel:tr('center'),title:tr('center'),'data-shell-key':'center'}),
       ...(desktopPowerAvailable()?[btn(glyph('power'),()=>center('power'),{ariaLabel:powerTitle(),title:powerTitle(),'data-shell-key':'power'})]:[]),
       btn([glyph('profile'),el('span',{class:'label'},profileName)],profileMenu,
@@ -663,7 +663,8 @@ export async function go(name, params = {}, navigation = {}) {
     if(!routeMotion.current(id))return;
     if(navigation.back&&restoreSource(navigation.origin,main))return;
     if(navigation.back&&isConsoleRoute(state.route)){(main.querySelector('.tile.active,.libraryCard[aria-pressed="true"]')||main).focus({preventScroll:true});return;}
-    if(isSectionRoute(state.route))main.focus({preventScroll:true});
+    if(state.route==='search')main.querySelector('#auraGlobalSearch')?.focus({preventScroll:true});
+    else if(isSectionRoute(state.route))main.focus({preventScroll:true});
     else if(state.route==='profiles')main.querySelector('.roundProfile')?.focus({preventScroll:true});
     else if(state.route==='welcome')main.querySelector('.continueOrb')?.focus({preventScroll:true});
     else if(state.route==='signin')main.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
@@ -790,6 +791,12 @@ $('#homeBrand').onclick = () => go('home');
 $('#sheetClose').onclick = close;
 document.addEventListener('keydown', (e) => {
   if(e.key==='F9'){e.preventDefault();if(!e.repeat)openAudit();return;}
+  if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='k'
+    &&!transitioning&&!document.body.classList.contains('booting')&&$('#boot').hidden
+    &&!dockOpen()&&!$('#sheet').open&&!$('#productRuntime')
+    &&!e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])')){
+    e.preventDefault();if(!e.repeat){if(state.route==='search')$('#auraGlobalSearch')?.focus();else go('search');}return;
+  }
   if (dockShortcut(e,devicePrefs().shortcut)) {
     if (transitioning || document.body.classList.contains('booting') || !$('#boot').hidden || $('#sheet').open ||
         e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return;
@@ -836,6 +843,7 @@ $('#page').addEventListener('wheel', e => {
       document.querySelector('#productRuntime') || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
   const delta = wheelPixels(e.deltaX,e.deltaY,e.deltaMode,$('#page').clientHeight);
   if (!delta) return;
+  if(!document.body.classList.contains('contrast') && Math.abs(e.deltaY)>=Math.abs(e.deltaX))return;
   e.preventDefault();
   const now = performance.now();
   if (wheelRoute !== state.route || now-wheelTime > 180 || Math.sign(delta) !== Math.sign(wheelTotal)) wheelTotal = 0;
