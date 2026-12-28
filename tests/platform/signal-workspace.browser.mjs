@@ -22,6 +22,7 @@ try{
   await page.waitForFunction(()=>document.body.dataset.auraRoute==='home');
   const geometry=()=>page.evaluate(()=>{const header=document.querySelector('.workspace>header'),p=document.querySelector('#page');return [header.getBoundingClientRect().height,p.getBoundingClientRect().x,p.getBoundingClientRect().width]});
   const stable=await geometry(),edge=page.locator('#auraDockEdge');
+  assert.equal(await page.locator('#navigation').evaluate(n=>n.inert),true,'closed navigation is not focusable');
   const check=async(label)=>{
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,label+' page overflow '+width);
    assert.equal(await edge.getAttribute('aria-expanded'),'false',label+' dock closed');
@@ -35,6 +36,7 @@ try{
   for(const route of ['store','library','settings','support','home']){
    await edge.click();
    await page.waitForFunction(()=>document.body.dataset.auraDockOpen==='true');
+   assert.equal(await page.locator('#navigation').evaluate(n=>n.inert),false,'open navigation is keyboard accessible');
    await page.locator('[data-route-key="'+route+'"]').click();
    await page.waitForFunction(r=>document.body.dataset.auraRoute===r,route);
    await page.waitForFunction(()=>!document.querySelector('.routePending:not([hidden])'));
