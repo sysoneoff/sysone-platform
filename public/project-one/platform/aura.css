@@ -100,3 +100,23 @@ body:not(.contrast)[data-aura-wallpaper=true] .homeEditorial .homeFeature{backgr
 /* Small screens keep a legible foreground without costly backdrop blur. */
 @media(max-width:850px){body:not(.contrast)[data-aura-wallpaper=true] #page .homeEditorial .tile.systemTile{backdrop-filter:none}}
 body[data-quality=eco] .auraWallGem{filter:none}
+
+/* Direct browser entry: show the real workspace immediately. The compact crystal
+   panel represents actual initialization only and never introduces a timer. */
+html:not([data-native-boot=true]) body.booting .workspace{visibility:visible;pointer-events:none}
+html:not([data-native-boot=true]) body.booting .workspace>header{grid-column:1/-1}
+html:not([data-native-boot=true]) body.booting #navigation:empty{visibility:hidden}
+html:not([data-native-boot=true]) #boot:not([hidden]){
+  inset:50% auto auto 50%;translate:-50% -50%;width:min(340px,calc(100vw - 32px));height:auto;
+  padding:26px 20px 22px;gap:10px;align-content:center;background:#121825f2;
+  border:1px solid #b4a0f33a;border-radius:24px;box-shadow:0 22px 70px #0006;
+}
+html:not([data-native-boot=true]) #boot img{width:88px;height:88px;opacity:1;animation:none;object-fit:contain}
+html:not([data-native-boot=true]) .auraEntryLabel{font:500 13px system-ui,sans-serif;color:#e5e0f5;letter-spacing:.02em;margin:0}
+html:not([data-native-boot=true]) .auraEntryBar{display:block;width:92px;height:3px;margin:0;border-radius:8px;background:linear-gradient(90deg,#9d86ee,#85c8ff,#b38dff)}
+html:not([data-native-boot=true]) #bootStatus:not([hidden]){position:static;max-width:100%;line-height:1.5}
+html:not([data-native-boot=true]) #bootStatus button{margin:6px 2px;padding:8px 10px}
+html[data-native-boot=true] .auraEntryLabel,html[data-native-boot=true] .auraEntryBar{display:none}
+@keyframes auraDirectEntry{from{opacity:.88;translate:0 5px}to{opacity:1;translate:0 0}}
+html:not([data-native-boot=true]) body.auraEntered:not(.reduced):not(.contrast):not([data-quality=eco]) #page{animation:auraDirectEntry .22s ease-out}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){html:not([data-native-boot=true]) body.auraEntered #page{animation:none!important}}

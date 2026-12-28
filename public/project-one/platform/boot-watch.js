@@ -1,6 +1,8 @@
 /* Entry point: catch module loading failures and recover only the Launcher shell. */
 (()=>{
  const status=document.getElementById('bootStatus'),boot=document.getElementById('boot');
+ const native=Boolean(window.chrome?.webview || window.__SYSONE_DESKTOP_LOCAL__===true);
+ if(native){document.documentElement.dataset.nativeBoot='true';boot.querySelector('img').src='./assets/rest.png';}
  const pending=()=>!boot.hidden;
  let recovering=false,failed=false;
  function recovery(message){

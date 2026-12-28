@@ -132,6 +132,23 @@ if(typeof document!=='undefined'){
 }
 export async function boot(initializer) {
   const box = $('#boot'), img = box.querySelector('img'), workspace = $('.workspace');
+  // Web is a direct entry: no GIF, audio, minimum delay or full-screen exit.
+  // Native launcher retains its independently configured startup experience.
+  if (!window.chrome?.webview && window.__SYSONE_DESKTOP_LOCAL__!==true) {
+    workspace.inert = true;
+    try {
+      await initializer();
+    } finally {
+      box.hidden = true;
+      document.body.classList.remove('booting');
+      workspace.inert = false;
+      if (!motionReduced() && !document.hidden && document.body.dataset.quality!=='eco') {
+        document.body.classList.add('auraEntered');
+      }
+      if (state.route==='welcome') $('.continueOrb')?.focus({preventScroll:true});
+    }
+    return;
+  }
   let prior;
   try {
     prior = JSON.parse(localStorage.getItem('so-brand-edition'));
