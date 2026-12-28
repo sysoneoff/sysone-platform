@@ -290,13 +290,13 @@ function home(main, filter = 'home', previousKey = null) {
     main.append(el('div',{class:'homeSpaces'},pick,btn('Ish makonlari',editCurrentSpaces,{ariaLabel:'Manage spaces'})));
   }
   const items = [
-    ...products.map(p => ({k:p.product,title:p.name,icon:p.kind === 'GAME' ? 'games' : 'apps',product:p})),
     ...(filter === 'home' ? [
       {k:'store',title:label('store'),icon:'store'},
       {k:'support',title:label('support'),icon:'info'},
       {k:'library',title:label('library'),icon:'library'},
       {k:'hub',title:label('hub'),icon:'studio'}
     ] : []),
+    ...products.map(p => ({k:p.product,title:p.name,icon:p.kind === 'GAME' ? 'games' : 'apps',product:p})),
   ];
   if (!items.length) {
     showWallpaper();
