@@ -191,7 +191,7 @@ try {
     Assert-SysOneControlGone 'Skip intro'
     Assert-SysOneControlGone 'Smart Hub'
     # Workspace dock is explicitly accessible without hover.
-    Start-Sleep -Milliseconds 1000
+    Start-Sleep -Milliseconds 1500
     $root = [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
     $guestCondition = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,'Continue as guest')
     $guest = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$guestCondition)
@@ -248,10 +248,12 @@ try {
     if ($value.Current.Value -cne 'catalog-smoke') { throw 'Search value was not retained' }
     $value.SetValue('')
     Send-SysOneKey '{ESC}'
-    [void](Wait-SysOneControl 'Library')
+    Invoke-SysOneButton 'Show workspace navigation'
+    [void](Wait-SysOneControl 'Your Library')
     [void](Wait-SysOneControl 'Refresh')
-    [void](Wait-SysOneControl 'Show workspace navigation')
+    [void](Wait-SysOneControl 'Profile')
     [void](Wait-SysOneControl 'Control Center')
+    Send-SysOneKey '{ESC}'
     Invoke-SysOneButton 'Downloads'
     [void](Wait-SysOneControl 'Download jobs')
     [void](Wait-SysOneControl 'Open Library to connect your account and download queue.')
