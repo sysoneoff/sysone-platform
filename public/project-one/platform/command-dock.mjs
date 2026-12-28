@@ -70,7 +70,8 @@ const contextText={
  ru:{session:'Текущий сеанс',queue:'Очередь загрузок',sound:'Настройки звука',catalog:'Состояние каталога',idle:'Нет активного продукта',browser:'Загрузки браузера здесь не отслеживаются',login:'Войдите в аккаунт',pending:'Ожидание лаунчера',active:'активно',waiting:'в очереди',paused:'на паузе',last:'Последнее состояние',loading:'Проверка…',unavailable:'Каталог недоступен',saved:'Сохранённый каталог',published:'опубликовано',level:'Громкость лаунчера'}
 };
 const ctxWord=k=>(contextText[state.locale]||contextText.uz)[k];
-let contextCleanup=()=>{};
+let contextCleanup=()=>{},hoverTimer=0;
+function cancelHover(){clearTimeout(hoverTimer);hoverTimer=0;}
 function renderContext(){
  contextCleanup();contextCleanup=()=>{};
  contextCards.replaceChildren();
@@ -114,7 +115,7 @@ async function go(route,params={}){await closeDock(false);return actions.go(rout
 export function closeDock(restore=true){
  if(closing)return closing;
  if(!dockOpen())return Promise.resolve();
- const target=previous;epoch++;request++;contextCleanup();contextCleanup=()=>{};contextCards.replaceChildren();
+ const target=previous;cancelHover();epoch++;request++;contextCleanup();contextCleanup=()=>{};contextCards.replaceChildren();
  function finish(){
    dialog.close();dialog.classList.remove('dockClosing');quick=null;panel.hidden=true;
    if(restore&&target?.isConnected&&!target.closest('[inert]'))target.focus({preventScroll:true});
@@ -226,7 +227,7 @@ function renderPanel(){
  }
  if(!reduced())panel.animate?.([{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:180,easing:'ease-out'});
 }
-function select(index,focus=false){
+function select(index,focus=false,scroll=true){
  if(closing||!entries.length)return;
  const next=Math.max(0,Math.min(entries.length-1,index));
  if(quick&&entries[next]!==quick){quick=null;renderPanel();}
@@ -236,7 +237,7 @@ function select(index,focus=false){
  const active=buttons[selection];
  if(focus)active?.focus({preventScroll:true});
  // Scroll only the rail, with a gutter for the entire focus ring.
- if(active){const b=active.getBoundingClientRect(),r=rail.getBoundingClientRect(),g=10;if(b.left<r.left+g)rail.scrollLeft+=b.left-r.left-g;else if(b.right>r.right-g)rail.scrollLeft+=b.right-r.right+g;}
+ if(active&&scroll){const b=active.getBoundingClientRect(),r=rail.getBoundingClientRect(),g=10;if(b.left<r.left+g)rail.scrollLeft+=b.left-r.left-g;else if(b.right>r.right-g)rail.scrollLeft+=b.right-r.right+g;}
 }
 async function activate(index){
  if(closing)return;
@@ -249,7 +250,7 @@ async function activate(index){
   await closeDock(false);
   if(!runtime()&&(state.me?.profile?.id||null)===account)return open?.();
  }
- if(a.type==='quick'){quick=quick===a.key?null:a.key;renderPanel();select(index); }
+ if(a.type==='quick'){if(quick===a.key){panel.querySelector('button,input,select')?.focus({preventScroll:true});return;}quick=a.key;renderPanel();select(index);}
 }
 export function moveDock(delta){if(dockOpen()&&!closing)select(dockMove(selection,delta,entries.length),true);}
 export function toggleDock(callbacks,initial=null){
@@ -261,10 +262,23 @@ export function toggleDock(callbacks,initial=null){
  $('#dockTitle').textContent=tr('center');rail.setAttribute('aria-label',tr('center'));
  dialog.querySelector('[data-dock-shortcut]').textContent=devicePrefs().shortcut;
  buttons=entries.map((k,i)=>{
-  const n=action(glyph(dockIcon(k)),()=>activate(i),{class:'dockItem',ariaLabel:word(k),title:desc(k),'aria-describedby':'dockCaption'});
+  const n=action([glyph(dockIcon(k)),el('span',{class:'dockItemLabel','aria-hidden':'true'},word(k))],()=>{cancelHover();return activate(i);},{class:'dockItem',ariaLabel:word(k),title:desc(k),'aria-describedby':'dockCaption'});
   if(dockAction(k,signed(),runtime()).type==='quick'){n.setAttribute('aria-controls','dockPanel');n.setAttribute('aria-expanded','false');}
-  n.addEventListener('pointerenter',()=>{if(!closing)caption.textContent=desc(k);});
-  n.addEventListener('pointerleave',()=>{caption.textContent=desc(selected);});return n;
+  n.addEventListener('pointerenter',event=>{
+   if(closing||event.pointerType!=='mouse')return;
+   cancelHover();caption.textContent=desc(k);
+   hoverTimer=setTimeout(()=>{
+    if(!dockOpen()||closing||!n.matches(':hover'))return;
+    const a=dockAction(k,signed(),runtime());
+    // Never activate a route or an action on hover. Only reveal real controls.
+    if(quick&&quick!==k){quick=null;renderPanel();}
+    select(i,false,false);
+    if(a.type==='quick'&&quick!==k){quick=k;renderPanel();select(i,false,false);}
+   },220);
+  });
+  n.addEventListener('pointerleave',()=>{cancelHover();caption.textContent=desc(selected);});
+  n.addEventListener('focus',()=>{if(!closing)caption.textContent=desc(k);});
+  return n;
  });
  rail.replaceChildren(...buttons);dialog.showModal();renderContext();
  const initialIndex=entries.indexOf(initial);

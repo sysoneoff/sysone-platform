@@ -316,3 +316,102 @@ body:not(.contrast):not([data-workspace-entry=true]) .workspace>header:not([hidd
 body:not(.contrast)[data-aura-route=signin] .auraWallpaper{opacity:1}
 body:not(.contrast) #page.authPage .authPanel{max-height:none;overflow:visible}
 body:not(.contrast)[data-workspace-entry=true] .workspace>footer:not([hidden]){grid-row:2;grid-column:1}
+
+/* AURA HALO — authenticated onboarding and continuous edge glass. */
+/* Tip is outside the workspace grid; its own box must contain every line. */
+body:not(.contrast) #auraDockTip{
+ position:fixed!important;inset:auto 24px max(62px,calc(env(safe-area-inset-bottom) + 18px)) auto!important;
+ z-index:80!important;display:block!important;box-sizing:border-box;width:min(340px,calc(100vw - 32px));height:auto!important;
+ max-height:calc(100dvh - 96px);overflow:auto;padding:18px!important;background:#172238!important;
+ border:1px solid #a6b6ec66;border-radius:18px;box-shadow:0 18px 45px #030610aa;color:#f5f7ff;
+}
+body:not(.contrast) #auraDockTip strong{display:block;line-height:1.4;font-size:15px}
+body:not(.contrast) #auraDockTip p{line-height:1.55;max-width:none;overflow-wrap:anywhere;margin:8px 0 12px;color:#d3ddf3}
+body:not(.contrast) #auraDockTip button{min-height:42px;padding:8px 16px}
+body[data-aura-dock-open=true] #auraDockTip{display:none!important}
+body.contrast #auraDockTip{display:none!important}
+/* Full-height side fog rather than a bounded navigation card. Only the fog fades. */
+body:not(.contrast):not([data-workspace-entry=true]) #navigation:not([hidden]){
+ --halo-dock-width: min(270px,84vw);
+ position:absolute!important;left:0;top:0;bottom:0;max-height:none;width:var(--halo-dock-width);height:100%;
+ padding:clamp(76px,9vh,108px) 40px 58px 18px;gap:5px;margin:0;box-sizing:border-box;
+ background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+ isolation:isolate;overflow-y:auto;overflow-x:hidden;align-items:stretch;justify-content:flex-start;scrollbar-width:none;
+}
+body:not(.contrast):not([data-workspace-entry=true]) #navigation:not([hidden])::before{
+ content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;
+ background:linear-gradient(90deg,#101928f5 0%,#101928dc 60%,#10192800 100%);
+ mask-image:linear-gradient(90deg,#000 0%,#000 62%,transparent 100%);
+ backdrop-filter:blur(22px) saturate(.9);-webkit-backdrop-filter:blur(22px) saturate(.9);
+}
+body:not(.contrast):not([data-workspace-entry=true]) #navigation button{
+ flex:0 0 auto!important;width:100%!important;min-width:0;min-height:48px;height:auto;padding:11px 10px!important;
+ display:flex!important;flex-direction:row!important;justify-content:flex-start!important;align-items:center!important;
+ gap:12px!important;text-align:left!important;white-space:nowrap!important;border:0!important;
+ background:transparent!important;box-shadow:none!important;color:#dce5fa!important;
+}
+body:not(.contrast) #navigation .auraNavLabel{min-width:0;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;line-height:1.3}
+body:not(.contrast) #navigation button .glyph{width:21px;height:21px;flex:none}
+body:not(.contrast) #navigation button:is(:hover,:focus-visible,[aria-current=page]){
+ background:linear-gradient(90deg,#acb8ff25,#acb8ff0a 78%,transparent)!important;color:#fff!important;box-shadow:none!important;
+}
+body:not(.contrast) #navigation button[aria-current=page]::before{left:0;top:20%;bottom:auto;width:3px;height:60%}
+body:not(.contrast) #navigation button:focus-visible .auraNavLabel,body:not(.contrast) #navigation button:hover .auraNavLabel{color:#fff}
+#auraDockEdge[aria-expanded=true]{left:min(225px,70vw)}
+/* Background crystal stays fixed in orientation; only reflected light moves. */
+.auraWallpaper .auraWallGem{transform:none!important;animation:none!important}
+.auraWallpaper .auraWallGem img{animation:auraCrystalLight 9s ease-in-out infinite}
+body.reduced .auraWallpaper .auraWallGem img,body[data-quality=eco] .auraWallpaper .auraWallGem img{animation:none!important}
+/* Command center: full-window blurred backdrop; restrained glass controls. */
+body:not(.contrast) #commandDock[open]{
+ background:linear-gradient(180deg,#202a40b8,#111827dd)!important;
+ border:1px solid #b6c5f23d!important;box-shadow:0 20px 68px #02050b85!important;
+ backdrop-filter:blur(24px) saturate(1.12)!important;-webkit-backdrop-filter:blur(24px) saturate(1.12)!important;
+ width:min(1120px,calc(100vw - 24px));padding:clamp(12px,1.6vw,20px);max-height:calc(100dvh - 24px);
+}
+body:not(.contrast) #commandDock::backdrop{background:#080e2070!important;backdrop-filter:blur(15px);-webkit-backdrop-filter:blur(15px)}
+body:not(.contrast) #commandDock .dockContextCards{gap:8px;margin:10px 0}
+body:not(.contrast) #commandDock button.dockContextCard{min-height:54px;padding:10px 14px!important;border-radius:12px!important;border:1px solid #bfcbff22!important;background:#c8d6ff0b!important}
+body:not(.contrast) #commandDock .dockItem{height:66px;flex-basis:75px;width:75px;display:flex!important;flex-direction:column!important;gap:6px!important;justify-content:center!important;text-align:center!important}
+body:not(.contrast) #commandDock .dockItemLabel{font-size:10px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e4ecff;opacity:0;transition:opacity .15s}
+body:not(.contrast) #commandDock .dockItem:is(:hover,:focus-visible,[aria-pressed=true],[aria-expanded=true]) .dockItemLabel{opacity:1}
+body:not(.contrast) #commandDock .dockItem:is(:hover,:focus-visible,[aria-pressed=true]){background:#abbcff20!important;border:1px solid #aabaff38!important;border-radius:12px!important}
+body:not(.contrast) #commandDock .dockPanel{margin:10px 0 4px;padding:14px!important;background:#111a2c80!important;border:1px solid #b8c8f32d!important;border-radius:14px!important}
+body:not(.contrast) #commandDock .dockQuickToggle,body:not(.contrast) #commandDock .dockQuickVolume{background:#c8d6ff0b;border-color:#c8d6ff22}
+body:not(.contrast) #commandDock .dockCaption{color:#dce7ff}
+@media(pointer:coarse){body:not(.contrast) #commandDock .dockItemLabel{opacity:1}}
+/* Account surface: compact identity, useful security and equal rhythm in shortcuts. */
+body:not(.contrast) #page.profilePage .accountMenu{max-width:1480px;margin:0 auto;grid-template-columns:minmax(260px,.8fr) minmax(0,1.2fr);gap:clamp(18px,3vw,44px);align-items:start}
+body:not(.contrast) #page.profilePage .accountHero{padding:18px 16px!important;gap:14px;border:1px solid #b9c8ff27!important;border-radius:20px;background:linear-gradient(145deg,#28334b9e,#151e30a8)!important}
+body:not(.contrast) #page.profilePage .accountAvatar{width:clamp(58px,7vw,88px);background:linear-gradient(145deg,#293e67,#534885)!important;border:1px solid #d6ccff80!important;box-shadow:0 4px 18px #667fff35}
+body:not(.contrast) #page.profilePage .accountIdentity h3{font-size:clamp(19px,2.2vw,31px);line-height:1.2}
+body:not(.contrast) #page.profilePage .accountConnection{background:#9ee5c711;border:1px solid #9ee5c733!important}
+body:not(.contrast) #page.profilePage .accountMetrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+body:not(.contrast) #page.profilePage .accountMetric{background:#172238bd!important;border:1px solid #b9c8ff25!important;border-radius:13px!important;padding:14px}
+body:not(.contrast) #page.profilePage .accountSection{padding:18px!important;border:1px solid #b9c8ff24!important;border-radius:18px!important;background:linear-gradient(145deg,#18263bd1,#101b2ce0)!important;gap:14px}
+body:not(.contrast) #page.profilePage .accountShortcuts .accountSection{padding:20px!important}
+body:not(.contrast) #page.profilePage .accountActionGrid{gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+body:not(.contrast) #page.profilePage .accountAction{padding:12px!important;min-height:78px;background:#a5b9f20c!important;border:1px solid #b9c8ff26!important;border-radius:14px!important;box-shadow:none!important}
+body:not(.contrast) #page.profilePage .accountAction:is(:hover,:focus-visible){background:#b6c6ff1f!important;border-color:#b6c6ff88!important}
+body:not(.contrast) #page.profilePage .accountActionIcon{background:#9ebaff18!important;color:#c5d6ff;border-radius:11px!important}
+body:not(.contrast) #page.profilePage .accountActionText small{line-height:1.4}
+body:not(.contrast) #page.profilePage .accountInfoRow{font-size:13px;gap:8px}
+@supports(backdrop-filter:blur(1px)){
+ body:not(.contrast):not([data-quality=eco]) #page.profilePage .accountSection{backdrop-filter:blur(12px)}
+}
+body[data-quality=eco]:not(.contrast) #commandDock[open]{backdrop-filter:none!important;background:#151e30!important}
+body[data-quality=eco]:not(.contrast) #commandDock::backdrop{backdrop-filter:none!important;background:#080e20bc!important}
+body[data-quality=eco]:not(.contrast) #navigation::before{backdrop-filter:none!important}
+@media(max-width:880px){
+ body:not(.contrast) #page.profilePage .accountMenu{grid-template-columns:1fr;gap:16px}
+ body:not(.contrast) #page.profilePage .accountShortcuts .accountSection{padding:14px!important}
+}
+@media(max-width:480px){
+ body:not(.contrast) #auraDockTip{right:16px!important;bottom:58px!important}
+ body:not(.contrast) #page.profilePage .accountActionGrid{grid-template-columns:1fr}
+ body:not(.contrast) #commandDock .dockItem{width:64px;flex-basis:64px}
+}
+@media(prefers-reduced-motion:reduce){
+ .auraWallpaper .auraWallGem img,.auraWallpaper .auraWallGem:after{animation:none!important}
+ body:not(.contrast) #commandDock .dockItemLabel{transition:none}
+}

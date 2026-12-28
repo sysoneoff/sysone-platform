@@ -161,8 +161,11 @@ function shell(name) {
         {ariaLabel:'Profil',class:'topProfile','data-shell-key':'profile'}),
       el('time',{class:'clock','data-shell-key':'clock'})
     );
-    nav.replaceChildren(...navItems.map(n=>btn([glyph(n.icon || routeIcon[n.key] || ({games:'games',apps:'apps',downloads:'download'})[n.key]),n.label || (n.key==='downloads'?'Yuklamalar':label(n.key))],()=>go(n.key),
-      {'data-route-key':n.key,'data-shell-key':'nav:'+n.key})));
+    nav.replaceChildren(...navItems.map(n=>{
+      const name=n.label || (n.key==='downloads'?'Yuklamalar':label(n.key));
+      return btn([glyph(n.icon || routeIcon[n.key] || ({games:'games',apps:'apps',downloads:'download'})[n.key]),el('span',{class:'auraNavLabel'},name)],()=>go(n.key),
+        {ariaLabel:name,title:name,'data-route-key':n.key,'data-shell-key':'nav:'+n.key});
+    }));
     footer.replaceChildren(
       el('div',{class:'footerNav'},btn([glyph('left'),tr('back')],back,{id:'shellBack',class:'mouseNav',ariaLabel:tr('back'),title:tr('back')+' · Esc','data-shell-key':'footer-back'}),btn(glyph('home'),()=>go('home'),{id:'shellHome',class:'mouseNav',ariaLabel:tr('home'),title:tr('home'),'data-shell-key':'footer-home'})),
       el('span',{class:'hint','data-shell-key':'footer-hint'},el('kbd',{},'← →'),' Tanlash · Mouse scroll　',el('kbd',{},'Enter'),' Ochish'),
@@ -814,8 +817,8 @@ function maybeAuraTip(){
   const account=activeAccount();if(!account||auraTipAccount===account||document.body.classList.contains('contrast'))return;
   const k='sysone-aura-dock-tip:'+account;try{if(localStorage.getItem(k))return;}catch{}
   auraTipAccount=account;const previous=$('#auraDockTip');previous?.remove();
-  const tip=el('aside',{id:'auraDockTip',role:'note',class:'auraDockTip'},el('strong',{},'Navigatsiya chap tomonda'),el('p',{},'Sichqonchani chap chetga olib boring yoki navigatsiya tugmasini bosing. Klaviaturada Tab orqali ham ochish mumkin.'),btn('Tushundim',()=>{try{localStorage.setItem(k,'1');}catch{}tip.remove();auraEdge.focus();}));
-  document.querySelector('.workspace').append(tip);
+  const tip=el('div',{id:'auraDockTip',role:'note',class:'auraDockTip',ariaLabel:'Navigatsiya bo‘yicha yo‘riqnoma'},el('strong',{},'Navigatsiya chap tomonda'),el('p',{},'Sichqonchani chap chetga olib boring yoki navigatsiya tugmasini bosing. Klaviaturada Tab orqali ham ochish mumkin.'),btn('Tushundim',()=>{try{localStorage.setItem(k,'1');}catch{}tip.remove();auraEdge.focus();}));
+  document.body.append(tip);
 }
 auraEdge.addEventListener('pointerenter',()=>{if(!auraDockSuppressed&&matchMedia('(hover:hover) and (pointer:fine)').matches)setAuraDock(true);});
 auraEdge.addEventListener('pointerleave',()=>{auraDockSuppressed=false;});

@@ -1,16 +1,17 @@
 // Actual browser regression against isolated platform HTTP / SQLite.
 import assert from 'node:assert/strict';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,readdir,readFile,mkdir} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {chromium} from 'playwright-core';
 import {serve} from '../../tools/platform/local.mjs';
 const dir=await mkdtemp(path.join(os.tmpdir(),'sysone-orbit-'));
-const server=await serve({dir,port:0});
+const mailDir=path.join(dir,'mail');await mkdir(mailDir,{recursive:true});
+const server=await serve({dir,port:0,mailDir});
 let browser;
 try{
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']});
- for(const [width,height] of [[1440,900],[1280,720],[390,844],[320,568]]){
+ for(const [width,height] of [[1920,1080],[1440,900],[1280,720],[390,844],[320,568]]){
   const page=await browser.newPage({viewport:{width,height},reducedMotion:'reduce',serviceWorkers:'block'});
   page.setDefaultTimeout(120000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(server.url+'/project-one/platform/index.html');
@@ -43,6 +44,47 @@ try{
    await check(route);
   }
   await edge.click();await page.keyboard.press('Escape');assert.equal(await edge.getAttribute('aria-expanded'),'false');
+  // Exercise the actual signed-in first-run path; guest-only tests missed the overlay.
+  await page.goto(server.url+'/project-one/platform/index.html?view=signin');
+  await page.locator('#boot').waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'Email orqali davom etish'}).click();
+  await page.getByLabel('Email',{exact:true}).fill('halo-'+width+'@example.test');
+  await page.getByLabel('Profil nomi').fill('AURA Layout QA');
+  const beforeMail=new Set(await readdir(mailDir));
+  await page.getByRole('button',{name:'Kod yuborish'}).click();
+  await page.getByLabel('Tasdiqlash kodi').waitFor();
+  const message=(await readdir(mailDir)).find(x=>!beforeMail.has(x));
+  assert.ok(message,'QA email generated');
+  await page.getByLabel('Tasdiqlash kodi').fill(JSON.parse(await readFile(path.join(mailDir,message),'utf8')).code);
+  await page.getByRole('button',{name:'Tasdiqlash',exact:true}).click();
+  const tip=page.locator('#auraDockTip');await tip.waitFor();
+  const bounds=await tip.evaluate(n=>{const box=n.getBoundingClientRect();return {box:[box.x,box.y,box.right,box.bottom],children:[...n.children].map(c=>{const b=c.getBoundingClientRect();return [b.left,b.top,b.right,b.bottom]})};});
+  assert.ok(bounds.box[0]>=0&&bounds.box[1]>=0&&bounds.box[2]<=width+1&&bounds.box[3]<=height+1,'tip in viewport');
+  for(const [x,y,r,b] of bounds.children)assert.ok(x>=bounds.box[0]&&y>=bounds.box[1]&&r<=bounds.box[2]+1&&b<=bounds.box[3]+1,'all tip copy contained');
+  await tip.getByRole('button',{name:'Tushundim'}).click();
+  assert.equal(await tip.count(),0);
+  await edge.click();await page.waitForFunction(()=>document.body.dataset.auraDockOpen==='true');
+  const navLayout=await page.locator('#navigation').evaluate(n=>({height:n.getBoundingClientRect().height,box:getComputedStyle(n).backgroundColor,blur:getComputedStyle(n,'::before').backdropFilter,labels:[...n.querySelectorAll('.auraNavLabel')].map(x=>({width:x.clientWidth,scroll:x.scrollWidth,left:x.getBoundingClientRect().left}))}));
+  assert.ok(navLayout.height>=height-2,'dock full height');
+  assert.equal(navLayout.box,'rgba(0, 0, 0, 0)');
+  assert.ok(navLayout.blur.includes('blur('));
+  for(const l of navLayout.labels)assert.ok(l.scroll<=l.width+1,'nav text untruncated');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('F8');
+  await page.locator('#commandDock[open]').waitFor();
+  assert.ok((await page.locator('#commandDock').evaluate(n=>getComputedStyle(n,'::backdrop').backdropFilter)).includes('blur('),'control center backdrop blur');
+  const audio=page.locator('#commandDock').getByRole('button',{name:'Ovoz',exact:true});
+  await audio.hover();
+  await page.locator('#dockPanel').getByLabel('Ovoz balandligi').waitFor();
+  await page.locator('#dockPanel').getByLabel('Ovoz balandligi').focus();
+  assert.equal(await page.locator('#dockPanel').isVisible(),true,'hover controls remain interactive');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Profil',exact:true}).click();
+  await page.locator('#page.profilePage .accountActionGrid').waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'profile no horizontal overflow');
+  await page.locator('#page.profilePage .accountAction').first().waitFor();
+  assert.equal(await page.locator('.auraWallGem').evaluate(n=>getComputedStyle(n).transform),'none','crystal does not rotate');
+  console.log('PASS authenticated hint containment, dock blur, hover controls and profile',width,height);
   assert.deepEqual(errors,[],'uncaught browser errors');
   await page.close();
  }
