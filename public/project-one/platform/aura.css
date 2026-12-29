@@ -467,3 +467,46 @@ body:not(.contrast) #commandDock .dockFooter{border-top:1px solid #afc4ed24;colo
  body:not(.contrast) #commandDock .dockItemLabel{font-size:10px!important}
 }
 @media(max-width:380px){body:not(.contrast) #commandDock[open]{padding:12px 6px}body:not(.contrast) #commandDock .dockContextValue{font-size:12px}}
+
+/* SYSONE STORE / SHOWROOM — original poster-first layout built around real catalog artwork. */
+body:not(.contrast) #page .storeObsidian .storeGrid{
+ grid-template-columns:repeat(auto-fill,minmax(min(100%,168px),1fr));gap:clamp(16px,2vw,28px);
+ perspective:1100px;padding:16px 5px 30px;overflow:visible;
+}
+body:not(.contrast) #page .storeObsidian .storeCard{
+ position:relative;isolation:isolate;overflow:visible;min-width:0;padding:0;
+ border:0!important;border-radius:19px!important;background:transparent!important;
+ transform:translateZ(0);transition:transform 240ms cubic-bezier(.2,.65,.2,1),filter 240ms ease,box-shadow 240ms ease;
+ opacity:1;box-shadow:none!important;
+}
+body:not(.contrast) #page .storeObsidian .storeCard .storeArt-card{
+ aspect-ratio:2/3;position:relative;isolation:isolate;background:linear-gradient(145deg,#233d57,#344065 57%,#12192a);
+ border:1px solid #d6eaff35!important;border-radius:18px!important;box-shadow:0 14px 24px #03060f80;
+ transition:transform 250ms cubic-bezier(.2,.65,.2,1),box-shadow 220ms ease;
+}
+body:not(.contrast) #page .storeObsidian .storeCard .storeArt-card img{
+ object-fit:cover;transform:scale(1);transition:transform 300ms cubic-bezier(.2,.65,.2,1);
+}
+body:not(.contrast) #page .storeObsidian .storeCardInfo{padding:12px 2px 2px;gap:4px;background:transparent}
+body:not(.contrast) #page .storeObsidian .storeCardInfo strong{font-size:14px;min-height:0}
+body:not(.contrast) #page .storeObsidian .storeCard:is(:hover,:focus-visible){
+ z-index:3;transform:translateY(-8px) scale(1.045) rotateX(3deg);filter:brightness(1.10);opacity:1;
+}
+body:not(.contrast) #page .storeObsidian .storeCard:is(:hover,:focus-visible) .storeArt-card{
+ box-shadow:0 26px 45px #040610af,0 0 0 1px #c3d9ff99;
+}
+body:not(.contrast) #page .storeObsidian .storeCard:is(:hover,:focus-visible) .storeArt-card img{transform:scale(1.07)}
+body:not(.contrast) #page .storeObsidian .storeCategories{gap:10px}
+body:not(.contrast) #page .storeObsidian .storeCategories button{
+ border-radius:12px!important;border:1px solid #c9d9ff24!important;background:#c2d9ff14!important;min-height:44px;
+}
+body:not(.contrast) #page .storeObsidian .storeCategories button[aria-pressed=true]{background:#b5cee936!important;border-color:#c9d9ff6a!important}
+body:not(.contrast) #page .storeObsidian .storeShowcase .storeHeroBody{background:linear-gradient(125deg,#263c5794,#2730474a);border:1px solid #b9d0ee2b;border-radius:20px}
+body:not(.contrast)[data-aura-route=store] .auraWallBanner img{filter:blur(15px) saturate(1.14);transform:scale(1.06)}
+body:not(.contrast)[data-aura-route=store] .auraWallBanner:after{background:linear-gradient(90deg,#07101bc9,#111b2b8a 57%,#141b2b50),linear-gradient(0deg,#080b18e8,transparent 55%)}
+body.reduced #page .storeObsidian .storeCard:is(:hover,:focus-visible),
+body[data-quality=eco] #page .storeObsidian .storeCard:is(:hover,:focus-visible){transform:none!important;filter:none}
+body.reduced #page .storeObsidian .storeCard .storeArt-card img,
+body[data-quality=eco] #page .storeObsidian .storeCard .storeArt-card img{transform:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){body #page .storeObsidian .storeCard,body #page .storeObsidian .storeCard .storeArt-card img{transform:none!important;transition:none!important}}
+@media(max-width:650px){body:not(.contrast) #page .storeObsidian .storeGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:10px 0}}

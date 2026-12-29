@@ -50,24 +50,36 @@ internal sealed class SettingsSurface : Grid
         navigation.Children.Add(new TextBlock { Text = "Settings", FontSize = 30,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         navigation.Children.Add(SaveButton);
-        var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var tabs = new StackPanel { Spacing = 5 };
         var names = new[] { "Display", "Audio", "Storage", "Input", "System" };
         for (int i = 0; i < names.Length; i++)
         {
             var index = i;
-            var button = new Button { Content = names[i], MinHeight = 40, Padding = new Thickness(14, 8, 14, 8),
+            var button = new Button { Content = names[i], MinHeight = 44, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 8, 14, 8),
                 CornerRadius = new CornerRadius(8) };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "Settings " + names[i]);
             button.Click += (_, _) => SelectSection(index);
             sectionButtons[i] = button;
             tabs.Children.Add(button);
-            sections[i] = new StackPanel { Spacing = 14, MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Stretch };
+            sections[i] = new StackPanel { Spacing = 16, HorizontalAlignment = HorizontalAlignment.Stretch };
         }
         var top = new StackPanel { Spacing = 10 };
         top.Children.Add(navigation);
-        top.Children.Add(new ScrollViewer { Content = tabs, HorizontalScrollMode = ScrollMode.Enabled,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollMode = ScrollMode.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        var navSearch = new TextBox { PlaceholderText = "Search settings" };
+        navSearch.TextChanged += (_, _) =>
+        {
+            for (var i = 0; i < names.Length; i++)
+                sectionButtons[i].Visibility = names[i].Contains(navSearch.Text.Trim(), StringComparison.OrdinalIgnoreCase)
+                    ? Visibility.Visible : Visibility.Collapsed;
+        };
+        var settingsNav = new StackPanel { Spacing = 10 };
+        settingsNav.Children.Add(navSearch); settingsNav.Children.Add(tabs);
+        var settingsColumns = new Grid { ColumnSpacing = 22 };
+        settingsColumns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
+        settingsColumns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        settingsColumns.Children.Add(new Border { Background = new SolidColorBrush(Windows.UI.Color.FromArgb(225,23,27,35)), CornerRadius = new CornerRadius(15), Padding = new Thickness(12), Child = new ScrollViewer { Content = settingsNav } });
+        var settingsCard = new Border { Background = new SolidColorBrush(Windows.UI.Color.FromArgb(225,23,27,35)), CornerRadius = new CornerRadius(15), Padding = new Thickness(18), Child = sectionScroll };
+        Grid.SetColumn(settingsCard, 1); settingsColumns.Children.Add(settingsCard);
         void Heading(int index, string title, string detail)
         {
             sections[index].Children.Add(new TextBlock { Text = title, FontSize = 24,
@@ -101,13 +113,13 @@ internal sealed class SettingsSurface : Grid
             : "Signed updates are unavailable in this build.";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(UpdateStatus,
             Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
-        Grid.SetRow(sectionScroll, 1);
+        Grid.SetRow(settingsColumns, 1);
         Grid.SetRow(Status, 2);
         Body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         Body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Body.Children.Add(top);
-        Body.Children.Add(sectionScroll);
+        Body.Children.Add(settingsColumns);
         SelectSection(0);
         Body.Children.Add(Status);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(BackButton, "Settings Back");
@@ -153,5 +165,5 @@ internal sealed class SettingsSurface : Grid
             notification.Value / 100, music.Value / 100), pauseDownloads.IsChecked == true, current.ProductProfiles,
         DownloadLimits[Math.Max(0, downloadLimit.SelectedIndex)], ChunkCacheLimits[Math.Max(0, chunkCache.SelectedIndex)], current.HomeSpaces,
         hideWallpaper.IsChecked == true, compact.IsChecked == true, largeText.IsChecked == true,
-        disableBackspace.IsChecked == true);
+        disableBackspace.IsChecked == true, current.DockGuideSeen);
 }

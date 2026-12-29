@@ -12,30 +12,22 @@
                 <ItemsWrapGrid Orientation="Horizontal" ItemWidth="182" ItemHeight="150"/>
             </ItemsPanelTemplate>
             <ItemsPanelTemplate x:Key="StoreGridPanel">
-                <ItemsWrapGrid Orientation="Horizontal" ItemWidth="216" ItemHeight="224"/>
+                <ItemsWrapGrid Orientation="Horizontal" ItemWidth="236" ItemHeight="320"/>
             </ItemsPanelTemplate>
             <DataTemplate x:Key="ProductTile">
-                <Border Width="192" Height="200" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <Border Width="212" Height="294" CornerRadius="18" Background="#25334A" BorderBrush="#687C94BC" BorderThickness="1">
                     <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="112"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        <Border CornerRadius="11,11,0,0" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}">
-                            <Grid>
-                                <Image Source="ms-appx:///brand.png" Width="42" Height="42" Opacity="0.65"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                <Image Width="190" Stretch="UniformToFill" local:NativeArtwork.Url="{Binding CoverUrl}"/>
-                            </Grid>
+                        <Image Source="ms-appx:///brand.png" Width="72" Height="72" Opacity="0.55" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Image Stretch="UniformToFill" local:NativeArtwork.Url="{Binding CoverUrl}"/>
+                        <Border CornerRadius="18">
+                            <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#18102030" Offset="0"/><GradientStop Color="#00212A40" Offset="0.44"/><GradientStop Color="#EF0B1224" Offset="1"/>
+                            </LinearGradientBrush></Border.Background>
                         </Border>
-                        <StackPanel Grid.Row="1" Padding="10,6" Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"
-                                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Text="{Binding Access}" FontSize="12" FontWeight="SemiBold"
-                                       TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Text="{Binding Compatibility}" FontSize="11"
-                                       TextTrimming="CharacterEllipsis" Opacity="0.85"/>
+                        <StackPanel Margin="14,0,14,15" Spacing="5" VerticalAlignment="Bottom">
+                            <TextBlock Text="{Binding Compatibility}" FontSize="11" Foreground="#FFC8DAFC"/>
+                            <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" Foreground="#FFF4F7FF" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Access}" FontSize="13" FontWeight="SemiBold" Foreground="#FFC2F6EA" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -89,10 +81,11 @@
                                 </LinearGradientBrush>
                             </Border.Background>
                         </Border>
-                        <Border Width="56" Height="56" CornerRadius="15,6,15,6" Margin="17,14,0,0"
+                        <Border Width="70" Height="70" CornerRadius="18,7,18,7" Margin="17,18,0,0"
                                 HorizontalAlignment="Left" VerticalAlignment="Top"
-                                Background="#99232C46" BorderBrush="#90B7C8FF" BorderThickness="1">
-                            <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="30"
+                                Background="#B3232C46" BorderBrush="#90B7C8FF" BorderThickness="1" RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform><RotateTransform Angle="-7"/></Border.RenderTransform>
+                            <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="35"
                                        Foreground="#E1E6FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"

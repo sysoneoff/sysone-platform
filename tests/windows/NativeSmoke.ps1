@@ -226,6 +226,12 @@ try {
             throw 'AURA cards do not match web desktop grid'
         }
     }
+    $hero = Wait-SysOneControl 'Selected Home destination'
+    $fixedHome = Wait-SysOneControl 'Return to Home'
+    if ($hero.Current.BoundingRectangle.Bottom -gt $tileBounds[0].Top + 2 -or
+        $fixedHome.Current.BoundingRectangle.Top -lt $tileBounds[0].Bottom - 2) {
+        throw 'Native AURA selected heading/cards/footer overlap at the desktop viewport'
+    }
     # AURA logo is decorative but packaged; validate the approved native crystal resource.
     $auraMark = Join-Path $dir 'aura-diamond.png'
     if (!(Test-Path -LiteralPath $auraMark) -or (Get-Item -LiteralPath $auraMark).Length -lt 1024) {
