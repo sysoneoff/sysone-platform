@@ -1,7 +1,7 @@
 import {el,btn} from './ui.mjs';
 import {validateMedia,mediaUrl,requirementKeys} from './product-media.mjs';
-const imageFields=[['logo','Mahsulot logosi','Shaffof PNG / WebP'],['icon','Ikonka','512 × 512'],['cover','Vertikal cover','1200 × 1800'],['banner','Gorizontal cover','1920 × 1080'],['wallpaper','Launcher wallpaper','1920 × 1080']];
-const imageSizes={logo:[1024,512],icon:[512,512],cover:[1200,1800],banner:[1920,1080],wallpaper:[1920,1080]};
+const imageFields=[['logo','Mahsulot logosi','Shaffof PNG / WebP'],['icon','Ikonka','512 × 512'],['cover','Vertikal cover','1200 × 1800'],['banner','Gorizontal cover','1920 × 1080'],['wallpaper','Launcher wallpaper','1920 × 1080'],['foreground','3D karta old qatlami','Shaffof PNG / WebP · 1200 × 1800']];
+const imageSizes={logo:[1024,512],icon:[512,512],cover:[1200,1800],banner:[1920,1080],wallpaper:[1920,1080],foreground:[1200,1800]};
 const labels={os:'Operatsion tizim',cpu:'Protsessor',gpu:'Videokarta',ram:'RAM',disk:'Disk',notes:'Qo‘shimcha talab'};
 export function mediaImage(url,alt,attrs={}){
  return el('img',{src:url,alt,loading:'lazy',decoding:'async',referrerPolicy:'no-referrer',...attrs,onerror:function(){this.hidden=true;}});

@@ -17,8 +17,10 @@ try{
   await page.goto(server.url+'/project-one/platform/index.html');
   await page.locator('#boot').waitFor({state:'hidden',timeout:120000}).catch(async e=>{console.error('BOOT',width,await page.locator('#bootStatus').textContent(),errors);throw e;});
   await page.getByRole('heading',{name:'Hisobga kirish'}).waitFor();
+  assert.ok(!(await page.locator('.authPanel').innerText()).split('\n').some(line=>line.trim()==='null'),'auth has no raw null text');
   await page.getByRole('button',{name:'Ro‘yxatdan o‘tish',exact:true}).click();
   assert.equal(await page.locator('body').getAttribute('data-aura-auth-mode'),'register');
+  assert.ok(!(await page.locator('.authPanel').innerText()).split('\n').some(line=>line.trim()==='null'),'registration has no raw null text');
   await page.getByRole('button',{name:'Mehmon sifatida davom etish'}).click();
   await page.waitForFunction(()=>document.body.dataset.auraRoute==='home');
   const geometry=()=>page.evaluate(()=>{const header=document.querySelector('.workspace>header'),p=document.querySelector('#page');return [header.getBoundingClientRect().height,p.getBoundingClientRect().x,p.getBoundingClientRect().width]});
@@ -116,4 +118,28 @@ try{
  assert.ok(animationFrames.every(f=>f.length>=3&&f.every(x=>x.opacity>0&&x.width>20&&x.height>20)),'all cards remain painted in entrance frames');
  console.log('PASS full-motion 1366x768 cards never hidden');
  await liveMotion.close();
+ // Fixture-only Store: isolated browser intercept, no real products or account writes.
+ const storefront=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference',serviceWorkers:'block'});
+ const art='https://raw.githubusercontent.com/sysoneoff/qa-media/'+ 'a'.repeat(40)+'/';
+ const items=[{product:'qa-game',name:'QA Game',kind:'GAME',about:'Fixture',price:0,runtime:'windows.exe/1',media:{cover:art+'a.png',banner:art+'banner-a.png',foreground:art+'front.png'}},{product:'qa-app',name:'QA App',kind:'SOFTWARE',about:'Fixture',price:0,runtime:'web/1',media:{cover:art+'b.png',banner:art+'banner-b.png'}}];
+ await storefront.route('**/api/v1/catalog',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({items})}));
+ const testArt=await readFile(new URL('../../public/project-one/platform/assets/rest.png',import.meta.url));
+ await storefront.route(art+'*',r=>r.fulfill({contentType:'image/png',body:testArt}));
+ await storefront.goto(server.url+'/project-one/platform/index.html?view=home');
+ await storefront.locator('#boot').waitFor({state:'hidden'});
+ if(await storefront.getByRole('button',{name:'Mehmon sifatida davom etish'}).isVisible())await storefront.getByRole('button',{name:'Mehmon sifatida davom etish'}).click();
+ await storefront.locator('[data-rail-key="system:store"]').click();
+ await storefront.locator('.storeCard[data-product-key="qa-game"]').waitFor();
+ const card=storefront.locator('.storeCard[data-product-key="qa-game"]');
+ await card.hover();
+ await storefront.waitForFunction(()=>document.querySelector('.auraWallBanner img')?.src.endsWith('banner-a.png'));
+ await storefront.waitForFunction(()=>getComputedStyle(document.querySelector('.storeCardForeground')).transform!=='none');
+ assert.ok(await card.locator('.storeCardForeground').isVisible());
+ assert.ok(await storefront.locator('.auraWallBanner img').evaluate(n=>getComputedStyle(n).filter.includes('blur(')));
+ await storefront.locator('.storeCard[data-product-key="qa-app"]').focus();
+ await storefront.waitForFunction(()=>document.querySelector('.auraWallBanner img')?.src.endsWith('banner-b.png'));
+ await storefront.setViewportSize({width:390,height:844});
+ assert.ok(await storefront.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'showroom mobile overflow');
+ await storefront.close();
+ console.log('PASS Showroom hover/focus, foreground layer, blurred selected banner and mobile width');
 }finally{await browser?.close();await server.close();await rm(dir,{recursive:true,force:true});}

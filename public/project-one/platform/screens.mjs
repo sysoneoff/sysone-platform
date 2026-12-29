@@ -196,7 +196,7 @@ export async function screen(name, go, params = {}) {
       if(state.me?.mail)content.push(btn('Email orqali davom etish',()=>sheet('Email orqali kirish',form([['email','Email','email'],['name','Profil nomi'],['child','Bola profili','checkbox']],'Kod yuborish',async data=>{await api('auth/email',data);sheet('Emailni tasdiqlang',form([['code','Tasdiqlash kodi']],'Tasdiqlash',async value=>{await api('auth/verify',value);await refresh();await go('home');}));})),{class:'authSecondary'}));
       if(!register&&state.me?.password)content.push(btn('Parol bilan kirish',()=>sheet('Parol bilan kirish',form([['email','Email','email'],['password','Parol','password']],'Kirish',async v=>{await api('auth/login',v);await refresh();await go('home');})),{class:'authSecondary'}));
       if(!content.length)content.push(el('p',{class:'authMessage'},'Bu rejimda kirish usuli hali ulanmagan.'),btn('Qayta tekshirish',async()=>{await refresh();render();},{class:'authSecondary'}));
-      panel.replaceChildren(
+      panel.replaceChildren(...[
         el('div',{class:'authBrand'},el('img',{src:'../assets/brand/aura-diamond.webp',alt:''}),el('span',{},'SYSONE')),
         el('h1',{id:'authTitle'},register?'Hisob yarating':'Hisobga kirish'),
         el('p',{class:'authIntro'},register?'O‘yinlar, dasturlar va shaxsiy kutubxonangiz uchun yagona hisob.':'O‘yinlar va dasturlaringizga qaytish uchun hisobingizga kiring.'),
@@ -207,7 +207,7 @@ export async function screen(name, go, params = {}) {
         btn('Mehmon sifatida davom etish',()=>go('home'),{class:'authGuest'}),
         el('p',{class:'authModeHint'},register?'Hisobingiz bormi?':'Hali hisobingiz yo‘qmi?'),tabs,
         el('div',{class:'authLegal'},el('a',{href:'/legal/privacy',target:'_blank',rel:'noopener'},'Maxfiylik siyosati'),el('span',{'aria-hidden':'true'},'·'),el('a',{href:'/legal/terms',target:'_blank',rel:'noopener'},'Foydalanish shartlari'))
-      );
+      ].filter(Boolean));
       if(focus)panel.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
     }
     render();return panel;

@@ -1,5 +1,5 @@
 // Shared browser/backend validation. Only public, immutable GitHub raw assets.
-const images=['logo','icon','cover','banner','wallpaper'];
+const images=['logo','icon','cover','banner','wallpaper','foreground'];
 export const requirementKeys=['os','cpu','gpu','ram','disk','notes'];
 const maxUrl=512;
 const validPart=/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/;
@@ -17,7 +17,7 @@ export function validateMedia(value){
  const out={};
  for(const key of [...images,'trailer']){
    const v=value[key];if(v===undefined||v==='')continue;
-   const url=mediaUrl(v,key==='trailer');if(!url)throw Error('invalid_product_media_url');out[key]=url;
+   const url=mediaUrl(v,key==='trailer');if(!url||(key==='foreground'&&!/\.(png|webp)$/i.test(url)))throw Error('invalid_product_media_url');out[key]=url;
  }
  if(value.screenshots!==undefined){
    if(!Array.isArray(value.screenshots)||value.screenshots.length>8||value.screenshots.some(x=>!mediaUrl(x))||new Set(value.screenshots).size!==value.screenshots.length)throw Error('invalid_product_screenshots');

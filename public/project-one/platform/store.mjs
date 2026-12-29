@@ -45,7 +45,8 @@ function artwork(p,kind){
  return el('div',{class:'storeArt storeArt-'+kind},fallback(),src?mediaImage(src,'',{loading:kind==='hero'?'eager':'lazy'}):null);
 }
 export function storeCard(p,go,owned){
- const card=btn([artwork(p,'card'),el('div',{class:'storeCardInfo'},el('span',{class:'storeType'},el('span',{},productKinds[p.kind]||p.kind),runtimeBadge(p.runtime)),el('strong',{},p.name),el('span',{class:'storeCardPrice'},owned?'Kutubxonada':priceLabel(p)))],()=>go('product',{product:p.product}),{class:'storeCard','data-product-key':p.product,ariaLabel:p.name+' · '+(owned?'Kutubxonada':priceLabel(p))});
+ const media=readMedia(p),front=media.foreground?mediaImage(media.foreground,'',{class:'storeCardForeground','aria-hidden':'true'}):null;
+ const card=btn([artwork(p,'card'),front,el('div',{class:'storeCardInfo'},el('span',{class:'storeType'},el('span',{},productKinds[p.kind]||p.kind),runtimeBadge(p.runtime)),el('strong',{},p.name),el('span',{class:'storeCardPrice'},owned?'Kutubxonada':priceLabel(p)))],()=>go('product',{product:p.product}),{class:'storeCard','data-product-key':p.product,ariaLabel:p.name+' · '+(owned?'Kutubxonada':priceLabel(p))});
  const preview=()=>{if(state.route!=='store'||!card.isConnected)return;const m=readMedia(p);showWallpaper(m.banner||m.wallpaper||m.cover||'');};
  card.addEventListener('focus',preview);card.addEventListener('pointerenter',preview);return card;
 }
