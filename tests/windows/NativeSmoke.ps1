@@ -210,6 +210,22 @@ try {
     Invoke-SysOneButton 'Home'
     Wait-SysOneControlGone 'Library Back'
     [void](Wait-SysOneControl 'Search workspace products')
+    # AURA parity: the three system tiles must appear side by side at a desktop viewport.
+    $rail = Wait-SysOneControl 'Home carousel'
+    $tileBounds = @()
+    foreach ($label in @('Store','Help','Library')) {
+        $nameFilter = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,$label)
+        $typeFilter = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::ListItem)
+        $tile = $rail.FindFirst([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.AndCondition]::new($nameFilter,$typeFilter))
+        if ($null -eq $tile) { throw "Missing AURA card $label" }
+        $tileBounds += $tile.Current.BoundingRectangle
+    }
+    if ($rail.Current.BoundingRectangle.Width -ge 600) {
+        if ($tileBounds[0].X -ge $tileBounds[1].X -or $tileBounds[1].X -ge $tileBounds[2].X -or
+            [Math]::Abs($tileBounds[2].Y - $tileBounds[0].Y) -gt 4 -or $tileBounds[0].Height -lt 100) {
+            throw 'AURA cards do not match web desktop grid'
+        }
+    }
     # AURA logo is decorative but packaged; validate the approved native crystal resource.
     $auraMark = Join-Path $dir 'aura-diamond.png'
     if (!(Test-Path -LiteralPath $auraMark) -or (Get-Item -LiteralPath $auraMark).Length -lt 1024) {
@@ -373,7 +389,7 @@ try {
     if (!$process.CloseMainWindow() -or !$process.WaitForExit(10000) -or $process.ExitCode -ne 0) {
         throw 'Preview did not close cleanly'
     }
-    Write-Output "PASS WinUI startup, persistent desktop workspace, vertically scrolling catalog, Help, editable search, Command Center, Library, Store category and Back navigation, fullscreen toggle, Settings persistence and staging update gate, clean exit at $env:GITHUB_SHA"
+    Write-Output "PASS WinUI startup, persistent desktop workspace, responsive AURA card grid and vertically scrolling catalog, Help, editable search, Command Center, Library, Store category and Back navigation, fullscreen toggle, Settings persistence and staging update gate, clean exit at $env:GITHUB_SHA"
 } finally {
     if (!$process.HasExited) { $process.Kill() }
     $process.Dispose()

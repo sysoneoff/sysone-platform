@@ -9,7 +9,7 @@
                 <controls:XamlControlsResources/>
             </ResourceDictionary.MergedDictionaries>
             <ItemsPanelTemplate x:Key="RailPanel">
-                <ItemsStackPanel Orientation="Vertical"/>
+                <ItemsWrapGrid Orientation="Horizontal" ItemWidth="182" ItemHeight="150"/>
             </ItemsPanelTemplate>
             <ItemsPanelTemplate x:Key="StoreGridPanel">
                 <ItemsWrapGrid Orientation="Horizontal" ItemWidth="216" ItemHeight="224"/>
@@ -41,35 +41,65 @@
                 </Border>
             </DataTemplate>
             <Style x:Key="HomeRailContainer" TargetType="ListViewItem">
-                <Setter Property="Margin" Value="0,2,0,2"/>
-                <Setter Property="Padding" Value="8,4"/>
+                <Setter Property="Margin" Value="6,5,6,5"/>
+                <Setter Property="Padding" Value="0"/>
                 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                <Setter Property="VerticalContentAlignment" Value="Center"/>
+                <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListViewItem">
+                            <Border x:Name="Frame" CornerRadius="20,8,20,8" BorderThickness="1" BorderBrush="#58617D">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal"/>
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters><Setter Target="Frame.BorderBrush" Value="#BAB5FF"/></VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters><Setter Target="Frame.BorderBrush" Value="#EFF1FF"/></VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Selected">
+                                            <VisualState.Setters><Setter Target="Frame.BorderBrush" Value="#D6C7FF"/><Setter Target="Frame.BorderThickness" Value="2"/></VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="PointerOverSelected">
+                                            <VisualState.Setters><Setter Target="Frame.BorderBrush" Value="#D6C7FF"/><Setter Target="Frame.BorderThickness" Value="2"/></VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="PressedSelected">
+                                            <VisualState.Setters><Setter Target="Frame.BorderBrush" Value="#EFF1FF"/><Setter Target="Frame.BorderThickness" Value="2"/></VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
+            <local:AuraTileBrushConverter x:Key="AuraTileBrushConverter"/>
             <DataTemplate x:Key="HomeProductTile">
-                <Grid Height="{Binding Size}" ColumnSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="94"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="7">
-                        <Grid>
-                            <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="23"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            <Image Stretch="UniformToFill" local:NativeArtwork.Url="{Binding CoverUrl}"/>
-                        </Grid>
-                    </Border>
-                    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold"
+                <Border CornerRadius="19,7,19,7" Background="{Binding Key, Converter={StaticResource AuraTileBrushConverter}}">
+                    <Grid>
+                        <Image Stretch="UniformToFill" local:NativeArtwork.Url="{Binding CoverUrl}" IsHitTestVisible="False"/>
+                        <Border CornerRadius="19,7,19,7" IsHitTestVisible="False">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#0A10182B" Offset="0"/>
+                                    <GradientStop Color="#1410182B" Offset="0.48"/>
+                                    <GradientStop Color="#E6111727" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                        <Border Width="56" Height="56" CornerRadius="15,6,15,6" Margin="17,14,0,0"
+                                HorizontalAlignment="Left" VerticalAlignment="Top"
+                                Background="#99232C46" BorderBrush="#90B7C8FF" BorderThickness="1">
+                            <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="30"
+                                       Foreground="#E1E6FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="#FFF5F7FF" Margin="15,0,14,13" VerticalAlignment="Bottom"
                                    TextTrimming="CharacterEllipsis" MaxLines="1"/>
-                        <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   TextTrimming="CharacterEllipsis" MaxLines="1"/>
-                    </StackPanel>
-                    <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                              VerticalAlignment="Center" Margin="0,0,6,0"/>
-                </Grid>
+                    </Grid>
+                </Border>
             </DataTemplate>
         </ResourceDictionary>
     </Application.Resources>
