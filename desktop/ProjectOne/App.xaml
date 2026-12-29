@@ -24,6 +24,7 @@
                                 <GradientStop Color="#18102030" Offset="0"/><GradientStop Color="#00212A40" Offset="0.44"/><GradientStop Color="#EF0B1224" Offset="1"/>
                             </LinearGradientBrush></Border.Background>
                         </Border>
+                        <Image x:Name="PosterForeground" Stretch="Uniform" local:NativeArtwork.Url="{Binding ForegroundUrl}" IsHitTestVisible="False"/>
                         <StackPanel Margin="14,0,14,15" Spacing="5" VerticalAlignment="Bottom">
                             <TextBlock Text="{Binding Compatibility}" FontSize="11" Foreground="#FFC8DAFC"/>
                             <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" Foreground="#FFF4F7FF" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>

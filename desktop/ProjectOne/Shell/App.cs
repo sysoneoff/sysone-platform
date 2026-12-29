@@ -2082,7 +2082,7 @@ internal sealed class Home
             var routeProduct = page.Visibility == Visibility.Visible ? action.Tag as Product :
                 storeSurface.Visibility == Visibility.Visible ? storeSurface.PreviewProduct :
                 home.Visibility == Visibility.Visible ? (products.SelectedItem as HomeRailTile)?.Product : null;
-            routeWallpaper.Show(HomeArtwork(routeProduct));
+            routeWallpaper.Show(HomeArtwork(routeProduct), storeSurface.Visibility == Visibility.Visible && page.Visibility != Visibility.Visible);
             routeMark.Visibility = HomeArtwork(routeProduct) == null && !preferences.HideHomeWallpaper &&
                 !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast ? Visibility.Visible : Visibility.Collapsed;
             routeMark.SetMotion(routeMark.Visibility == Visibility.Visible && shellForeground && (transition.Effective(preferences.Motion) is MotionMode.Balanced or MotionMode.Max));
@@ -2090,7 +2090,7 @@ internal sealed class Home
         storeSurface.PreviewChanged += product =>
         {
             if (storeSurface.Visibility != Visibility.Visible || page.Visibility == Visibility.Visible) return;
-            routeWallpaper.Show(HomeArtwork(product));
+            routeWallpaper.Show(HomeArtwork(product), blurred: true);
             routeMark.Visibility = HomeArtwork(product) == null && !preferences.HideHomeWallpaper && !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast ? Visibility.Visible : Visibility.Collapsed;
         };
         UpdateRouteSelection();
@@ -2413,30 +2413,61 @@ internal sealed class Home
             if (!shellForeground || libraryOpen || transition.IsRunning || home.Visibility != Visibility.Visible) { SetBackdropNear(false); return; }
             if (identity.Profile != null) { SetSpacesIdentity(identity.Profile.Id); SetBackdropNear(false); await OfferDockGuide(); return; }
             if (!identity.Mail && !identity.Password && (identity.Oauth?.Length ?? 0) == 0) { SetBackdropNear(false); return; }
-            var entry = new StackPanel { Spacing = 14 };
+            var entry = new StackPanel { Spacing = 12 };
             entry.Children.Add(new AuraMark(48));
-            entry.Children.Add(new TextBlock { Text = "Your SysOne account", FontSize = 24, TextWrapping = TextWrapping.Wrap });
-            entry.Children.Add(new TextBlock { Text = "Sign in or create an account using the available verification methods.", TextWrapping = TextWrapping.Wrap });
-            var sign = new Button { Content = "Sign in / Register", HorizontalAlignment = HorizontalAlignment.Stretch };
+            var authHeading = new TextBlock { Text = "Sign in", FontSize = 24, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center };
+            var authIntro = new TextBlock { Text = "Return to your games, apps and personal library.", TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Opacity = .82 };
+            entry.Children.Add(authHeading); entry.Children.Add(authIntro);
+            var methodButtons = new List<Button>();
+            bool registering = false, authenticating = false;
+            async Task Authenticate(string? provider)
+            {
+                if (authenticating) return;
+                authenticating = true;
+                foreach (var button in methodButtons) button.IsEnabled = false;
+                try {
+                    var ok = provider != null ? await panel.AuthenticateProviderAsync(identity, provider) : await panel.AuthenticateAsync(identity);
+                    if (ok)
+                    { var confirmed = await account.Me(lifetime.Token); if (confirmed.Profile != null) { SetSpacesIdentity(confirmed.Profile.Id); CloseEntry(); await OfferDockGuide(); } }
+                }
+                catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException)
+                { if (!lifetime.IsCancellationRequested) authIntro.Text = "Sign in failed. Please try again."; }
+                finally { authenticating = false; foreach (var button in methodButtons) button.IsEnabled = true; }
+            }
+            Button Method(string name, string? provider)
+            {
+                var button = new Button { Content = name, HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 43 };
+                button.Click += async (_, _) => await Authenticate(provider); methodButtons.Add(button); entry.Children.Add(button); return button;
+            }
+            var providers = NativeDeployment.Current.IsStable ? (identity.Oauth ?? Array.Empty<string>()) : Array.Empty<string>();
+            Button? epic = providers.Contains("epic") ? Method("Continue with Epic Games", "epic") : null;
+            Button? google = providers.Contains("google") ? Method("Continue with Google", "google") : null;
+            if (identity.Mail || identity.Password) Method("Continue with email", null);
+            if (methodButtons.Count == 0) Method("Sign in / Register", null);
+            entry.Children.Add(new TextBlock { Text = "Your first successful sign-in creates a SysOne account.", FontSize = 12, Opacity = .7, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center });
+            entry.Children.Add(new TextBlock { Text = "OR", FontSize = 11, Opacity = .6, HorizontalAlignment = HorizontalAlignment.Center });
             var browse = new Button { Content = "Continue as guest", HorizontalAlignment = HorizontalAlignment.Stretch };
-            entry.Children.Add(sign); entry.Children.Add(browse);
+            entry.Children.Add(browse);
+            var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center };
+            var login = new Button { Content = "Sign in", Background = null, BorderThickness = new Thickness(0) };
+            var register = new Button { Content = "Create account", Background = null, BorderThickness = new Thickness(0) };
+            void SetEntryMode(bool create)
+            {
+                registering = create;
+                authHeading.Text = registering ? "Create account" : "Sign in";
+                authIntro.Text = registering ? "One account for your games, apps and library." : "Return to your games, apps and personal library.";
+                if (epic != null) epic.Content = registering ? "Register with Epic Games" : "Continue with Epic Games";
+                if (google != null) google.Content = registering ? "Register with Google" : "Continue with Google";
+                SetBackdropNear(true);
+            }
+            login.Click += (_, _) => SetEntryMode(false); register.Click += (_, _) => SetEntryMode(true);
+            tabs.Children.Add(login); tabs.Children.Add(register); entry.Children.Add(tabs);
             entryPanel = new Border { Child = entry, Background = new SolidColorBrush(Windows.UI.Color.FromArgb(245, 17, 20, 29)),
                 Padding = new Thickness(24), CornerRadius = new CornerRadius(18), MaxWidth = 420,
                 Width = 420, Margin = new Thickness(Math.Clamp(View.ActualWidth * .07, 28, 110), 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
             home.Opacity = 0; home.IsHitTestVisible = false; header.Visibility = Visibility.Collapsed; if (shellFooter != null) shellFooter.Visibility = Visibility.Collapsed;
             Grid.SetColumnSpan(entryPanel, 2); View.Children.Add(entryPanel);
             transition.GlassRise(entryPanel, preferences.Motion);
-            sign.Click += async (_, _) =>
-            {
-                sign.IsEnabled = false;
-                try {
-                    if (await panel.AuthenticateAsync(identity))
-                    { var confirmed = await account.Me(lifetime.Token); if (confirmed.Profile != null) { SetSpacesIdentity(confirmed.Profile.Id); CloseEntry(); await OfferDockGuide(); } }
-                }
-                catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException)
-                { if (!lifetime.IsCancellationRequested) status.Text = "Sign in failed. Please retry or continue as guest."; }
-                finally { sign.IsEnabled = true; }
-            };
             browse.Click += (_, _) => CloseEntry();
             void CloseEntry() { if (entryPanel != null) View.Children.Remove(entryPanel); entryPanel = null; home.Opacity = 1; home.IsHitTestVisible = true; header.Visibility = Visibility.Visible; if (shellFooter != null) shellFooter.Visibility = Visibility.Visible; SetBackdropNear(false); transition.Reveal(home, preferences.Motion); products.Focus(FocusState.Programmatic); }
         }
@@ -2724,6 +2755,7 @@ internal sealed class Home
         View.Background = new SolidColorBrush(background);
         home.Background = new SolidColorBrush(highContrast ? background : Windows.UI.Color.FromArgb(18, 7, 13, 27));
         routeWallpaper.SetMotion(highContrast ? MotionMode.Off : transition.Effective(preferences.Motion));
+        storeSurface.PreviewMotion = highContrast ? MotionMode.Off : transition.Effective(preferences.Motion);
         routeWallpaper.Visibility = highContrast || preferences.HideHomeWallpaper ? Visibility.Collapsed : Visibility.Visible;
         wallpaper.SetMotion(highContrast ? MotionMode.Off : transition.Effective(preferences.Motion));
         wallpaper.Visibility = wallpaperShade.Visibility = highContrast || preferences.HideHomeWallpaper

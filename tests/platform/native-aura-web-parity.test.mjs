@@ -15,7 +15,7 @@ test('Native home uses responsive wrapping AURA cards beneath the selected produ
   assert.match(app,/HomeRailTile.Build\(homeEligible/);
   assert.match(app,/grid\.ItemWidth[\s\S]*grid\.ItemHeight/);
   assert.match(app,/PointerEntered \+= SelectHoveredTile/);
-  assert.match(app,/routeWallpaper\.Show\(HomeArtwork\(routeProduct\)\)/);
+  assert.match(app,/routeWallpaper\.Show\(HomeArtwork\(routeProduct\),/);
   assert.doesNotMatch(app,/Welcome to SysOne|Catalog & workspace actions/);
 });
 test('Native card palette matches the web roles, without changing product trust',()=>{
@@ -34,4 +34,10 @@ test('Showroom has real poster art, responsive focus lift, blurred banner and na
  assert.match(store,/CreateVector3KeyFrameAnimation/);
  assert.match(store,/All platforms/);
  assert.match(xaml,/Width="212" Height="294"/);
+});
+
+test('Native Store uses the finalized web poster foreground and bounded real blur',()=>{
+ const catalog=get('desktop/ProjectOne/Shell/Catalog.cs'),art=get('desktop/ProjectOne/Shell/NativeArtwork.cs'),store=get('desktop/ProjectOne/Shell/StoreSurface.cs');
+ assert.match(catalog,/Read\("foreground"\)/);assert.match(xaml,/PosterForeground[\s\S]*?Binding ForegroundUrl/);
+ assert.match(art,/BlurPreview/);assert.match(art,/240.0 \/ Math.Max/);assert.match(store,/RotationAngleInDegrees/);assert.match(store,/PreviewMotion is MotionMode.Off or MotionMode.Performance/);
 });

@@ -15,6 +15,7 @@ internal sealed class WallpaperSurface : Grid
     private readonly DispatcherTimer cleanup = new();
     private MotionMode motion;
     private string? requested;
+    private bool softPreview;
 
     public WallpaperSurface()
     {
@@ -38,10 +39,12 @@ internal sealed class WallpaperSurface : Grid
         }
     }
 
-    public void Show(string? url)
+    public void Show(string? url, bool blurred = false)
     {
         if (!Catalog.ValidArtwork(url)) url = null;
-        if (requested == url) return;
+        if (requested == url && softPreview == blurred) return;
+        var changedMode = softPreview != blurred;
+        softPreview = blurred;
         requested = url;
         cleanup.Stop();
         var old = current.Source;
@@ -59,6 +62,7 @@ internal sealed class WallpaperSurface : Grid
         }
         // The previous selection fades out even if the new image fails or takes time.
         // A ready image may overlap this fade, but stale artwork is never held indefinitely.
+        if (changedMode) NativeArtwork.SetSoftPreview(current, blurred);
         NativeArtwork.SetUrl(current, url);
     }
 

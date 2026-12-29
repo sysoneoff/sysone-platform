@@ -124,6 +124,10 @@ internal sealed class LibraryPanel(Account account, FrameworkElement root, Cance
     }
 
     public Task<bool> AuthenticateAsync(Identity methods) => Login(methods);
+    public Task<bool> AuthenticateProviderAsync(Identity methods, string provider) =>
+        NativeDeployment.Current.IsStable && (provider is "google" or "epic") &&
+        (methods.Oauth ?? Array.Empty<string>()).Contains(provider, StringComparer.Ordinal)
+            ? BrowserLogin(provider) : Task.FromResult(false);
 
     public async Task Open(Product? claim = null)
     {

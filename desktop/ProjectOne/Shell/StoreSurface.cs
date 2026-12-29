@@ -15,6 +15,7 @@ internal sealed class StoreSurface : Grid
     private readonly TextBlock featuredAbout = new() { TextWrapping = TextWrapping.Wrap, MaxLines = 2, Opacity = .88 };
     private readonly Image featuredArt = new() { Height = 160, Stretch = Stretch.UniformToFill };
     private Product? featured;
+    public MotionMode PreviewMotion { get; set; } = MotionMode.Balanced;
     private bool featureAllowed;
     public Product? PreviewProduct => featured;
     public event Action<Product?>? PreviewChanged;
@@ -103,12 +104,15 @@ internal sealed class StoreSurface : Grid
             oldVisual.StopAnimation("Scale"); oldVisual.Scale = System.Numerics.Vector3.One;
             e.ItemContainer.PointerExited -= PreviewExit;
             e.ItemContainer.GotFocus -= PreviewFocus;
+            e.ItemContainer.LostFocus -= PreviewLostFocus;
+            oldVisual.StopAnimation("RotationAngleInDegrees"); oldVisual.RotationAngleInDegrees = 0;
             if (!e.InRecycleQueue && e.Item is Product product)
             {
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(e.ItemContainer, product.Name);
                 e.ItemContainer.PointerEntered += PreviewEnter;
                 e.ItemContainer.PointerExited += PreviewExit;
                 e.ItemContainer.GotFocus += PreviewFocus;
+                e.ItemContainer.LostFocus += PreviewLostFocus;
             }
         };
         Products.KeyDown += (_, e) =>
@@ -137,11 +141,13 @@ internal sealed class StoreSurface : Grid
     }
     private void PreviewFocus(object sender, RoutedEventArgs e)
     {
-        if (sender is ListViewItem item && item.Content is Product product) PreviewChanged?.Invoke(product);
+        if (sender is ListViewItem item && item.Content is Product product) { PreviewChanged?.Invoke(product); Lift(item, true); }
     }
-    private static void Lift(ListViewItem item, bool hover)
+    private void PreviewLostFocus(object sender, RoutedEventArgs e)
+    { if (sender is ListViewItem item) Lift(item, false); }
+    private void Lift(ListViewItem item, bool hover)
     {
-        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled || new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast) return;
+        if (PreviewMotion is MotionMode.Off or MotionMode.Performance || !new Windows.UI.ViewManagement.UISettings().AnimationsEnabled || new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast) return;
         var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(item);
         visual.CenterPoint = new System.Numerics.Vector3((float)(item.ActualWidth / 2), (float)(item.ActualHeight / 2), 0);
         visual.StopAnimation("Scale");
@@ -149,6 +155,29 @@ internal sealed class StoreSurface : Grid
         var anim = visual.Compositor.CreateVector3KeyFrameAnimation();
         anim.InsertKeyFrame(1, target); anim.Duration = TimeSpan.FromMilliseconds(180);
         visual.StartAnimation("Scale", anim);
+        // Match the web card: subtle perspective rotation and a distinct publisher foreground.
+        visual.CenterPoint = new System.Numerics.Vector3((float)(item.ActualWidth / 2), (float)(item.ActualHeight / 2), 0);
+        visual.RotationAxis = System.Numerics.Vector3.UnitX;
+        var tilt = visual.Compositor.CreateScalarKeyFrameAnimation();
+        tilt.InsertKeyFrame(1, hover ? 3f : 0f); tilt.Duration = TimeSpan.FromMilliseconds(240);
+        visual.StartAnimation("RotationAngleInDegrees", tilt);
+        FrameworkElement? Find(DependencyObject root)
+        {
+            if (root is FrameworkElement element && element.Name == "PosterForeground") return element;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var result = Find(VisualTreeHelper.GetChild(root, i)); if (result != null) return result;
+            }
+            return null;
+        }
+        if (Find(item) is FrameworkElement foreground)
+        {
+            var layer = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(foreground);
+            layer.CenterPoint = new System.Numerics.Vector3((float)(foreground.ActualWidth / 2), (float)(foreground.ActualHeight * .85), 0);
+            var depth = layer.Compositor.CreateVector3KeyFrameAnimation();
+            depth.InsertKeyFrame(1, new System.Numerics.Vector3(hover ? 1.14f : 1f, hover ? 1.14f : 1f, 1));
+            depth.Duration = TimeSpan.FromMilliseconds(280); layer.StartAnimation("Scale", depth);
+        }
     }
 
     public void Show(Product[]? items, bool offline, bool cached)

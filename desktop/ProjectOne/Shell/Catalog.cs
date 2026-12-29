@@ -17,10 +17,11 @@ internal sealed record Product(string ProductId, string Name, string Kind, strin
         false => "Product Key",
         _ => "Access unknown"
     };
+    public string? ForegroundUrl => Media?.ForegroundUrl;
     public override string ToString() => Name;
 }
 
-internal sealed record ProductMedia(string[] Screenshots, string[] Minimum, string[] Recommended, bool TrailerPublished);
+internal sealed record ProductMedia(string[] Screenshots, string[] Minimum, string[] Recommended, bool TrailerPublished, string? ForegroundUrl = null);
 
 internal sealed class Catalog(HttpClient client)
 {
@@ -96,7 +97,8 @@ internal sealed class Catalog(HttpClient client)
             var trailer = media.TryGetProperty("trailer", out var clip) && clip.ValueKind == JsonValueKind.String &&
                 ValidMediaUrl(clip.GetString(), true);
             return (Read("cover") ?? Read("icon"), Read("wallpaper") ?? Read("banner"),
-                new ProductMedia(screenshots, Requirements("minimum"), Requirements("recommended"), trailer));
+                new ProductMedia(screenshots, Requirements("minimum"), Requirements("recommended"), trailer,
+                    Read("foreground") is string front && (front.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || front.EndsWith(".webp", StringComparison.OrdinalIgnoreCase)) ? front : null));
         }
         try
         {
